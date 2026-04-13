@@ -4,6 +4,7 @@ import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda } from '@/typ
 const STORAGE_KEY = 'blueresin_data';
 
 const defaultUsers: User[] = [
+  { id: '1', name: 'Juan Hurtado', username: 'juan.hurtado', password: 'JHp2532009', role: 'gestor' },
   { id: '2', name: 'Carlos Gestor', username: 'carlos', password: 'gestor123', role: 'gestor' },
   { id: '3', name: 'Ana Vendedora', username: 'ana', password: 'venda123', role: 'vendedor' },
   { id: '4', name: 'Rafael Vendedor', username: 'rafael', password: 'venda123', role: 'vendedor' },
