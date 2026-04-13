@@ -1,0 +1,276 @@
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Ligacao } from '@/types';
+
+const STORAGE_KEY = 'blueresin_data';
+
+const defaultUsers: User[] = [
+  { id: '1', name: 'Juan Administrador', email: 'juan@blueresin.com', password: 'admin123', role: 'admin' },
+  { id: '2', name: 'Carlos Gestor', email: 'carlos@blueresin.com', password: 'gestor123', role: 'gestor' },
+  { id: '3', name: 'Ana Vendedora', email: 'ana@blueresin.com', password: 'venda123', role: 'vendedor' },
+  { id: '4', name: 'Rafael Vendedor', email: 'rafael@blueresin.com', password: 'venda123', role: 'vendedor' },
+];
+
+const defaultData: AppData = {
+  users: defaultUsers,
+  metas: [
+    { userId: '3', month: 4, year: 2026, metaReais: 150000, metaKg: 50000, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 10, metaLigacoes: 15 },
+    { userId: '4', month: 4, year: 2026, metaReais: 120000, metaKg: 40000, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 8, metaLigacoes: 12 },
+  ],
+  metaEscritorio: [
+    { month: 4, year: 2026, metaReais: 400000, metaKg: 130000, metaClientes: 4, metaLeads: 20, metaVisitas: 12 },
+  ],
+  leads: [
+    {
+      id: 'l1', empresa: 'Embalagens SP Ltda', cidade: 'São Paulo', estado: 'SP', comprador: 'Roberto Silva',
+      telefone: '(11) 99999-0001', email: 'roberto@embalagemsp.com', condicaoPagamento: '30/60/90',
+      materiais: ['PEBD', 'PEBDL'], volumeEstimado: 5000, clienteNovo: true, analiseCredito: 'em_andamento',
+      observacoes: 'Cliente interessado em PEBD para sacos', ultimoContato: '2026-04-10', proximaAcao: 'Enviar cotação',
+      dataRetorno: '2026-04-15', responsavelId: '3', status: 'cotacao_enviada', criadoEm: '2026-04-01', atualizadoEm: '2026-04-10',
+    },
+    {
+      id: 'l2', empresa: 'FlexPack Nordeste', cidade: 'Fortaleza', estado: 'CE', comprador: 'Mariana Costa',
+      telefone: '(85) 98888-0002', email: 'mariana@flexpack.com', condicaoPagamento: '28 DDL',
+      materiais: ['metaloceno', 'PEBDL'], volumeEstimado: 8000, clienteNovo: false, analiseCredito: 'sim',
+      observacoes: 'Grande cliente de filmes stretch', ultimoContato: '2026-04-08', proximaAcao: 'Visita técnica',
+      dataRetorno: '2026-04-18', responsavelId: '4', status: 'em_negociacao', criadoEm: '2026-03-15', atualizadoEm: '2026-04-08',
+    },
+    {
+      id: 'l3', empresa: 'Plastimar Sul', cidade: 'Porto Alegre', estado: 'RS', comprador: 'Fernanda Lima',
+      telefone: '(51) 97777-0003', email: 'fernanda@plastimar.com', condicaoPagamento: '30 DDL',
+      materiais: ['PEAD', 'reciclado'], volumeEstimado: 3000, clienteNovo: true, analiseCredito: 'nao',
+      observacoes: 'Empresa pequena, compra pontual', ultimoContato: '2026-04-05', proximaAcao: 'Aguardar retorno',
+      dataRetorno: '2026-04-20', responsavelId: '3', status: 'aguardando_retorno', criadoEm: '2026-04-02', atualizadoEm: '2026-04-05',
+    },
+  ],
+  clientes: [
+    {
+      id: 'c1', empresa: 'BrasilFlex Embalagens', comprador: 'Paulo Mendes', telefone: '(11) 3333-0010',
+      email: 'paulo@brasilflex.com', cidade: 'Campinas', estado: 'SP', materiais: ['PEBD', 'metaloceno'],
+      condicaoPagamento: '30/60', volumeMensal: 15000, ultimoPedido: '2026-04-05', ultimoContato: '2026-04-08',
+      status: 'ativo', analiseCredito: 'sim', observacoes: 'Cliente fidelizado, compra mensal regular',
+      responsavelId: '3', criadoEm: '2025-01-15',
+    },
+    {
+      id: 'c2', empresa: 'Nordpack Indústria', comprador: 'Silvana Ramos', telefone: '(81) 4444-0020',
+      email: 'silvana@nordpack.com', cidade: 'Recife', estado: 'PE', materiais: ['PEBDL', 'PP'],
+      condicaoPagamento: '28 DDL', volumeMensal: 10000, ultimoPedido: '2026-03-28', ultimoContato: '2026-04-02',
+      status: 'ativo', analiseCredito: 'sim', observacoes: 'Prefere entrega programada',
+      responsavelId: '4', criadoEm: '2025-03-10',
+    },
+  ],
+  vendas: [
+    {
+      id: 'v1', clienteId: 'c1', clienteNome: 'BrasilFlex Embalagens', valorTotal: 45000,
+      dataEmissao: '2026-04-05', dataEntrega: '2026-04-12', prazoPagamento: '30/60',
+      materiais: [{ material: 'PEBD', quantidade: 8000 }, { material: 'metaloceno', quantidade: 7000 }],
+      totalKg: 15000, observacoes: 'Pedido urgente', vendedorId: '3', criadoEm: '2026-04-05',
+    },
+    {
+      id: 'v2', clienteId: 'c2', clienteNome: 'Nordpack Indústria', valorTotal: 32000,
+      dataEmissao: '2026-04-03', dataEntrega: '2026-04-10', prazoPagamento: '28 DDL',
+      materiais: [{ material: 'PEBDL', quantidade: 6000 }, { material: 'PP', quantidade: 4000 }],
+      totalKg: 10000, observacoes: '', vendedorId: '4', criadoEm: '2026-04-03',
+    },
+  ],
+  ligacoes: [
+    { id: 'lig1', vendedorId: '3', data: '2026-04-13', clienteContato: 'Paulo Mendes - BrasilFlex', resultado: 'Confirmou pedido do mês', proximaAcao: 'Aguardar PO' },
+    { id: 'lig2', vendedorId: '3', data: '2026-04-13', clienteContato: 'Roberto Silva - Embalagens SP', resultado: 'Aguardando aprovação interna', proximaAcao: 'Ligar na quinta' },
+    { id: 'lig3', vendedorId: '4', data: '2026-04-13', clienteContato: 'Silvana Ramos - Nordpack', resultado: 'Solicitou nova cotação de PP', proximaAcao: 'Enviar cotação hoje' },
+  ],
+};
+
+interface AppContextType {
+  data: AppData;
+  currentUser: User | null;
+  login: (email: string, password: string) => boolean;
+  logout: () => void;
+  addLead: (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => void;
+  updateLead: (id: string, lead: Partial<Lead>) => void;
+  deleteLead: (id: string) => void;
+  addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => void;
+  updateCliente: (id: string, cliente: Partial<Cliente>) => void;
+  addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>) => void;
+  addLigacao: (ligacao: Omit<Ligacao, 'id'>) => void;
+  updateMeta: (meta: Meta) => void;
+  updateMetaEscritorio: (meta: MetaEscritorio) => void;
+  addUser: (user: Omit<User, 'id'>) => void;
+  updateUser: (id: string, user: Partial<User>) => void;
+  deleteUser: (id: string) => void;
+  getVendasByUser: (userId: string) => Venda[];
+  getMetaByUser: (userId: string, month: number, year: number) => Meta | undefined;
+  getTotalVendidoReais: (userId: string, month: number, year: number) => number;
+  getTotalVendidoKg: (userId: string, month: number, year: number) => number;
+}
+
+const AppContext = createContext<AppContextType | null>(null);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [data, setData] = useState<AppData>(() => {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) return JSON.parse(stored);
+    } catch {}
+    return defaultData;
+  });
+
+  const [currentUser, setCurrentUser] = useState<User | null>(() => {
+    try {
+      const stored = localStorage.getItem('blueresin_user');
+      if (stored) return JSON.parse(stored);
+    } catch {}
+    return null;
+  });
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  }, [data]);
+
+  const login = (email: string, password: string): boolean => {
+    const user = data.users.find(u => u.email === email && u.password === password);
+    if (user) {
+      setCurrentUser(user);
+      localStorage.setItem('blueresin_user', JSON.stringify(user));
+      return true;
+    }
+    return false;
+  };
+
+  const logout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem('blueresin_user');
+  };
+
+  const genId = () => Math.random().toString(36).substr(2, 9);
+
+  const addLead = (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => {
+    const now = new Date().toISOString().split('T')[0];
+    setData(d => ({ ...d, leads: [...d.leads, { ...lead, id: genId(), criadoEm: now, atualizadoEm: now }] }));
+  };
+
+  const updateLead = (id: string, lead: Partial<Lead>) => {
+    const now = new Date().toISOString().split('T')[0];
+    setData(d => ({ ...d, leads: d.leads.map(l => l.id === id ? { ...l, ...lead, atualizadoEm: now } : l) }));
+  };
+
+  const deleteLead = (id: string) => {
+    setData(d => ({ ...d, leads: d.leads.filter(l => l.id !== id) }));
+  };
+
+  const addCliente = (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => {
+    setData(d => ({ ...d, clientes: [...d.clientes, { ...cliente, id: genId(), criadoEm: new Date().toISOString().split('T')[0] }] }));
+  };
+
+  const updateCliente = (id: string, cliente: Partial<Cliente>) => {
+    setData(d => ({ ...d, clientes: d.clientes.map(c => c.id === id ? { ...c, ...cliente } : c) }));
+  };
+
+  const addVenda = (venda: Omit<Venda, 'id' | 'criadoEm'>) => {
+    const newVenda = { ...venda, id: genId(), criadoEm: new Date().toISOString().split('T')[0] };
+    setData(d => {
+      const updated = { ...d, vendas: [...d.vendas, newVenda] };
+      // Update last order on client
+      const cliente = d.clientes.find(c => c.id === venda.clienteId);
+      if (cliente) {
+        updated.clientes = d.clientes.map(c =>
+          c.id === venda.clienteId ? { ...c, ultimoPedido: venda.dataEmissao } : c
+        );
+      }
+      return updated;
+    });
+  };
+
+  const addLigacao = (ligacao: Omit<Ligacao, 'id'>) => {
+    setData(d => ({ ...d, ligacoes: [...d.ligacoes, { ...ligacao, id: genId() }] }));
+  };
+
+  const updateMeta = (meta: Meta) => {
+    setData(d => {
+      const exists = d.metas.find(m => m.userId === meta.userId && m.month === meta.month && m.year === meta.year);
+      if (exists) {
+        return { ...d, metas: d.metas.map(m => m.userId === meta.userId && m.month === meta.month && m.year === meta.year ? meta : m) };
+      }
+      return { ...d, metas: [...d.metas, meta] };
+    });
+  };
+
+  const updateMetaEscritorio = (meta: MetaEscritorio) => {
+    setData(d => {
+      const exists = d.metaEscritorio.find(m => m.month === meta.month && m.year === meta.year);
+      if (exists) {
+        return { ...d, metaEscritorio: d.metaEscritorio.map(m => m.month === meta.month && m.year === meta.year ? meta : m) };
+      }
+      return { ...d, metaEscritorio: [...d.metaEscritorio, meta] };
+    });
+  };
+
+  const addUser = (user: Omit<User, 'id'>) => {
+    setData(d => ({ ...d, users: [...d.users, { ...user, id: genId() }] }));
+  };
+
+  const updateUser = (id: string, user: Partial<User>) => {
+    setData(d => {
+      const updated = { ...d, users: d.users.map(u => u.id === id ? { ...u, ...user } : u) };
+      if (currentUser?.id === id) {
+        const updatedUser = updated.users.find(u => u.id === id);
+        if (updatedUser) {
+          setCurrentUser(updatedUser);
+          localStorage.setItem('blueresin_user', JSON.stringify(updatedUser));
+        }
+      }
+      return updated;
+    });
+  };
+
+  const deleteUser = (id: string) => {
+    setData(d => ({ ...d, users: d.users.filter(u => u.id !== id) }));
+  };
+
+  const getVendasByUser = (userId: string) => {
+    const user = data.users.find(u => u.id === userId);
+    if (user?.role === 'admin' || user?.role === 'gestor') return data.vendas;
+    return data.vendas.filter(v => v.vendedorId === userId);
+  };
+
+  const getMetaByUser = (userId: string, month: number, year: number) => {
+    return data.metas.find(m => m.userId === userId && m.month === month && m.year === year);
+  };
+
+  const getTotalVendidoReais = (userId: string, month: number, year: number) => {
+    return data.vendas
+      .filter(v => {
+        const date = new Date(v.dataEmissao);
+        return v.vendedorId === userId && date.getMonth() + 1 === month && date.getFullYear() === year;
+      })
+      .reduce((sum, v) => sum + v.valorTotal, 0);
+  };
+
+  const getTotalVendidoKg = (userId: string, month: number, year: number) => {
+    return data.vendas
+      .filter(v => {
+        const date = new Date(v.dataEmissao);
+        return v.vendedorId === userId && date.getMonth() + 1 === month && date.getFullYear() === year;
+      })
+      .reduce((sum, v) => sum + v.totalKg, 0);
+  };
+
+  return (
+    <AppContext.Provider value={{
+      data, currentUser, login, logout,
+      addLead, updateLead, deleteLead,
+      addCliente, updateCliente,
+      addVenda, addLigacao,
+      updateMeta, updateMetaEscritorio,
+      addUser, updateUser, deleteUser,
+      getVendasByUser, getMetaByUser,
+      getTotalVendidoReais, getTotalVendidoKg,
+    }}>
+      {children}
+    </AppContext.Provider>
+  );
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used within AppProvider');
+  return ctx;
+}

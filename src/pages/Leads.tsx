@@ -1,0 +1,413 @@
+import { useState, useRef } from 'react';
+import { useApp } from '@/contexts/AppContext';
+import { Lead, LeadStatus, Material } from '@/types';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Plus, Phone, Mail, MapPin, Package, Calendar,
+  User, Clock, ChevronRight, Trash2, Edit, Building2,
+  TrendingUp, Filter
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+const COLUMNS: { id: LeadStatus; label: string; color: string }[] = [
+  { id: 'novo_lead', label: 'Novo Lead', color: 'bg-muted' },
+  { id: 'primeiro_contato', label: 'Primeiro Contato', color: 'bg-blue-400/10' },
+  { id: 'em_contato_comprador', label: 'Com Comprador', color: 'bg-primary/10' },
+  { id: 'qualificado', label: 'Qualificado', color: 'bg-chart-3/10' },
+  { id: 'aguardando_retorno', label: 'Aguard. Retorno', color: 'bg-chart-4/10' },
+  { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-chart-2/10' },
+  { id: 'em_negociacao', label: 'Em Negociação', color: 'bg-chart-1/10' },
+  { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-accent' },
+  { id: 'pedido_andamento', label: 'Pedido Andamento', color: 'bg-primary/15' },
+  { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-chart-3/15' },
+  { id: 'perdido', label: 'Perdido', color: 'bg-destructive/10' },
+];
+
+const MATERIAIS: Material[] = ['PEBD', 'PEBDL', 'PEAD', 'PP', 'metaloceno', 'reciclado', 'alta_densidade', 'baixa_densidade', 'nylon', 'EVA'];
+
+const PAGAMENTOS = ['28 DDL', '30 DDL', '30/60', '30/60/90', 'À vista', '7/14/21', '14/28'];
+
+const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+
+const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
+  empresa: '', cidade: '', estado: 'SP', comprador: '', telefone: '', email: '',
+  condicaoPagamento: '30 DDL', materiais: [], volumeEstimado: 0, clienteNovo: true,
+  analiseCredito: 'nao', observacoes: '', ultimoContato: '', proximaAcao: '',
+  dataRetorno: '', responsavelId: '', status: 'novo_lead',
+};
+
+export default function Leads() {
+  const { currentUser, data, addLead, updateLead, deleteLead } = useApp();
+  const [formOpen, setFormOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [form, setForm] = useState<Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>>(emptyLead);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [filterVendedor, setFilterVendedor] = useState('');
+
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'gestor';
+
+  const myLeads = data.leads.filter(l => {
+    if (isAdmin) return filterVendedor ? l.responsavelId === filterVendedor : true;
+    return l.responsavelId === currentUser?.id;
+  });
+
+  const openNew = () => {
+    setForm({ ...emptyLead, responsavelId: currentUser?.id || '' });
+    setIsEditing(false);
+    setFormOpen(true);
+  };
+
+  const openEdit = (lead: Lead) => {
+    setForm({ ...lead });
+    setSelectedLead(lead);
+    setIsEditing(true);
+    setFormOpen(true);
+    setDetailOpen(false);
+  };
+
+  const handleSave = () => {
+    if (isEditing && selectedLead) {
+      updateLead(selectedLead.id, form);
+    } else {
+      addLead(form);
+    }
+    setFormOpen(false);
+  };
+
+  const handleDragStart = (id: string) => setDragId(id);
+  const handleDrop = (status: LeadStatus) => {
+    if (dragId) {
+      updateLead(dragId, { status });
+      setDragId(null);
+    }
+  };
+
+  const toggleMaterial = (m: Material) => {
+    setForm(f => ({
+      ...f,
+      materiais: f.materiais.includes(m) ? f.materiais.filter(x => x !== m) : [...f.materiais, m],
+    }));
+  };
+
+  const statusColor: Record<LeadStatus, string> = {
+    novo_lead: 'bg-muted text-muted-foreground',
+    primeiro_contato: 'bg-primary/10 text-primary',
+    em_contato_comprador: 'bg-primary/15 text-primary',
+    qualificado: 'bg-chart-3/20 text-chart-3',
+    aguardando_retorno: 'bg-chart-4/20 text-chart-4',
+    cotacao_enviada: 'bg-chart-2/20 text-chart-2',
+    em_negociacao: 'bg-chart-1/20 text-chart-1',
+    visita_marcada: 'bg-accent text-accent-foreground',
+    pedido_andamento: 'bg-primary/20 text-primary',
+    cliente_ativo: 'bg-chart-3/30 text-chart-3',
+    perdido: 'bg-destructive/20 text-destructive',
+  };
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Header */}
+      <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card shrink-0">
+        <div>
+          <h1 className="text-xl font-bold text-foreground">Leads</h1>
+          <p className="text-muted-foreground text-xs mt-0.5">{myLeads.length} leads no pipeline</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <Select value={filterVendedor} onValueChange={setFilterVendedor}>
+              <SelectTrigger className="h-8 w-40 text-xs">
+                <Filter className="w-3 h-3 mr-1" />
+                <SelectValue placeholder="Todos vendedores" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Todos</SelectItem>
+                {data.users.filter(u => u.role === 'vendedor').map(u => (
+                  <SelectItem key={u.id} value={u.id}>{u.name.split(' ')[0]}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Button size="sm" onClick={openNew}>
+            <Plus className="w-4 h-4 mr-1.5" /> Novo Lead
+          </Button>
+        </div>
+      </div>
+
+      {/* Kanban */}
+      <ScrollArea className="flex-1">
+        <div className="flex gap-3 p-4 min-h-full" style={{ minWidth: `${COLUMNS.length * 220}px` }}>
+          {COLUMNS.map(col => {
+            const colLeads = myLeads.filter(l => l.status === col.id);
+            return (
+              <div
+                key={col.id}
+                className="flex flex-col w-52 shrink-0"
+                onDragOver={e => e.preventDefault()}
+                onDrop={() => handleDrop(col.id)}
+              >
+                {/* Column header */}
+                <div className={cn("px-3 py-2 rounded-t-lg", col.color)}>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold text-foreground">{col.label}</p>
+                    <span className="text-xs bg-background/60 rounded-full px-1.5 py-0.5 font-bold">{colLeads.length}</span>
+                  </div>
+                </div>
+
+                {/* Cards */}
+                <div className="flex-1 rounded-b-lg bg-muted/30 p-2 space-y-2 min-h-24">
+                  {colLeads.map(lead => (
+                    <div
+                      key={lead.id}
+                      draggable
+                      onDragStart={() => handleDragStart(lead.id)}
+                      className="bg-card rounded-lg p-3 cursor-pointer hover:shadow-md transition-shadow border border-border"
+                      onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
+                    >
+                      <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                        <User className="w-3 h-3" />{lead.comprador}
+                      </p>
+                      <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                        <MapPin className="w-3 h-3" />{lead.cidade}/{lead.estado}
+                      </p>
+                      {lead.materiais.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {lead.materiais.slice(0, 2).map(m => (
+                            <span key={m} className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">{m}</span>
+                          ))}
+                          {lead.materiais.length > 2 && (
+                            <span className="text-xs text-muted-foreground">+{lead.materiais.length - 2}</span>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between mt-2">
+                        <p className="text-xs text-muted-foreground">{lead.atualizadoEm}</p>
+                        {lead.volumeEstimado > 0 && (
+                          <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </ScrollArea>
+
+      {/* Detail Dialog */}
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Building2 className="w-5 h-5 text-primary" />
+              {selectedLead?.empresa}
+            </DialogTitle>
+          </DialogHeader>
+          {selectedLead && (
+            <ScrollArea className="max-h-[60vh]">
+              <div className="space-y-4 pr-4">
+                <div className={cn("inline-flex items-center px-3 py-1 rounded-full text-xs font-medium", statusColor[selectedLead.status])}>
+                  {COLUMNS.find(c => c.id === selectedLead.status)?.label}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div><p className="text-xs text-muted-foreground">Comprador</p><p className="font-medium">{selectedLead.comprador}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Cidade/Estado</p><p className="font-medium">{selectedLead.cidade}/{selectedLead.estado}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Telefone</p><p className="font-medium">{selectedLead.telefone || '—'}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Email</p><p className="font-medium truncate">{selectedLead.email || '—'}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Pagamento</p><p className="font-medium">{selectedLead.condicaoPagamento}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Volume Est.</p><p className="font-medium">{selectedLead.volumeEstimado.toLocaleString()} kg/mês</p></div>
+                  <div><p className="text-xs text-muted-foreground">Análise Crédito</p><p className="font-medium capitalize">{selectedLead.analiseCredito.replace('_', ' ')}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Tipo</p><p className="font-medium">{selectedLead.clienteNovo ? 'Novo' : 'Base'}</p></div>
+                </div>
+
+                {selectedLead.materiais.length > 0 && (
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1.5">Materiais</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedLead.materiais.map(m => (
+                        <span key={m} className="text-xs bg-primary/10 text-primary px-2 py-1 rounded-full">{m}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedLead.observacoes && (
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Observações</p>
+                    <p className="text-sm bg-muted rounded-lg p-3">{selectedLead.observacoes}</p>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div><p className="text-xs text-muted-foreground">Último contato</p><p className="font-medium">{selectedLead.ultimoContato || '—'}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Próxima ação</p><p className="font-medium">{selectedLead.proximaAcao || '—'}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Data retorno</p><p className="font-medium">{selectedLead.dataRetorno || '—'}</p></div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Responsável</p>
+                    <p className="font-medium">{data.users.find(u => u.id === selectedLead.responsavelId)?.name.split(' ')[0] || '—'}</p>
+                  </div>
+                </div>
+              </div>
+            </ScrollArea>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => selectedLead && deleteLead(selectedLead.id)}>
+              <Trash2 className="w-4 h-4" /> Excluir
+            </Button>
+            <Button size="sm" className="gap-1.5" onClick={() => selectedLead && openEdit(selectedLead)}>
+              <Edit className="w-4 h-4" /> Editar Lead
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Form Dialog */}
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{isEditing ? 'Editar Lead' : 'Novo Lead'}</DialogTitle>
+          </DialogHeader>
+          <ScrollArea className="max-h-[70vh]">
+            <div className="grid grid-cols-2 gap-4 pr-4">
+              <div className="space-y-1">
+                <Label className="text-xs">Empresa *</Label>
+                <Input value={form.empresa} onChange={e => setForm(f => ({ ...f, empresa: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Comprador</Label>
+                <Input value={form.comprador} onChange={e => setForm(f => ({ ...f, comprador: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Telefone</Label>
+                <Input value={form.telefone} onChange={e => setForm(f => ({ ...f, telefone: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Email</Label>
+                <Input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Cidade</Label>
+                <Input value={form.cidade} onChange={e => setForm(f => ({ ...f, cidade: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Estado</Label>
+                <Select value={form.estado} onValueChange={v => setForm(f => ({ ...f, estado: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {ESTADOS.map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Condição de Pagamento</Label>
+                <Select value={form.condicaoPagamento} onValueChange={v => setForm(f => ({ ...f, condicaoPagamento: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {PAGAMENTOS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Volume Estimado (kg/mês)</Label>
+                <Input type="number" value={form.volumeEstimado || ''} onChange={e => setForm(f => ({ ...f, volumeEstimado: Number(e.target.value) }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Análise de Crédito</Label>
+                <Select value={form.analiseCredito} onValueChange={v => setForm(f => ({ ...f, analiseCredito: v as Lead['analiseCredito'] }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="sim">Aprovada</SelectItem>
+                    <SelectItem value="nao">Não solicitada</SelectItem>
+                    <SelectItem value="em_andamento">Em andamento</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Status</Label>
+                <Select value={form.status} onValueChange={v => setForm(f => ({ ...f, status: v as LeadStatus }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {COLUMNS.map(c => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Último Contato</Label>
+                <Input type="date" value={form.ultimoContato} onChange={e => setForm(f => ({ ...f, ultimoContato: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Data de Retorno</Label>
+                <Input type="date" value={form.dataRetorno} onChange={e => setForm(f => ({ ...f, dataRetorno: e.target.value }))} />
+              </div>
+              {isAdmin && (
+                <div className="space-y-1 col-span-2">
+                  <Label className="text-xs">Responsável</Label>
+                  <Select value={form.responsavelId} onValueChange={v => setForm(f => ({ ...f, responsavelId: v }))}>
+                    <SelectTrigger><SelectValue placeholder="Selecionar vendedor" /></SelectTrigger>
+                    <SelectContent>
+                      {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor').map(u => (
+                        <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+              <div className="col-span-2 space-y-1">
+                <Label className="text-xs">Materiais de Interesse</Label>
+                <div className="flex flex-wrap gap-2">
+                  {MATERIAIS.map(m => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => toggleMaterial(m)}
+                      className={cn(
+                        "text-xs px-3 py-1.5 rounded-full border transition-all",
+                        form.materiais.includes(m)
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-background text-muted-foreground border-border hover:border-primary"
+                      )}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Próxima Ação</Label>
+                <Input value={form.proximaAcao} onChange={e => setForm(f => ({ ...f, proximaAcao: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Tipo</Label>
+                <Select value={form.clienteNovo ? 'novo' : 'base'} onValueChange={v => setForm(f => ({ ...f, clienteNovo: v === 'novo' }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="novo">Cliente Novo</SelectItem>
+                    <SelectItem value="base">Base</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="col-span-2 space-y-1">
+                <Label className="text-xs">Observações</Label>
+                <Textarea rows={3} value={form.observacoes} onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))} />
+              </div>
+            </div>
+          </ScrollArea>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
+            <Button onClick={handleSave}>{isEditing ? 'Salvar Alterações' : 'Criar Lead'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
