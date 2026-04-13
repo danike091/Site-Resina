@@ -123,14 +123,14 @@ export default function Leads() {
         <div className="flex items-center gap-2">
           {isAdmin && (
             <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
-              <SelectTrigger className="h-8 w-40 text-xs">
+              <SelectTrigger className="h-8 w-48 text-xs">
                 <Filter className="w-3 h-3 mr-1" />
-                <SelectValue placeholder="Todos vendedores" />
+                <SelectValue placeholder="Todos os vendedores" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todos</SelectItem>
-                {data.users.filter(u => u.role === 'vendedor').map(u => (
-                  <SelectItem key={u.id} value={u.id}>{u.name.split(' ')[0]}</SelectItem>
+                <SelectItem value="all">Todos os vendedores</SelectItem>
+                {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor').map(u => (
+                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
