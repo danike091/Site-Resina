@@ -23,7 +23,8 @@ function formatCurrency(v: number) {
 }
 
 export default function Vendas() {
-  const { currentUser, data, addVenda, getVendasByUser } = useApp();
+  const { currentUser, data, addVenda, deleteVenda, getVendasByUser } = useApp();
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [filterVendedor, setFilterVendedor] = useState('');
@@ -184,6 +185,7 @@ export default function Vendas() {
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Entrega</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Pagamento</th>
                 {isAdmin && <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Vendedor</th>}
+                <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -210,11 +212,21 @@ export default function Vendas() {
                   <td className="px-4 py-3 text-muted-foreground">{v.dataEntrega || '—'}</td>
                   <td className="px-4 py-3 text-muted-foreground">{v.prazoPagamento}</td>
                   {isAdmin && <td className="px-4 py-3 text-muted-foreground">{getVendedorName(v.vendedorId)}</td>}
+                  <td className="px-4 py-3">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
+                      onClick={() => setConfirmDeleteId(v.id)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </Button>
+                  </td>
                 </tr>
               ))}
               {filteredVendas.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 8 : 7} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={isAdmin ? 9 : 8} className="px-4 py-12 text-center text-muted-foreground">
                     <ShoppingCart className="w-8 h-8 mx-auto mb-2 opacity-40" />
                     Nenhuma venda registrada
                   </td>
@@ -224,6 +236,27 @@ export default function Vendas() {
           </table>
         </div>
       </div>
+
+      {/* Confirm Delete Dialog */}
+      <Dialog open={!!confirmDeleteId} onOpenChange={() => setConfirmDeleteId(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Excluir venda</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Tem certeza que deseja excluir esta venda? Esta ação não pode ser desfeita.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDeleteId(null)}>Cancelar</Button>
+            <Button
+              variant="destructive"
+              onClick={() => { if (confirmDeleteId) deleteVenda(confirmDeleteId); setConfirmDeleteId(null); }}
+            >
+              Excluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Form Dialog */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>

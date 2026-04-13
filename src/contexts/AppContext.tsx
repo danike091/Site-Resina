@@ -90,6 +90,7 @@ interface AppContextType {
   addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => void;
   updateCliente: (id: string, cliente: Partial<Cliente>) => void;
   addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>) => void;
+  deleteVenda: (id: string) => void;
   addLigacao: (ligacao: Omit<Ligacao, 'id'>) => void;
   updateMeta: (meta: Meta) => void;
   updateMetaEscritorio: (meta: MetaEscritorio) => void;
@@ -179,6 +180,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  const deleteVenda = (id: string) => {
+    setData(d => ({ ...d, vendas: d.vendas.filter(v => v.id !== id) }));
+  };
+
   const addLigacao = (ligacao: Omit<Ligacao, 'id'>) => {
     setData(d => ({ ...d, ligacoes: [...d.ligacoes, { ...ligacao, id: genId() }] }));
   };
@@ -258,7 +263,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       data, currentUser, login, logout,
       addLead, updateLead, deleteLead,
       addCliente, updateCliente,
-      addVenda, addLigacao,
+      addVenda, deleteVenda, addLigacao,
       updateMeta, updateMetaEscritorio,
       addUser, updateUser, deleteUser,
       getVendasByUser, getMetaByUser,
