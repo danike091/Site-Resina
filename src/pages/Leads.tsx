@@ -142,8 +142,8 @@ export default function Leads() {
       </div>
 
       {/* Kanban */}
-      <ScrollArea className="flex-1">
-        <div className="flex gap-3 p-4 min-h-full" style={{ minWidth: `${COLUMNS.length * 220}px` }}>
+      <div className="flex-1 overflow-x-auto overflow-y-auto">
+        <div className="flex gap-3 p-4" style={{ minWidth: `${COLUMNS.length * 224}px`, minHeight: '100%' }}>
           {COLUMNS.map(col => {
             const colLeads = myLeads.filter(l => l.status === col.id);
             return (
@@ -201,7 +201,7 @@ export default function Leads() {
             );
           })}
         </div>
-      </ScrollArea>
+      </div>
 
       {/* Detail Dialog */}
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
