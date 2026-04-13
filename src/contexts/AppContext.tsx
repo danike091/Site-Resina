@@ -99,9 +99,20 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | null>(null);
 
+// Versão do schema — incrementar quando a estrutura de dados mudar
+const SCHEMA_VERSION = 'v3';
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => {
     try {
+      const schemaVersion = localStorage.getItem('blueresin_schema');
+      // Se o schema estiver desatualizado, limpa tudo e começa do zero
+      if (schemaVersion !== SCHEMA_VERSION) {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem('blueresin_user');
+        localStorage.setItem('blueresin_schema', SCHEMA_VERSION);
+        return defaultData;
+      }
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
         const parsed: AppData = JSON.parse(stored);
