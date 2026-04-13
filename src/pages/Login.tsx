@@ -91,26 +91,6 @@ export default function Login() {
               </Button>
             </form>
 
-            <div className="mt-6 pt-6 border-t">
-              <p className="text-xs text-muted-foreground text-center mb-3">Contas de demonstração:</p>
-              <div className="space-y-1.5">
-                {[
-                  { role: 'Admin', email: 'juan@blueresin.com', pass: 'admin123' },
-                  { role: 'Gestor', email: 'carlos@blueresin.com', pass: 'gestor123' },
-                  { role: 'Vendedor', email: 'ana@blueresin.com', pass: 'venda123' },
-                ].map(acc => (
-                  <button
-                    key={acc.role}
-                    type="button"
-                    onClick={() => { setEmail(acc.email); setPassword(acc.pass); }}
-                    className="w-full text-left px-3 py-2 rounded-md bg-muted hover:bg-accent transition-colors text-xs"
-                  >
-                    <span className="font-medium text-primary">{acc.role}:</span>
-                    <span className="text-muted-foreground ml-2">{acc.email}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
           </CardContent>
         </Card>
 
