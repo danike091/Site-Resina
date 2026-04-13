@@ -155,13 +155,13 @@ export default function Vendas() {
           />
         </div>
         {isAdmin && (
-          <Select value={filterVendedor} onValueChange={setFilterVendedor}>
+          <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
             <SelectTrigger className="w-44">
               <Filter className="w-3.5 h-3.5 mr-1" />
               <SelectValue placeholder="Todos vendedores" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">Todos</SelectItem>
+              <SelectItem value="all">Todos</SelectItem>
               {data.users.filter(u => u.role === 'vendedor').map(u => (
                 <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
               ))}
