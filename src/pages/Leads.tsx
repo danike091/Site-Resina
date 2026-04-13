@@ -53,7 +53,7 @@ export default function Leads() {
   const [dragId, setDragId] = useState<string | null>(null);
   const [filterVendedor, setFilterVendedor] = useState('');
 
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'gestor';
+  const isAdmin = currentUser?.role === 'gestor';
 
   const myLeads = data.leads.filter(l => {
     if (isAdmin) return filterVendedor ? l.responsavelId === filterVendedor : true;

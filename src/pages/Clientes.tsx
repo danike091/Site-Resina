@@ -42,7 +42,7 @@ export default function Clientes() {
   const [selectedId, setSelectedId] = useState('');
   const [form, setForm] = useState<Omit<Cliente, 'id' | 'criadoEm'>>(emptyCliente);
 
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'gestor';
+  const isAdmin = currentUser?.role === 'gestor';
 
   const myClientes = data.clientes.filter(c =>
     isAdmin ? true : c.responsavelId === currentUser?.id

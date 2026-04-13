@@ -10,11 +10,11 @@ import {
 import { cn } from '@/lib/utils';
 
 const navItems = [
-  { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor', 'admin'] },
-  { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor', 'admin'] },
-  { path: '/clientes', label: 'Meus Clientes', icon: UserCheck, roles: ['vendedor', 'gestor', 'admin'] },
-  { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'admin'] },
-{ path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor', 'admin'] },
+  { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor'] },
+  { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor'] },
+  { path: '/clientes', label: 'Meus Clientes', icon: UserCheck, roles: ['vendedor', 'gestor'] },
+  { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor'] },
+  { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
 ];
 
 export default function Layout() {
@@ -28,9 +28,7 @@ export default function Layout() {
   };
 
   const userLeads = data.leads.filter(l =>
-    currentUser?.role === 'admin' || currentUser?.role === 'gestor'
-      ? true
-      : l.responsavelId === currentUser?.id
+    currentUser?.role === 'gestor' ? true : l.responsavelId === currentUser?.id
   );
 
   const pendingFollowups = userLeads.filter(l => {
@@ -42,12 +40,11 @@ export default function Layout() {
     currentUser ? item.roles.includes(currentUser.role) : false
   );
 
-  const roleLabel = currentUser?.role === 'admin' ? 'Administrador' :
-    currentUser?.role === 'gestor' ? 'Gestor' : 'Vendedor';
+  const roleLabel = currentUser?.role === 'gestor' ? 'Gestor' : 'Vendedor';
 
-  const roleBadgeColor = currentUser?.role === 'admin' ? 'bg-destructive/10 text-destructive' :
-    currentUser?.role === 'gestor' ? 'bg-accent text-accent-foreground' :
-    'bg-primary/10 text-primary';
+  const roleBadgeColor = currentUser?.role === 'gestor'
+    ? 'bg-accent text-accent-foreground'
+    : 'bg-primary/10 text-primary';
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">

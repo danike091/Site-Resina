@@ -41,7 +41,7 @@ export default function Vendas() {
     vendedorId: currentUser?.id || '',
   });
 
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'gestor';
+  const isAdmin = currentUser?.role === 'gestor';
 
   const vendas = isAdmin
     ? data.vendas.filter(v => filterVendedor ? v.vendedorId === filterVendedor : true)

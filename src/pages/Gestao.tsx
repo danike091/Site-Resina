@@ -35,12 +35,12 @@ export default function Gestao() {
   const [editUserId, setEditUserId] = useState('');
   const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'vendedor' as User['role'] });
 
-  if (currentUser?.role !== 'admin' && currentUser?.role !== 'gestor') {
+  if (currentUser?.role !== 'gestor') {
     return (
       <div className="p-6 flex items-center justify-center min-h-96">
         <div className="text-center">
           <ShieldCheck className="w-12 h-12 text-muted-foreground mx-auto mb-3" />
-          <p className="text-muted-foreground">Acesso restrito a gestores e administradores.</p>
+          <p className="text-muted-foreground">Acesso restrito a gestores.</p>
         </div>
       </div>
     );
@@ -295,11 +295,9 @@ export default function Gestao() {
         <TabsContent value="usuarios" className="space-y-4">
           <div className="flex justify-between items-center">
             <p className="text-sm text-muted-foreground">{data.users.length} usuários cadastrados</p>
-            {currentUser?.role === 'admin' && (
-              <Button size="sm" onClick={openNewUser}>
-                <Plus className="w-4 h-4 mr-1.5" /> Novo Usuário
-              </Button>
-            )}
+            <Button size="sm" onClick={openNewUser}>
+              <Plus className="w-4 h-4 mr-1.5" /> Novo Usuário
+            </Button>
           </div>
           <div className="bg-card rounded-xl border border-border overflow-hidden">
             <table className="w-full text-sm">
@@ -308,7 +306,7 @@ export default function Gestao() {
                   <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Nome</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Usuário</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Perfil</th>
-                  {currentUser?.role === 'admin' && <th className="px-4 py-3"></th>}
+                  <th className="px-4 py-3"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -325,27 +323,23 @@ export default function Gestao() {
                     <td className="px-4 py-3 text-muted-foreground">@{u.username}</td>
                     <td className="px-4 py-3">
                       <span className={`text-xs px-2 py-1 rounded-full font-medium ${
-                        u.role === 'admin' ? 'bg-destructive/10 text-destructive' :
-                        u.role === 'gestor' ? 'bg-primary/10 text-primary' :
-                        'bg-muted text-muted-foreground'
+                        u.role === 'gestor' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
                       }`}>
-                        {u.role === 'admin' ? 'Administrador' : u.role === 'gestor' ? 'Gestor' : 'Vendedor'}
+                        {u.role === 'gestor' ? 'Gestor' : 'Vendedor'}
                       </span>
                     </td>
-                    {currentUser?.role === 'admin' && (
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1 justify-end">
-                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditUser(u)}>
-                            <Edit className="w-3.5 h-3.5" />
+                    <td className="px-4 py-3">
+                      <div className="flex gap-1 justify-end">
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditUser(u)}>
+                          <Edit className="w-3.5 h-3.5" />
+                        </Button>
+                        {u.id !== currentUser?.id && (
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => deleteUser(u.id)}>
+                            <Trash2 className="w-3.5 h-3.5" />
                           </Button>
-                          {u.id !== currentUser?.id && (
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => deleteUser(u.id)}>
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    )}
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -380,7 +374,6 @@ export default function Gestao() {
                 <SelectContent>
                   <SelectItem value="vendedor">Vendedor</SelectItem>
                   <SelectItem value="gestor">Gestor</SelectItem>
-                  <SelectItem value="admin">Administrador</SelectItem>
                 </SelectContent>
               </Select>
             </div>

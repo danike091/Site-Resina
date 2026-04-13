@@ -4,7 +4,6 @@ import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda } from '@/typ
 const STORAGE_KEY = 'blueresin_data';
 
 const defaultUsers: User[] = [
-  { id: '1', name: 'Juan Administrador', username: 'juan', password: 'admin123', role: 'admin' },
   { id: '2', name: 'Carlos Gestor', username: 'carlos', password: 'gestor123', role: 'gestor' },
   { id: '3', name: 'Ana Vendedora', username: 'ana', password: 'venda123', role: 'vendedor' },
   { id: '4', name: 'Rafael Vendedor', username: 'rafael', password: 'venda123', role: 'vendedor' },
@@ -221,7 +220,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const getVendasByUser = (userId: string) => {
     const user = data.users.find(u => u.id === userId);
-    if (user?.role === 'admin' || user?.role === 'gestor') return data.vendas;
+    if (user?.role === 'gestor') return data.vendas;
     return data.vendas.filter(v => v.vendedorId === userId);
   };
 

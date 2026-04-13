@@ -80,7 +80,7 @@ export default function Metas() {
   const [formMeta, setFormMeta] = useState<Partial<Meta>>({});
   const [formEscritorio, setFormEscritorio] = useState<Partial<MetaEscritorio>>({});
 
-  const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'gestor';
+  const isAdmin = currentUser?.role === 'gestor';
   const userId = currentUser?.id || '';
 
   const myMeta = data.metas.find(m => m.userId === userId && m.month === MONTH && m.year === YEAR);
