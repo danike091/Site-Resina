@@ -261,10 +261,11 @@ export default function Vendas() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Prazo de Pagamento</Label>
-                  <Select value={form.prazoPagamento} onValueChange={v => setForm(f => ({ ...f, prazoPagamento: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{PAGAMENTOS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <Input
+                    placeholder="Ex: 30/60/90, 28 DDL, À vista..."
+                    value={form.prazoPagamento}
+                    onChange={e => setForm(f => ({ ...f, prazoPagamento: e.target.value }))}
+                  />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Data de Emissão</Label>

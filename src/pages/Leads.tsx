@@ -310,12 +310,11 @@ export default function Leads() {
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Condição de Pagamento</Label>
-                <Select value={form.condicaoPagamento} onValueChange={v => setForm(f => ({ ...f, condicaoPagamento: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {PAGAMENTOS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <Input
+                  placeholder="Ex: 30/60/90, 28 DDL, À vista..."
+                  value={form.condicaoPagamento}
+                  onChange={e => setForm(f => ({ ...f, condicaoPagamento: e.target.value }))}
+                />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Volume Estimado (kg/mês)</Label>
