@@ -103,7 +103,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) return JSON.parse(stored);
+      if (stored) {
+        const parsed: AppData = JSON.parse(stored);
+        // Mescla usuários padrão: garante que usuários do código sempre existam
+        const mergedUsers = [...parsed.users];
+        for (const defaultUser of defaultUsers) {
+          const exists = mergedUsers.find(u => u.id === defaultUser.id || u.username === defaultUser.username);
+          if (!exists) mergedUsers.push(defaultUser);
+        }
+        return { ...parsed, users: mergedUsers };
+      }
     } catch {}
     return defaultData;
   });
