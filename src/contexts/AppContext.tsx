@@ -4,10 +4,10 @@ import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda } from '@/typ
 const STORAGE_KEY = 'blueresin_data';
 
 const defaultUsers: User[] = [
-  { id: '1', name: 'Juan Administrador', email: 'juan@blueresin.com', password: 'admin123', role: 'admin' },
-  { id: '2', name: 'Carlos Gestor', email: 'carlos@blueresin.com', password: 'gestor123', role: 'gestor' },
-  { id: '3', name: 'Ana Vendedora', email: 'ana@blueresin.com', password: 'venda123', role: 'vendedor' },
-  { id: '4', name: 'Rafael Vendedor', email: 'rafael@blueresin.com', password: 'venda123', role: 'vendedor' },
+  { id: '1', name: 'Juan Administrador', username: 'juan', password: 'admin123', role: 'admin' },
+  { id: '2', name: 'Carlos Gestor', username: 'carlos', password: 'gestor123', role: 'gestor' },
+  { id: '3', name: 'Ana Vendedora', username: 'ana', password: 'venda123', role: 'vendedor' },
+  { id: '4', name: 'Rafael Vendedor', username: 'rafael', password: 'venda123', role: 'vendedor' },
 ];
 
 const defaultData: AppData = {
@@ -77,7 +77,7 @@ const defaultData: AppData = {
 interface AppContextType {
   data: AppData;
   currentUser: User | null;
-  login: (email: string, password: string) => boolean;
+  login: (username: string, password: string) => boolean;
   logout: () => void;
   addLead: (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => void;
   updateLead: (id: string, lead: Partial<Lead>) => void;
@@ -120,8 +120,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
 
-  const login = (email: string, password: string): boolean => {
-    const user = data.users.find(u => u.email === email && u.password === password);
+  const login = (username: string, password: string): boolean => {
+    const user = data.users.find(u => u.username === username && u.password === password);
     if (user) {
       setCurrentUser(user);
       localStorage.setItem('blueresin_user', JSON.stringify(user));

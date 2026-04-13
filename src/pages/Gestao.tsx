@@ -33,7 +33,7 @@ export default function Gestao() {
   const { currentUser, data, addUser, updateUser, deleteUser, getTotalVendidoReais, getTotalVendidoKg } = useApp();
   const [userFormOpen, setUserFormOpen] = useState(false);
   const [editUserId, setEditUserId] = useState('');
-  const [userForm, setUserForm] = useState({ name: '', email: '', password: '', role: 'vendedor' as User['role'] });
+  const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'vendedor' as User['role'] });
 
   if (currentUser?.role !== 'admin' && currentUser?.role !== 'gestor') {
     return (
@@ -98,13 +98,13 @@ export default function Gestao() {
 
   const openNewUser = () => {
     setEditUserId('');
-    setUserForm({ name: '', email: '', password: '', role: 'vendedor' });
+    setUserForm({ name: '', username: '', password: '', role: 'vendedor' });
     setUserFormOpen(true);
   };
 
   const openEditUser = (u: User) => {
     setEditUserId(u.id);
-    setUserForm({ name: u.name, email: u.email, password: u.password, role: u.role });
+    setUserForm({ name: u.name, username: u.username, password: u.password, role: u.role });
     setUserFormOpen(true);
   };
 
@@ -244,7 +244,7 @@ export default function Gestao() {
                     </div>
                     <div>
                       <p className="font-semibold text-foreground">{vs.user.name}</p>
-                      <p className="text-xs text-muted-foreground">{vs.user.email}</p>
+                      <p className="text-xs text-muted-foreground">@{vs.user.username}</p>
                     </div>
                   </div>
                   <div className="text-right">
@@ -306,7 +306,7 @@ export default function Gestao() {
               <thead>
                 <tr className="border-b border-border bg-muted/40">
                   <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Nome</th>
-                  <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Email</th>
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Usuário</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Perfil</th>
                   {currentUser?.role === 'admin' && <th className="px-4 py-3"></th>}
                 </tr>
@@ -322,7 +322,7 @@ export default function Gestao() {
                         <span className="font-medium text-foreground">{u.name}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground">{u.email}</td>
+                    <td className="px-4 py-3 text-muted-foreground">@{u.username}</td>
                     <td className="px-4 py-3">
                       <span className={`text-xs px-2 py-1 rounded-full font-medium ${
                         u.role === 'admin' ? 'bg-destructive/10 text-destructive' :
@@ -366,8 +366,8 @@ export default function Gestao() {
               <Input value={userForm.name} onChange={e => setUserForm(f => ({ ...f, name: e.target.value }))} />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Email</Label>
-              <Input type="email" value={userForm.email} onChange={e => setUserForm(f => ({ ...f, email: e.target.value }))} />
+              <Label className="text-xs">Nome de usuário</Label>
+              <Input type="text" placeholder="ex: joao.silva" value={userForm.username} onChange={e => setUserForm(f => ({ ...f, username: e.target.value }))} />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Senha</Label>

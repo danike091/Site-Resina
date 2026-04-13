@@ -6,10 +6,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Package, Lock, Mail, AlertCircle } from 'lucide-react';
+import { Package, Lock, User, AlertCircle } from 'lucide-react';
 
 export default function Login() {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,12 +21,12 @@ export default function Login() {
     setError('');
     setLoading(true);
     await new Promise(r => setTimeout(r, 600));
-    const ok = login(email, password);
+    const ok = login(username, password);
     setLoading(false);
     if (ok) {
       navigate('/');
     } else {
-      setError('Email ou senha incorretos. Verifique suas credenciais.');
+      setError('Usuário ou senha incorretos. Verifique suas credenciais.');
     }
   };
 
@@ -55,17 +55,18 @@ export default function Login() {
 
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
-                <Label htmlFor="email" className="text-sm font-medium">Email</Label>
+                <Label htmlFor="username" className="text-sm font-medium">Usuário</Label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    id="email"
-                    type="email"
-                    placeholder="seu@email.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
+                    id="username"
+                    type="text"
+                    placeholder="seu.usuario"
+                    value={username}
+                    onChange={e => setUsername(e.target.value)}
                     className="pl-10"
                     required
+                    autoComplete="username"
                   />
                 </div>
               </div>
@@ -82,6 +83,7 @@ export default function Login() {
                     onChange={e => setPassword(e.target.value)}
                     className="pl-10"
                     required
+                    autoComplete="current-password"
                   />
                 </div>
               </div>
