@@ -46,16 +46,14 @@ export type LeadStatus =
   | 'perdido';
 
 export type Material =
-  | 'PEBD'
-  | 'PEBDL'
-  | 'PEAD'
-  | 'PP'
-  | 'metaloceno'
-  | 'reciclado'
-  | 'alta_densidade'
-  | 'baixa_densidade'
-  | 'nylon'
-  | 'EVA';
+  | 'LINEAR'
+  | 'CONVENCIONAL'
+  | 'METALOCENO'
+  | 'INDUSTRIAL'
+  | 'ALTA'
+  | 'CRISTAL'
+  | 'LEITOSO'
+  | 'COLORIDO';
 
 export interface Lead {
   id: string;

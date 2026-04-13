@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const MATERIAIS: Material[] = ['PEBD', 'PEBDL', 'PEAD', 'PP', 'metaloceno', 'reciclado', 'alta_densidade', 'baixa_densidade', 'nylon', 'EVA'];
+const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO'];
 const PAGAMENTOS = ['28 DDL', '30 DDL', '30/60', '30/60/90', 'À vista', '7/14/21', '14/28'];
 
 function formatCurrency(v: number) {
@@ -58,7 +58,7 @@ export default function Vendas() {
   const addMaterial = () => {
     setForm(f => ({
       ...f,
-      materiais: [...f.materiais, { material: 'PEBD', quantidade: 0 }],
+      materiais: [...f.materiais, { material: 'LINEAR', quantidade: 0 }],
     }));
   };
 

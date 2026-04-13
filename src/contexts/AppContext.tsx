@@ -23,21 +23,21 @@ const defaultData: AppData = {
     {
       id: 'l1', empresa: 'Embalagens SP Ltda', cidade: 'São Paulo', estado: 'SP', comprador: 'Roberto Silva',
       telefone: '(11) 99999-0001', email: 'roberto@embalagemsp.com', condicaoPagamento: '30/60/90',
-      materiais: ['PEBD', 'PEBDL'], volumeEstimado: 5000, clienteNovo: true, analiseCredito: 'em_andamento',
-      observacoes: 'Cliente interessado em PEBD para sacos', ultimoContato: '2026-04-10', proximaAcao: 'Enviar cotação',
+      materiais: ['LINEAR', 'CONVENCIONAL'], volumeEstimado: 5000, clienteNovo: true, analiseCredito: 'em_andamento',
+      observacoes: 'Cliente interessado em LINEAR para sacos', ultimoContato: '2026-04-10', proximaAcao: 'Enviar cotação',
       dataRetorno: '2026-04-15', responsavelId: '3', status: 'cotacao_enviada', criadoEm: '2026-04-01', atualizadoEm: '2026-04-10',
     },
     {
       id: 'l2', empresa: 'FlexPack Nordeste', cidade: 'Fortaleza', estado: 'CE', comprador: 'Mariana Costa',
       telefone: '(85) 98888-0002', email: 'mariana@flexpack.com', condicaoPagamento: '28 DDL',
-      materiais: ['metaloceno', 'PEBDL'], volumeEstimado: 8000, clienteNovo: false, analiseCredito: 'sim',
+      materiais: ['METALOCENO', 'LINEAR'], volumeEstimado: 8000, clienteNovo: false, analiseCredito: 'sim',
       observacoes: 'Grande cliente de filmes stretch', ultimoContato: '2026-04-08', proximaAcao: 'Visita técnica',
       dataRetorno: '2026-04-18', responsavelId: '4', status: 'em_negociacao', criadoEm: '2026-03-15', atualizadoEm: '2026-04-08',
     },
     {
       id: 'l3', empresa: 'Plastimar Sul', cidade: 'Porto Alegre', estado: 'RS', comprador: 'Fernanda Lima',
       telefone: '(51) 97777-0003', email: 'fernanda@plastimar.com', condicaoPagamento: '30 DDL',
-      materiais: ['PEAD', 'reciclado'], volumeEstimado: 3000, clienteNovo: true, analiseCredito: 'nao',
+      materiais: ['INDUSTRIAL', 'CRISTAL'], volumeEstimado: 3000, clienteNovo: true, analiseCredito: 'nao',
       observacoes: 'Empresa pequena, compra pontual', ultimoContato: '2026-04-05', proximaAcao: 'Aguardar retorno',
       dataRetorno: '2026-04-20', responsavelId: '3', status: 'aguardando_retorno', criadoEm: '2026-04-02', atualizadoEm: '2026-04-05',
     },
@@ -45,14 +45,14 @@ const defaultData: AppData = {
   clientes: [
     {
       id: 'c1', empresa: 'BrasilFlex Embalagens', comprador: 'Paulo Mendes', telefone: '(11) 3333-0010',
-      email: 'paulo@brasilflex.com', cidade: 'Campinas', estado: 'SP', materiais: ['PEBD', 'metaloceno'],
+      email: 'paulo@brasilflex.com', cidade: 'Campinas', estado: 'SP', materiais: ['LINEAR', 'METALOCENO'],
       condicaoPagamento: '30/60', volumeMensal: 15000, ultimoPedido: '2026-04-05', ultimoContato: '2026-04-08',
       status: 'ativo', analiseCredito: 'sim', observacoes: 'Cliente fidelizado, compra mensal regular',
       responsavelId: '3', criadoEm: '2025-01-15',
     },
     {
       id: 'c2', empresa: 'Nordpack Indústria', comprador: 'Silvana Ramos', telefone: '(81) 4444-0020',
-      email: 'silvana@nordpack.com', cidade: 'Recife', estado: 'PE', materiais: ['PEBDL', 'PP'],
+      email: 'silvana@nordpack.com', cidade: 'Recife', estado: 'PE', materiais: ['CONVENCIONAL', 'ALTA'],
       condicaoPagamento: '28 DDL', volumeMensal: 10000, ultimoPedido: '2026-03-28', ultimoContato: '2026-04-02',
       status: 'ativo', analiseCredito: 'sim', observacoes: 'Prefere entrega programada',
       responsavelId: '4', criadoEm: '2025-03-10',
@@ -62,13 +62,13 @@ const defaultData: AppData = {
     {
       id: 'v1', clienteId: 'c1', clienteNome: 'BrasilFlex Embalagens', valorTotal: 45000,
       dataEmissao: '2026-04-05', dataEntrega: '2026-04-12', prazoPagamento: '30/60',
-      materiais: [{ material: 'PEBD', quantidade: 8000 }, { material: 'metaloceno', quantidade: 7000 }],
+      materiais: [{ material: 'LINEAR', quantidade: 8000 }, { material: 'METALOCENO', quantidade: 7000 }],
       totalKg: 15000, observacoes: 'Pedido urgente', vendedorId: '3', criadoEm: '2026-04-05',
     },
     {
       id: 'v2', clienteId: 'c2', clienteNome: 'Nordpack Indústria', valorTotal: 32000,
       dataEmissao: '2026-04-03', dataEntrega: '2026-04-10', prazoPagamento: '28 DDL',
-      materiais: [{ material: 'PEBDL', quantidade: 6000 }, { material: 'PP', quantidade: 4000 }],
+      materiais: [{ material: 'CONVENCIONAL', quantidade: 6000 }, { material: 'ALTA', quantidade: 4000 }],
       totalKg: 10000, observacoes: '', vendedorId: '4', criadoEm: '2026-04-03',
     },
   ],
