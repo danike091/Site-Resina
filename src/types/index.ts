@@ -19,7 +19,6 @@ export interface Meta {
   metaLeads: number;
   metaVisitas: number;
   metaCotacoes: number;
-  metaLigacoes: number;
 }
 
 export interface MetaEscritorio {
@@ -114,15 +113,6 @@ export interface Venda {
   criadoEm: string;
 }
 
-export interface Ligacao {
-  id: string;
-  vendedorId: string;
-  data: string;
-  clienteContato: string;
-  resultado: string;
-  proximaAcao: string;
-}
-
 export interface AppData {
   users: User[];
   metas: Meta[];
@@ -130,5 +120,4 @@ export interface AppData {
   leads: Lead[];
   clientes: Cliente[];
   vendas: Venda[];
-  ligacoes: Ligacao[];
 }

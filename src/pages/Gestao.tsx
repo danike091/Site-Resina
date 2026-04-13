@@ -16,7 +16,7 @@ import {
 } from 'recharts';
 import {
   Users, TrendingUp, Package, Plus, Edit, Trash2,
-  BarChart3, Phone, Target, Trophy, UserPlus, ShieldCheck
+  BarChart3, Target, Trophy, UserPlus, ShieldCheck
 } from 'lucide-react';
 
 const now = new Date();
@@ -55,11 +55,10 @@ export default function Gestao() {
     const meta = data.metas.find(m => m.userId === v.id && m.month === MONTH && m.year === YEAR);
     const leads = data.leads.filter(l => l.responsavelId === v.id).length;
     const clientes = data.clientes.filter(c => c.responsavelId === v.id).length;
-    const ligacoes = data.ligacoes.filter(l => l.vendedorId === v.id && l.data.startsWith(`${YEAR}-${String(MONTH).padStart(2, '0')}`)).length;
     const visitas = data.leads.filter(l => l.responsavelId === v.id && l.status === 'visita_marcada').length;
     const cotacoes = data.leads.filter(l => l.responsavelId === v.id && l.status === 'cotacao_enviada').length;
     const pct = meta ? Math.min(100, Math.round((reais / meta.metaReais) * 100)) : 0;
-    return { user: v, reais, kg, meta, leads, clientes, ligacoes, visitas, cotacoes, pct };
+    return { user: v, reais, kg, meta, leads, clientes, visitas, cotacoes, pct };
   });
 
   // Gráfico: faturamento por vendedor
@@ -264,11 +263,10 @@ export default function Gestao() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
+                <div className="grid grid-cols-3 md:grid-cols-5 gap-3">
                   {[
                     { label: 'Leads', value: vs.leads, icon: <Users className="w-3.5 h-3.5" /> },
                     { label: 'Clientes', value: vs.clientes, icon: <UserPlus className="w-3.5 h-3.5" /> },
-                    { label: 'Ligações', value: vs.ligacoes, icon: <Phone className="w-3.5 h-3.5" /> },
                     { label: 'Visitas', value: vs.visitas, icon: <Target className="w-3.5 h-3.5" /> },
                     { label: 'Cotações', value: vs.cotacoes, icon: <TrendingUp className="w-3.5 h-3.5" /> },
                     { label: 'KG', value: `${(vs.kg / 1000).toFixed(1)}t`, icon: <Package className="w-3.5 h-3.5" /> },

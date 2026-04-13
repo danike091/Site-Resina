@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
-  Target, TrendingUp, Package, Users, Phone, Eye,
+  Target, TrendingUp, Package, Users, Eye,
   FileText, Star, Edit, Trophy, ChevronUp, ChevronDown, Minus
 } from 'lucide-react';
 import { Meta, MetaEscritorio } from '@/types';
@@ -88,7 +88,6 @@ export default function Metas() {
   const myVendasKg = getTotalVendidoKg(userId, MONTH, YEAR);
   const myLeads = data.leads.filter(l => l.responsavelId === userId).length;
   const myClientes = data.clientes.filter(c => c.responsavelId === userId && new Date(c.criadoEm).getMonth() + 1 === MONTH).length;
-  const myLigacoes = data.ligacoes.filter(l => l.vendedorId === userId && l.data.startsWith(`${YEAR}-${String(MONTH).padStart(2, '0')}`)).length;
   const myVisitas = data.leads.filter(l => l.responsavelId === userId && l.status === 'visita_marcada').length;
   const myCotacoes = data.leads.filter(l => l.responsavelId === userId && l.status === 'cotacao_enviada').length;
 
@@ -115,7 +114,7 @@ export default function Metas() {
   const openEditMeta = (uid: string) => {
     setSelectedUserId(uid);
     const m = data.metas.find(x => x.userId === uid && x.month === MONTH && x.year === YEAR);
-    setFormMeta(m || { userId: uid, month: MONTH, year: YEAR, metaReais: 0, metaKg: 0, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 8, metaLigacoes: 12 });
+    setFormMeta(m || { userId: uid, month: MONTH, year: YEAR, metaReais: 0, metaKg: 0, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 8 });
     setEditMetaOpen(true);
   };
 
@@ -172,7 +171,6 @@ export default function Metas() {
             <MetricCard label="Volume (KG)" atual={myVendasKg} meta={myMeta.metaKg} icon={<Package className="w-4 h-4" />} format="kg" color="bg-chart-2" />
             <MetricCard label="Leads Abertos" atual={myLeads} meta={myMeta.metaLeads} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
             <MetricCard label="Novos Clientes" atual={myClientes} meta={myMeta.metaClientes} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
-            <MetricCard label="Ligações" atual={myLigacoes} meta={myMeta.metaLigacoes} icon={<Phone className="w-4 h-4" />} color="bg-chart-5" />
             <MetricCard label="Visitas" atual={myVisitas} meta={myMeta.metaVisitas} icon={<Eye className="w-4 h-4" />} color="bg-primary" />
             <MetricCard label="Cotações" atual={myCotacoes} meta={myMeta.metaCotacoes} icon={<FileText className="w-4 h-4" />} color="bg-chart-2" />
           </div>
@@ -282,7 +280,6 @@ export default function Metas() {
               { key: 'metaLeads', label: 'Meta Leads' },
               { key: 'metaVisitas', label: 'Meta Visitas' },
               { key: 'metaCotacoes', label: 'Meta Cotações' },
-              { key: 'metaLigacoes', label: 'Meta Ligações/dia' },
             ].map(f => (
               <div key={f.key} className="space-y-1">
                 <Label className="text-xs">{f.label}</Label>

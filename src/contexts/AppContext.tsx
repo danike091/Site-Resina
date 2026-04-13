@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Ligacao } from '@/types';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda } from '@/types';
 
 const STORAGE_KEY = 'blueresin_data';
 
@@ -13,8 +13,8 @@ const defaultUsers: User[] = [
 const defaultData: AppData = {
   users: defaultUsers,
   metas: [
-    { userId: '3', month: 4, year: 2026, metaReais: 150000, metaKg: 50000, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 10, metaLigacoes: 15 },
-    { userId: '4', month: 4, year: 2026, metaReais: 120000, metaKg: 40000, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 8, metaLigacoes: 12 },
+    { userId: '3', month: 4, year: 2026, metaReais: 150000, metaKg: 50000, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 10 },
+    { userId: '4', month: 4, year: 2026, metaReais: 120000, metaKg: 40000, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 8 },
   ],
   metaEscritorio: [
     { month: 4, year: 2026, metaReais: 400000, metaKg: 130000, metaClientes: 4, metaLeads: 20, metaVisitas: 12 },
@@ -72,11 +72,6 @@ const defaultData: AppData = {
       totalKg: 10000, observacoes: '', vendedorId: '4', criadoEm: '2026-04-03',
     },
   ],
-  ligacoes: [
-    { id: 'lig1', vendedorId: '3', data: '2026-04-13', clienteContato: 'Paulo Mendes - BrasilFlex', resultado: 'Confirmou pedido do mês', proximaAcao: 'Aguardar PO' },
-    { id: 'lig2', vendedorId: '3', data: '2026-04-13', clienteContato: 'Roberto Silva - Embalagens SP', resultado: 'Aguardando aprovação interna', proximaAcao: 'Ligar na quinta' },
-    { id: 'lig3', vendedorId: '4', data: '2026-04-13', clienteContato: 'Silvana Ramos - Nordpack', resultado: 'Solicitou nova cotação de PP', proximaAcao: 'Enviar cotação hoje' },
-  ],
 };
 
 interface AppContextType {
@@ -91,7 +86,6 @@ interface AppContextType {
   updateCliente: (id: string, cliente: Partial<Cliente>) => void;
   addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>) => void;
   deleteVenda: (id: string) => void;
-  addLigacao: (ligacao: Omit<Ligacao, 'id'>) => void;
   updateMeta: (meta: Meta) => void;
   updateMetaEscritorio: (meta: MetaEscritorio) => void;
   addUser: (user: Omit<User, 'id'>) => void;
@@ -169,7 +163,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const newVenda = { ...venda, id: genId(), criadoEm: new Date().toISOString().split('T')[0] };
     setData(d => {
       const updated = { ...d, vendas: [...d.vendas, newVenda] };
-      // Update last order on client
       const cliente = d.clientes.find(c => c.id === venda.clienteId);
       if (cliente) {
         updated.clientes = d.clientes.map(c =>
@@ -182,10 +175,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const deleteVenda = (id: string) => {
     setData(d => ({ ...d, vendas: d.vendas.filter(v => v.id !== id) }));
-  };
-
-  const addLigacao = (ligacao: Omit<Ligacao, 'id'>) => {
-    setData(d => ({ ...d, ligacoes: [...d.ligacoes, { ...ligacao, id: genId() }] }));
   };
 
   const updateMeta = (meta: Meta) => {
@@ -263,7 +252,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       data, currentUser, login, logout,
       addLead, updateLead, deleteLead,
       addCliente, updateCliente,
-      addVenda, deleteVenda, addLigacao,
+      addVenda, deleteVenda,
       updateMeta, updateMetaEscritorio,
       addUser, updateUser, deleteUser,
       getVendasByUser, getMetaByUser,

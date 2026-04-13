@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
   Target, Users, UserCheck, ShoppingCart, BarChart3,
-  LogOut, Package, Menu, X, Bell, ChevronRight, Phone
+  LogOut, Package, Menu, X, Bell, ChevronRight
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -14,8 +14,7 @@ const navItems = [
   { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor', 'admin'] },
   { path: '/clientes', label: 'Meus Clientes', icon: UserCheck, roles: ['vendedor', 'gestor', 'admin'] },
   { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'admin'] },
-  { path: '/ligacoes', label: 'Ligações', icon: Phone, roles: ['vendedor', 'gestor', 'admin'] },
-  { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor', 'admin'] },
+{ path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor', 'admin'] },
 ];
 
 export default function Layout() {
