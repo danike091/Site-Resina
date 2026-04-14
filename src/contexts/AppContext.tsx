@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita } from '@/types';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio } from '@/types';
 
 const STORAGE_KEY = 'blueresin_data';
 
@@ -78,6 +78,26 @@ const defaultData: AppData = {
     { id: 'vis3', empresa: 'Plastimar Sul', diaSemana: 'Quinta-feira', data: '2026-04-24', horario: '09:00', endereco: 'Rua XV de Novembro, 500', cidade: 'Porto Alegre', contatoRecebimento: 'Fernanda Lima', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
     { id: 'vis4', empresa: 'Nordpack Indústria', diaSemana: 'Segunda-feira', data: '2026-04-28', horario: '11:00', endereco: 'Av. Boa Viagem, 3000', cidade: 'Recife', contatoRecebimento: 'Silvana Ramos', realizada: false, responsavelId: '4', criadoEm: '2026-04-14' },
   ],
+  relatorios: [
+    {
+      id: 'rel-marco-2026',
+      mes: 3,
+      ano: 2026,
+      geradoEm: '2026-03-31T23:59:00',
+      faturamentoTotal: 487500,
+      kgTotal: 162000,
+      vendedores: [
+        { userId: '3', nome: 'Ana Vendedora',   reais: 198000, kg: 66000, leads: 12, clientes: 3, visitas: 4 },
+        { userId: '4', nome: 'Rafael Vendedor', reais: 175000, kg: 58000, leads: 9,  clientes: 2, visitas: 3 },
+        { userId: '1', nome: 'Juan Hurtado',    reais: 114500, kg: 38000, leads: 6,  clientes: 1, visitas: 2 },
+      ],
+      topClientes: [
+        { empresa: 'BrasilFlex Embalagens',  total: 145000, kg: 48000, vendedorNome: 'Ana Vendedora'   },
+        { empresa: 'Nordpack Indústria',      total: 98000,  kg: 32000, vendedorNome: 'Rafael Vendedor' },
+        { empresa: 'FlexPack Nordeste',       total: 87500,  kg: 29000, vendedorNome: 'Rafael Vendedor' },
+      ],
+    },
+  ],
 };
 
 interface AppContextType {
@@ -104,12 +124,13 @@ interface AppContextType {
   addVisita: (visita: Omit<Visita, 'id' | 'criadoEm'>) => void;
   updateVisita: (id: string, visita: Partial<Visita>) => void;
   deleteVisita: (id: string) => void;
+  gerarRelatorio: (mes: number, ano: number) => void;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
 
 // Versão do schema — incrementar quando a estrutura de dados mudar
-const SCHEMA_VERSION = 'v5';
+const SCHEMA_VERSION = 'v6';
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => {
@@ -325,6 +346,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setData(d => ({ ...d, visitas: (d.visitas || []).filter(v => v.id !== id) }));
   };
 
+  const gerarRelatorio = (mes: number, ano: number) => {
+    setData(d => {
+      const jaExiste = (d.relatorios || []).find(r => r.mes === mes && r.ano === ano);
+      if (jaExiste) return d;
+
+      const vendasMes = d.vendas.filter(v => {
+        const dt = new Date(v.dataEmissao);
+        return dt.getMonth() + 1 === mes && dt.getFullYear() === ano;
+      });
+
+      const faturamentoTotal = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
+      const kgTotal = vendasMes.reduce((s, v) => s + v.totalKg, 0);
+
+      const vendedores = d.users.map(u => {
+        const uvs = vendasMes.filter(v => v.vendedorId === u.id);
+        return {
+          userId: u.id,
+          nome: u.name,
+          reais: uvs.reduce((s, v) => s + v.valorTotal, 0),
+          kg: uvs.reduce((s, v) => s + v.totalKg, 0),
+          leads: d.leads.filter(l => l.responsavelId === u.id).length,
+          clientes: d.clientes.filter(c => {
+            const dt = new Date(c.criadoEm);
+            return c.responsavelId === u.id && dt.getMonth() + 1 === mes && dt.getFullYear() === ano;
+          }).length,
+          visitas: (d.visitas || []).filter(v => {
+            const dt = new Date(v.data);
+            return v.responsavelId === u.id && dt.getMonth() + 1 === mes && dt.getFullYear() === ano;
+          }).length,
+        };
+      }).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0);
+
+      // Top 3 clientes do mês
+      const clienteMap: Record<string, { empresa: string; total: number; kg: number; vendedorId: string }> = {};
+      vendasMes.forEach(v => {
+        if (!clienteMap[v.clienteNome]) {
+          clienteMap[v.clienteNome] = { empresa: v.clienteNome, total: 0, kg: 0, vendedorId: v.vendedorId };
+        }
+        clienteMap[v.clienteNome].total += v.valorTotal;
+        clienteMap[v.clienteNome].kg += v.totalKg;
+      });
+      const topClientes = Object.values(clienteMap)
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 3)
+        .map(c => ({
+          empresa: c.empresa,
+          total: c.total,
+          kg: c.kg,
+          vendedorNome: d.users.find(u => u.id === c.vendedorId)?.name || '—',
+        }));
+
+      const novoRelatorio: Relatorio = {
+        id: `rel-${mes}-${ano}`,
+        mes, ano,
+        geradoEm: new Date().toISOString(),
+        faturamentoTotal, kgTotal,
+        vendedores, topClientes,
+      };
+
+      return { ...d, relatorios: [...(d.relatorios || []), novoRelatorio] };
+    });
+  };
+
   return (
     <AppContext.Provider value={{
       data, currentUser, login, logout,
@@ -336,6 +420,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       getVendasByUser, getMetaByUser,
       getTotalVendidoReais, getTotalVendidoKg,
       addVisita, updateVisita, deleteVisita,
+      gerarRelatorio,
     }}>
       {children}
     </AppContext.Provider>

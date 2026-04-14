@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { User } from '@/types';
+import { User, Relatorio } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,24 +16,188 @@ import {
 } from 'recharts';
 import {
   Users, TrendingUp, Package, Plus, Edit, Trash2,
-  BarChart3, Target, Trophy, UserPlus, ShieldCheck
+  BarChart3, Target, Trophy, UserPlus, ShieldCheck,
+  FileText, ChevronRight, ArrowLeft, Building2, MapPin
 } from 'lucide-react';
 
 const now = new Date();
 const MONTH = now.getMonth() + 1;
 const YEAR = now.getFullYear();
 
+const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho',
+  'Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
 function formatCurrency(v: number) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+}
+function formatKg(v: number) {
+  if (v >= 1000) return `${(v / 1000).toFixed(1)}t`;
+  return `${v.toLocaleString('pt-BR')} kg`;
 }
 
 const CHART_COLORS = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-chart-3)', 'var(--color-chart-4)', 'var(--color-chart-5)'];
 
+// ─── Componente do relatório aberto ───────────────────────────────────────────
+function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }) {
+  const faturamentoData = rel.vendedores.map(v => ({
+    name: v.nome.split(' ')[0],
+    faturamento: v.reais,
+  }));
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5 text-muted-foreground">
+          <ArrowLeft className="w-4 h-4" /> Voltar
+        </Button>
+        <div>
+          <h2 className="text-lg font-bold text-foreground">
+            Relatório — {MESES[rel.mes - 1]} de {rel.ano}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Gerado em {new Date(rel.geradoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
+          </p>
+        </div>
+      </div>
+
+      {/* KPIs do escritório */}
+      <div className="grid grid-cols-2 gap-4">
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <TrendingUp className="w-4 h-4 text-primary" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Faturamento Total</p>
+            </div>
+            <p className="text-3xl font-bold text-foreground">{formatCurrency(rel.faturamentoTotal)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="p-2 rounded-lg bg-chart-2/10">
+                <Package className="w-4 h-4 text-chart-2" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Volume Total</p>
+            </div>
+            <p className="text-3xl font-bold text-foreground">{formatKg(rel.kgTotal)}</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Gráfico faturamento por vendedor */}
+      {faturamentoData.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold">Faturamento por Vendedor</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={200}>
+              <BarChart data={faturamentoData} barSize={28}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `${(v / 1000).toFixed(0)}k`} />
+                <Tooltip formatter={(v: number) => formatCurrency(v)} />
+                <Bar dataKey="faturamento" fill="var(--color-chart-1)" radius={[4, 4, 0, 0]} name="Faturamento" />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Tabela por vendedor */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Users className="w-4 h-4 text-primary" /> Desempenho por Vendedor
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border">
+                  <th className="text-left px-5 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Vendedor</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Faturamento</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Volume</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden sm:table-cell">Leads</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden sm:table-cell">Clientes</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden md:table-cell">Visitas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rel.vendedores.sort((a, b) => b.reais - a.reais).map((v, idx) => (
+                  <tr key={v.userId} className={`border-b border-border last:border-0 ${idx % 2 === 0 ? '' : 'bg-muted/20'}`}>
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center shrink-0">
+                          <span className="text-primary-foreground font-bold text-xs">{v.nome.charAt(0)}</span>
+                        </div>
+                        <span className="font-medium text-foreground">{v.nome}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-right font-semibold text-foreground">{formatCurrency(v.reais)}</td>
+                    <td className="px-4 py-3.5 text-right text-muted-foreground">{formatKg(v.kg)}</td>
+                    <td className="px-4 py-3.5 text-right text-muted-foreground hidden sm:table-cell">{v.leads}</td>
+                    <td className="px-4 py-3.5 text-right text-muted-foreground hidden sm:table-cell">{v.clientes}</td>
+                    <td className="px-4 py-3.5 text-right text-muted-foreground hidden md:table-cell">{v.visitas}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Top 3 clientes */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-primary" /> Top 3 Clientes do Mês
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-2">
+          {rel.topClientes.map((c, idx) => (
+            <div key={c.empresa} className="flex items-center gap-3 p-3 bg-muted/30 rounded-lg">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ${
+                idx === 0 ? 'bg-yellow-400/20 text-yellow-600' :
+                idx === 1 ? 'bg-muted text-muted-foreground' :
+                'bg-muted/60 text-muted-foreground'
+              }`}>
+                {idx + 1}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                  <p className="font-semibold text-foreground text-sm truncate">{c.empresa}</p>
+                </div>
+                <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                  <Users className="w-3 h-3" /> {c.vendedorNome} · {formatKg(c.kg)}
+                </p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="font-bold text-foreground text-sm">{formatCurrency(c.total)}</p>
+              </div>
+            </div>
+          ))}
+          {rel.topClientes.length === 0 && (
+            <p className="text-muted-foreground text-sm text-center py-4">Nenhuma venda registrada no período</p>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── Página principal ─────────────────────────────────────────────────────────
 export default function Gestao() {
-  const { currentUser, data, addUser, updateUser, deleteUser, getTotalVendidoReais, getTotalVendidoKg } = useApp();
+  const { currentUser, data, addUser, updateUser, deleteUser, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio } = useApp();
   const [userFormOpen, setUserFormOpen] = useState(false);
   const [editUserId, setEditUserId] = useState('');
   const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'vendedor' as User['role'] });
+  const [relatorioAberto, setRelatorioAberto] = useState<Relatorio | null>(null);
 
   if (currentUser?.role !== 'gestor') {
     return (
@@ -48,7 +212,6 @@ export default function Gestao() {
 
   const vendedores = data.users.filter(u => u.role === 'vendedor');
 
-  // Dados por vendedor
   const vendedorStats = vendedores.map(v => {
     const reais = getTotalVendidoReais(v.id, MONTH, YEAR);
     const kg = getTotalVendidoKg(v.id, MONTH, YEAR);
@@ -61,14 +224,12 @@ export default function Gestao() {
     return { user: v, reais, kg, meta, leads, clientes, visitas, cotacoes, pct };
   });
 
-  // Gráfico: faturamento por vendedor
   const faturamentoData = vendedorStats.map(v => ({
     name: v.user.name.split(' ')[0],
     faturamento: v.reais,
     meta: v.meta?.metaReais || 0,
   }));
 
-  // Gráfico: leads por etapa (funil)
   const etapaLabels: Record<string, string> = {
     novo_lead: 'Novo Lead', ligar_novamente: 'Ligar Novamente',
     em_contato_comprador: 'C/ Comprador', cotacao_enviada: 'Cotação',
@@ -80,13 +241,11 @@ export default function Gestao() {
     value: data.leads.filter(l => l.status === status).length,
   })).filter(e => e.value > 0);
 
-  // Top clientes
   const clienteVendas = data.clientes.map(c => ({
     nome: c.empresa,
     total: data.vendas.filter(v => v.clienteId === c.id).reduce((s, v) => s + v.valorTotal, 0),
   })).sort((a, b) => b.total - a.total).slice(0, 5);
 
-  // Total escritório no mês
   const totalReais = data.vendas.filter(v => {
     const d = new Date(v.dataEmissao);
     return d.getMonth() + 1 === MONTH && d.getFullYear() === YEAR;
@@ -110,13 +269,15 @@ export default function Gestao() {
   };
 
   const saveUser = () => {
-    if (editUserId) {
-      updateUser(editUserId, userForm);
-    } else {
-      addUser(userForm);
-    }
+    if (editUserId) updateUser(editUserId, userForm);
+    else addUser(userForm);
     setUserFormOpen(false);
   };
+
+  const relatorios = [...(data.relatorios || [])].sort((a, b) => {
+    if (a.ano !== b.ano) return b.ano - a.ano;
+    return b.mes - a.mes;
+  });
 
   return (
     <div className="p-6 space-y-6">
@@ -129,12 +290,12 @@ export default function Gestao() {
         <TabsList className="mb-4">
           <TabsTrigger value="dashboard"><BarChart3 className="w-4 h-4 mr-1.5" />Dashboard</TabsTrigger>
           <TabsTrigger value="equipe"><Users className="w-4 h-4 mr-1.5" />Equipe</TabsTrigger>
+          <TabsTrigger value="relatorios"><FileText className="w-4 h-4 mr-1.5" />Relatórios</TabsTrigger>
           <TabsTrigger value="usuarios"><ShieldCheck className="w-4 h-4 mr-1.5" />Usuários</TabsTrigger>
         </TabsList>
 
         {/* DASHBOARD */}
         <TabsContent value="dashboard" className="space-y-6">
-          {/* KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <Card>
               <CardContent className="p-4">
@@ -163,7 +324,6 @@ export default function Gestao() {
             </Card>
           </div>
 
-          {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card>
               <CardHeader className="pb-2">
@@ -203,7 +363,6 @@ export default function Gestao() {
             </Card>
           </div>
 
-          {/* Top Clientes */}
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -253,7 +412,6 @@ export default function Gestao() {
                     <p className="text-xs text-muted-foreground">{(vs.kg / 1000).toFixed(1)}t vendidos</p>
                   </div>
                 </div>
-
                 {vs.meta && (
                   <div className="mb-4">
                     <div className="flex justify-between text-xs mb-1">
@@ -263,7 +421,6 @@ export default function Gestao() {
                     <Progress value={vs.pct} className="h-2" />
                   </div>
                 )}
-
                 <div className="grid grid-cols-3 md:grid-cols-5 gap-3">
                   {[
                     { label: 'Leads', value: vs.leads, icon: <Users className="w-3.5 h-3.5" /> },
@@ -289,6 +446,79 @@ export default function Gestao() {
                 Nenhum vendedor cadastrado
               </CardContent>
             </Card>
+          )}
+        </TabsContent>
+
+        {/* RELATÓRIOS */}
+        <TabsContent value="relatorios">
+          {relatorioAberto ? (
+            <RelatorioViewer rel={relatorioAberto} onBack={() => setRelatorioAberto(null)} />
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm text-muted-foreground">
+                  {relatorios.length} {relatorios.length === 1 ? 'relatório disponível' : 'relatórios disponíveis'}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => gerarRelatorio(MONTH, YEAR)}
+                  disabled={(data.relatorios || []).some(r => r.mes === MONTH && r.ano === YEAR)}
+                >
+                  <FileText className="w-4 h-4 mr-1.5" />
+                  Gerar Relatório do Mês Atual
+                </Button>
+              </div>
+
+              {relatorios.length === 0 ? (
+                <Card>
+                  <CardContent className="p-12 text-center">
+                    <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+                    <p className="text-muted-foreground font-medium">Nenhum relatório disponível</p>
+                    <p className="text-sm text-muted-foreground/70 mt-1">
+                      Os relatórios são gerados automaticamente no final de cada mês.
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-3">
+                  {relatorios.map(rel => (
+                    <Card
+                      key={rel.id}
+                      className="cursor-pointer hover:shadow-md transition-shadow"
+                      onClick={() => setRelatorioAberto(rel)}
+                    >
+                      <CardContent className="p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className="p-2.5 rounded-lg bg-primary/10">
+                              <FileText className="w-5 h-5 text-primary" />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-foreground">
+                                Relatório — {MESES[rel.mes - 1]} de {rel.ano}
+                              </p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                Gerado em {new Date(rel.geradoEm).toLocaleDateString('pt-BR')}
+                                {' · '}
+                                {formatCurrency(rel.faturamentoTotal)} · {formatKg(rel.kgTotal)}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="text-right hidden sm:block">
+                              <p className="text-sm font-bold text-foreground">{formatCurrency(rel.faturamentoTotal)}</p>
+                              <p className="text-xs text-muted-foreground">{formatKg(rel.kgTotal)}</p>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </TabsContent>
 
@@ -362,7 +592,7 @@ export default function Gestao() {
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Nome de usuário</Label>
-              <Input type="text" placeholder="ex: joao.silva" value={userForm.username} onChange={e => setUserForm(f => ({ ...f, username: e.target.value }))} />
+              <Input placeholder="ex: joao.silva" value={userForm.username} onChange={e => setUserForm(f => ({ ...f, username: e.target.value }))} />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Senha</Label>

@@ -125,6 +125,34 @@ export interface Visita {
   criadoEm: string;
 }
 
+export interface RelatorioVendedor {
+  userId: string;
+  nome: string;
+  reais: number;
+  kg: number;
+  leads: number;
+  clientes: number;
+  visitas: number;
+}
+
+export interface RelatorioTopCliente {
+  empresa: string;
+  total: number;
+  kg: number;
+  vendedorNome: string;
+}
+
+export interface Relatorio {
+  id: string;
+  mes: number;
+  ano: number;
+  geradoEm: string;
+  faturamentoTotal: number;
+  kgTotal: number;
+  vendedores: RelatorioVendedor[];
+  topClientes: RelatorioTopCliente[];
+}
+
 export interface AppData {
   users: User[];
   metas: Meta[];
@@ -133,4 +161,5 @@ export interface AppData {
   clientes: Cliente[];
   vendas: Venda[];
   visitas: Visita[];
+  relatorios: Relatorio[];
 }
