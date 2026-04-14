@@ -26,6 +26,8 @@ function isImage(url: string) {
 
 type MatItem = { material: Material; quantidade: number; valorKg: number };
 
+const IPI = 0.05; // 5% de IPI sobre o valor do pedido
+
 function calcTotal(mats: MatItem[]) {
   return mats.reduce((s, m) => s + m.quantidade * m.valorKg, 0);
 }
@@ -55,7 +57,9 @@ export default function Vendas() {
     vendedorId: currentUser?.id || '',
   });
 
-  const valorTotal = calcTotal(form.materiais);
+  const valorBase = calcTotal(form.materiais);
+  const valorIPI = valorBase * IPI;
+  const valorTotal = valorBase + valorIPI;
   const totalKg = calcKg(form.materiais);
 
   const isAdmin = currentUser?.role === 'gestor';
@@ -417,21 +421,31 @@ export default function Vendas() {
 
                 {/* Resumo automático */}
                 {form.materiais.length > 0 && (
-                  <div className="bg-muted rounded-lg px-4 py-3 flex items-center justify-between mt-1">
-                    <div className="flex gap-6">
-                      <div>
-                        <p className="text-[11px] text-muted-foreground">Total KG</p>
-                        <p className="text-sm font-bold text-foreground">{totalKg.toLocaleString()} kg</p>
+                  <div className="bg-muted rounded-lg px-4 py-3 space-y-2 mt-1">
+                    <div className="flex items-center justify-between">
+                      <div className="flex gap-6">
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Total KG</p>
+                          <p className="text-sm font-bold text-foreground">{totalKg.toLocaleString()} kg</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Subtotal</p>
+                          <p className="text-sm font-medium text-foreground">{formatCurrency(valorBase)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">IPI (5%)</p>
+                          <p className="text-sm font-medium text-foreground">+ {formatCurrency(valorIPI)}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="text-[11px] text-muted-foreground">Valor Total</p>
-                        <p className="text-sm font-bold text-primary">{formatCurrency(valorTotal)}</p>
+                      <div className="text-right">
+                        <p className="text-[11px] text-muted-foreground font-medium">Total com IPI</p>
+                        <p className="text-base font-bold text-primary">{formatCurrency(valorTotal)}</p>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-[11px] text-muted-foreground">Preço médio/KG</p>
-                      <p className="text-sm font-medium text-foreground">
-                        {totalKg > 0 ? `R$ ${(valorTotal / totalKg).toFixed(2)}` : '—'}
+                    <div className="border-t border-border/50 pt-2 flex items-center justify-between">
+                      <p className="text-[11px] text-muted-foreground">Preço médio/KG (sem IPI)</p>
+                      <p className="text-xs font-medium text-foreground">
+                        {totalKg > 0 ? `R$ ${(valorBase / totalKg).toFixed(2)}` : '—'}
                       </p>
                     </div>
                   </div>
