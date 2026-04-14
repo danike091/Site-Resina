@@ -53,7 +53,7 @@ function getDiaSemana(dateStr: string): string {
 }
 
 export default function Leads() {
-  const { currentUser, data, addLead, updateLead, deleteLead, addVisita } = useApp();
+  const { currentUser, data, addLead, updateLead, deleteLead, addVisita, deleteVisita } = useApp();
   const [formOpen, setFormOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -122,6 +122,12 @@ export default function Leads() {
       }
       setDragId(null);
     } else {
+      // Se saiu de visita_marcada, apaga a visita vinculada ao lead
+      const lead = data.leads.find(l => l.id === dragId);
+      if (lead?.status === 'visita_marcada') {
+        const visita = (data.visitas || []).find(v => v.leadId === dragId);
+        if (visita) deleteVisita(visita.id);
+      }
       updateLead(dragId, { status });
       setDragId(null);
     }
