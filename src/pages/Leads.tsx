@@ -18,14 +18,10 @@ import { cn } from '@/lib/utils';
 
 const COLUMNS: { id: LeadStatus; label: string; color: string }[] = [
   { id: 'novo_lead', label: 'Novo Lead', color: 'bg-muted' },
-  { id: 'primeiro_contato', label: 'Primeiro Contato', color: 'bg-blue-400/10' },
-  { id: 'em_contato_comprador', label: 'Com Comprador', color: 'bg-primary/10' },
-  { id: 'qualificado', label: 'Qualificado', color: 'bg-chart-3/10' },
-  { id: 'aguardando_retorno', label: 'Aguard. Retorno', color: 'bg-chart-4/10' },
+  { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-400/10' },
+  { id: 'em_contato_comprador', label: 'Em Contato c/ Comprador', color: 'bg-primary/10' },
   { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-chart-2/10' },
-  { id: 'em_negociacao', label: 'Em Negociação', color: 'bg-chart-1/10' },
   { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-accent' },
-  { id: 'pedido_andamento', label: 'Pedido Andamento', color: 'bg-primary/15' },
   { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-chart-3/15' },
   { id: 'perdido', label: 'Perdido', color: 'bg-destructive/10' },
 ];
@@ -174,14 +170,10 @@ export default function Leads() {
 
   const statusColor: Record<LeadStatus, string> = {
     novo_lead: 'bg-muted text-muted-foreground',
-    primeiro_contato: 'bg-primary/10 text-primary',
+    ligar_novamente: 'bg-primary/10 text-primary',
     em_contato_comprador: 'bg-primary/15 text-primary',
-    qualificado: 'bg-chart-3/20 text-chart-3',
-    aguardando_retorno: 'bg-chart-4/20 text-chart-4',
     cotacao_enviada: 'bg-chart-2/20 text-chart-2',
-    em_negociacao: 'bg-chart-1/20 text-chart-1',
     visita_marcada: 'bg-accent text-accent-foreground',
-    pedido_andamento: 'bg-primary/20 text-primary',
     cliente_ativo: 'bg-chart-3/30 text-chart-3',
     perdido: 'bg-destructive/20 text-destructive',
   };

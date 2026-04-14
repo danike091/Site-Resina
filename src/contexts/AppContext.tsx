@@ -32,14 +32,14 @@ const defaultData: AppData = {
       telefone: '(85) 98888-0002', email: 'mariana@flexpack.com', condicaoPagamento: '28 DDL',
       materiais: ['METALOCENO', 'LINEAR'], volumeEstimado: 8000, clienteNovo: false, analiseCredito: 'sim',
       observacoes: 'Grande cliente de filmes stretch', ultimoContato: '2026-04-08', proximaAcao: 'Visita técnica',
-      dataRetorno: '2026-04-18', responsavelId: '4', status: 'em_negociacao', criadoEm: '2026-03-15', atualizadoEm: '2026-04-08',
+      dataRetorno: '2026-04-18', responsavelId: '4', status: 'ligar_novamente', criadoEm: '2026-03-15', atualizadoEm: '2026-04-08',
     },
     {
       id: 'l3', empresa: 'Plastimar Sul', cidade: 'Porto Alegre', estado: 'RS', comprador: 'Fernanda Lima',
       telefone: '(51) 97777-0003', email: 'fernanda@plastimar.com', condicaoPagamento: '30 DDL',
       materiais: ['INDUSTRIAL', 'CRISTAL'], volumeEstimado: 3000, clienteNovo: true, analiseCredito: 'nao',
       observacoes: 'Empresa pequena, compra pontual', ultimoContato: '2026-04-05', proximaAcao: 'Aguardar retorno',
-      dataRetorno: '2026-04-20', responsavelId: '3', status: 'aguardando_retorno', criadoEm: '2026-04-02', atualizadoEm: '2026-04-05',
+      dataRetorno: '2026-04-20', responsavelId: '3', status: 'em_contato_comprador', criadoEm: '2026-04-02', atualizadoEm: '2026-04-05',
     },
   ],
   clientes: [
@@ -109,7 +109,7 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | null>(null);
 
 // Versão do schema — incrementar quando a estrutura de dados mudar
-const SCHEMA_VERSION = 'v4';
+const SCHEMA_VERSION = 'v5';
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => {

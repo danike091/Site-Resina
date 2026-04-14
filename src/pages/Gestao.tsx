@@ -70,9 +70,9 @@ export default function Gestao() {
 
   // Gráfico: leads por etapa (funil)
   const etapaLabels: Record<string, string> = {
-    novo_lead: 'Novo Lead', primeiro_contato: '1º Contato',
-    qualificado: 'Qualificado', cotacao_enviada: 'Cotação',
-    em_negociacao: 'Negociação', cliente_ativo: 'Cliente',
+    novo_lead: 'Novo Lead', ligar_novamente: 'Ligar Novamente',
+    em_contato_comprador: 'C/ Comprador', cotacao_enviada: 'Cotação',
+    visita_marcada: 'Visita Marcada', cliente_ativo: 'Cliente',
   };
   const leadsEtapa = Object.entries(etapaLabels).map(([status, label]) => ({
     name: label,

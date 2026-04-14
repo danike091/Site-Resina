@@ -33,14 +33,10 @@ export interface MetaEscritorio {
 
 export type LeadStatus =
   | 'novo_lead'
-  | 'primeiro_contato'
+  | 'ligar_novamente'
   | 'em_contato_comprador'
-  | 'qualificado'
-  | 'aguardando_retorno'
   | 'cotacao_enviada'
-  | 'em_negociacao'
   | 'visita_marcada'
-  | 'pedido_andamento'
   | 'cliente_ativo'
   | 'perdido';
 
