@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Material, Venda } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -10,24 +10,36 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent } from '@/components/ui/card';
 import {
-  Plus, Search, ShoppingCart, Package, Calendar,
-  TrendingUp, Building2, Trash2, X, Filter
+  Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
+  Paperclip, FileText, Image, Eye, ExternalLink
 } from 'lucide-react';
-import { cn } from '@/lib/utils';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO'];
-const PAGAMENTOS = ['28 DDL', '30 DDL', '30/60', '30/60/90', 'À vista', '7/14/21', '14/28'];
 
 function formatCurrency(v: number) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 }
 
+function isImage(url: string) {
+  return /\.(jpg|jpeg|png|webp|gif)$/i.test(url);
+}
+
+function FilePreviewIcon({ url }: { url: string }) {
+  if (isImage(url)) return <Image className="w-3.5 h-3.5" />;
+  return <FileText className="w-3.5 h-3.5" />;
+}
+
 export default function Vendas() {
-  const { currentUser, data, addVenda, deleteVenda, getVendasByUser } = useApp();
+  const { currentUser, data, addVenda, deleteVenda } = useApp();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [filterVendedor, setFilterVendedor] = useState('');
+  const [previewVenda, setPreviewVenda] = useState<Venda | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [form, setForm] = useState({
     clienteId: '',
     clienteNome: '',
@@ -83,14 +95,36 @@ export default function Vendas() {
     setForm(f => ({ ...f, clienteId, clienteNome: c?.empresa || '', prazoPagamento: c?.condicaoPagamento || f.prazoPagamento }));
   };
 
-  const handleSave = () => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowed.includes(file.type)) {
+      alert('Apenas PDF e imagens (JPG, PNG, WEBP, GIF) são permitidos.');
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      alert('O arquivo deve ter no máximo 20 MB.');
+      return;
+    }
+    setSelectedFile(file);
+  };
+
+  const handleSave = async () => {
     if (!form.clienteId) return;
-    addVenda({ ...form, vendedorId: isAdmin ? (form.vendedorId || currentUser?.id || '') : (currentUser?.id || '') });
+    setUploading(true);
+    await addVenda(
+      { ...form, vendedorId: isAdmin ? (form.vendedorId || currentUser?.id || '') : (currentUser?.id || '') },
+      selectedFile || undefined
+    );
+    setUploading(false);
     setFormOpen(false);
     resetForm();
   };
 
   const resetForm = () => {
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
     setForm({
       clienteId: '', clienteNome: '', valorTotal: 0,
       dataEmissao: new Date().toISOString().split('T')[0],
@@ -185,6 +219,7 @@ export default function Vendas() {
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Entrega</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Pagamento</th>
                 {isAdmin && <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Vendedor</th>}
+                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Arquivo</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
@@ -213,6 +248,21 @@ export default function Vendas() {
                   <td className="px-4 py-3 text-muted-foreground">{v.prazoPagamento}</td>
                   {isAdmin && <td className="px-4 py-3 text-muted-foreground">{getVendedorName(v.vendedorId)}</td>}
                   <td className="px-4 py-3">
+                    {v.arquivo ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
+                        onClick={() => setPreviewVenda(v)}
+                      >
+                        <FilePreviewIcon url={v.arquivo} />
+                        <Eye className="w-3 h-3" />
+                      </Button>
+                    ) : (
+                      <span className="text-muted-foreground text-xs">—</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
                     <Button
                       variant="ghost"
                       size="icon"
@@ -226,7 +276,7 @@ export default function Vendas() {
               ))}
               {filteredVendas.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 9 : 8} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={isAdmin ? 10 : 9} className="px-4 py-12 text-center text-muted-foreground">
                     <ShoppingCart className="w-8 h-8 mx-auto mb-2 opacity-40" />
                     Nenhuma venda registrada
                   </td>
@@ -258,8 +308,51 @@ export default function Vendas() {
         </DialogContent>
       </Dialog>
 
+      {/* File Preview Dialog */}
+      <Dialog open={!!previewVenda} onOpenChange={() => setPreviewVenda(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Paperclip className="w-4 h-4" />
+              Arquivo do Pedido — {previewVenda?.clienteNome}
+            </DialogTitle>
+          </DialogHeader>
+          {previewVenda?.arquivo && (
+            <div className="space-y-3">
+              {isImage(previewVenda.arquivo) ? (
+                <div className="rounded-lg overflow-hidden border border-border bg-muted/20 flex items-center justify-center max-h-[60vh]">
+                  <img
+                    src={previewVenda.arquivo}
+                    alt="Arquivo do pedido"
+                    className="max-w-full max-h-[60vh] object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="rounded-lg border border-border overflow-hidden" style={{ height: '60vh' }}>
+                  <iframe
+                    src={previewVenda.arquivo}
+                    className="w-full h-full"
+                    title="PDF do pedido"
+                  />
+                </div>
+              )}
+              <div className="flex justify-end">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => window.open(previewVenda.arquivo, '_blank')}
+                >
+                  <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
+                  Abrir em nova aba
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* Form Dialog */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+      <Dialog open={formOpen} onOpenChange={v => { if (!v) resetForm(); setFormOpen(v); }}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>Registrar Venda</DialogTitle>
@@ -367,12 +460,48 @@ export default function Vendas() {
                 <Label className="text-xs">Observações</Label>
                 <Textarea rows={3} value={form.observacoes} onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))} />
               </div>
+
+              {/* Upload de arquivo */}
+              <div className="space-y-1">
+                <Label className="text-xs">Arquivo do Pedido (PDF ou imagem)</Label>
+                <div
+                  className="border border-dashed border-border rounded-lg p-4 flex flex-col items-center gap-2 cursor-pointer hover:bg-muted/30 transition-colors"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Paperclip className="w-5 h-5 text-muted-foreground" />
+                  {selectedFile ? (
+                    <div className="flex items-center gap-2">
+                      {selectedFile.type === 'application/pdf'
+                        ? <FileText className="w-4 h-4 text-primary" />
+                        : <Image className="w-4 h-4 text-primary" />
+                      }
+                      <span className="text-sm text-foreground font-medium truncate max-w-xs">{selectedFile.name}</span>
+                      <button
+                        type="button"
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={e => { e.stopPropagation(); setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Clique para selecionar PDF ou imagem (máx. 20 MB)</span>
+                  )}
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp,image/gif"
+                  className="hidden"
+                  onChange={handleFileChange}
+                />
+              </div>
             </div>
           </ScrollArea>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={!form.clienteId || !form.valorTotal}>
-              Registrar Venda
+            <Button variant="outline" onClick={() => { resetForm(); setFormOpen(false); }}>Cancelar</Button>
+            <Button onClick={handleSave} disabled={!form.clienteId || !form.valorTotal || uploading}>
+              {uploading ? 'Enviando...' : 'Registrar Venda'}
             </Button>
           </DialogFooter>
         </DialogContent>

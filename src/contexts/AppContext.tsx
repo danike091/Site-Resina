@@ -84,6 +84,7 @@ function dbVendaToApp(row: Record<string, unknown>): Venda {
     materiais: (row.materiais as Venda['materiais']) || [],
     totalKg: Number(row.quantidade_kg) || 0,
     observacoes: (row.observacoes as string) || '',
+    arquivo: (row.arquivo_pedido as string) || undefined,
     vendedorId: (row.vendedor as string) || '',
     criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
   };
@@ -158,7 +159,7 @@ interface AppContextType {
   deleteLead: (id: string) => Promise<void>;
   addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => Promise<void>;
   updateCliente: (id: string, cliente: Partial<Cliente>) => Promise<void>;
-  addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>) => Promise<void>;
+  addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>, arquivo?: File) => Promise<void>;
   deleteVenda: (id: string) => Promise<void>;
   updateMeta: (meta: Meta) => Promise<void>;
   updateMetaEscritorio: (meta: MetaEscritorio) => Promise<void>;
@@ -414,7 +415,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   // ─── Vendas ───────────────────────────────────────────────────────────────
-  const addVenda = async (venda: Omit<Venda, 'id' | 'criadoEm'>) => {
+  const addVenda = async (venda: Omit<Venda, 'id' | 'criadoEm'>, arquivo?: File) => {
+    // 1. Upload de arquivo (se houver)
+    let arquivoUrl: string | undefined;
+    if (arquivo) {
+      const ext = arquivo.name.split('.').pop();
+      const fileName = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from('pedidos')
+        .upload(fileName, arquivo, { contentType: arquivo.type, upsert: false });
+      if (uploadError) {
+        toast.error('Erro ao enviar arquivo: ' + uploadError.message);
+        return;
+      }
+      const { data: urlData } = supabase.storage.from('pedidos').getPublicUrl(fileName);
+      arquivoUrl = urlData.publicUrl;
+    }
+
+    // 2. Inserir venda
     const { data: row, error } = await supabase.from('vendas').insert({
       empresa: venda.clienteNome,
       cliente_id: venda.clienteId || null,
@@ -426,6 +444,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       data_entrega: venda.dataEntrega || null,
       prazo_pagamento: venda.prazoPagamento,
       observacoes: venda.observacoes,
+      arquivo_pedido: arquivoUrl || null,
     }).select().single();
     if (error) { toast.error('Erro ao registrar venda'); return; }
     setData(d => ({ ...d, vendas: [dbVendaToApp(row as Record<string, unknown>), ...d.vendas] }));
