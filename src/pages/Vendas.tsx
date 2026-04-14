@@ -93,9 +93,21 @@ export default function Vendas() {
     }));
   };
 
+  const STATUS_VENDA: string[] = ['em_contato_comprador', 'cotacao_enviada', 'visita_marcada', 'cliente_ativo'];
+
+  const leadsDisponiveis = data.leads.filter(l =>
+    STATUS_VENDA.includes(l.status) &&
+    (isAdmin ? true : l.responsavelId === currentUser?.id)
+  );
+
   const handleClienteChange = (clienteId: string) => {
-    const c = data.clientes.find(c => c.id === clienteId);
-    setForm(f => ({ ...f, clienteId, clienteNome: c?.empresa || '', prazoPagamento: c?.condicaoPagamento || f.prazoPagamento }));
+    const lead = leadsDisponiveis.find(l => l.id === clienteId);
+    setForm(f => ({
+      ...f,
+      clienteId,
+      clienteNome: lead?.empresa || '',
+      prazoPagamento: lead?.condicaoPagamento || f.prazoPagamento,
+    }));
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -335,11 +347,14 @@ export default function Vendas() {
               <div className="space-y-1">
                 <Label className="text-xs">Empresa *</Label>
                 <Select value={form.clienteId} onValueChange={handleClienteChange}>
-                  <SelectTrigger><SelectValue placeholder="Selecionar cliente..." /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder="Selecionar empresa..." /></SelectTrigger>
                   <SelectContent>
-                    {data.clientes
-                      .filter(c => isAdmin ? true : c.responsavelId === currentUser?.id)
-                      .map(c => <SelectItem key={c.id} value={c.id}>{c.empresa}</SelectItem>)}
+                    {leadsDisponiveis.length === 0 && (
+                      <SelectItem value="__none__" disabled>Nenhuma empresa disponível</SelectItem>
+                    )}
+                    {leadsDisponiveis.map(l => (
+                      <SelectItem key={l.id} value={l.id}>{l.empresa}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
