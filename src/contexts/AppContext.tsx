@@ -73,10 +73,10 @@ const defaultData: AppData = {
     },
   ],
   visitas: [
-    { id: 'vis1', empresa: 'BrasilFlex Embalagens', diaSemana: 'Terça-feira', data: '2026-04-22', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
-    { id: 'vis2', empresa: 'FlexPack Nordeste', diaSemana: 'Quarta-feira', data: '2026-04-16', realizada: true, responsavelId: '4', criadoEm: '2026-04-10' },
-    { id: 'vis3', empresa: 'Plastimar Sul', diaSemana: 'Quinta-feira', data: '2026-04-24', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
-    { id: 'vis4', empresa: 'Nordpack Indústria', diaSemana: 'Segunda-feira', data: '2026-04-28', realizada: false, responsavelId: '4', criadoEm: '2026-04-14' },
+    { id: 'vis1', empresa: 'BrasilFlex Embalagens', diaSemana: 'Terça-feira', data: '2026-04-22', horario: '10:00', endereco: 'Av. Paulista, 1000', cidade: 'Campinas', contatoRecebimento: 'Paulo Mendes', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
+    { id: 'vis2', empresa: 'FlexPack Nordeste', diaSemana: 'Quarta-feira', data: '2026-04-16', horario: '14:30', endereco: 'Rua das Flores, 200', cidade: 'Fortaleza', contatoRecebimento: 'Mariana Costa', realizada: true, responsavelId: '4', criadoEm: '2026-04-10' },
+    { id: 'vis3', empresa: 'Plastimar Sul', diaSemana: 'Quinta-feira', data: '2026-04-24', horario: '09:00', endereco: 'Rua XV de Novembro, 500', cidade: 'Porto Alegre', contatoRecebimento: 'Fernanda Lima', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
+    { id: 'vis4', empresa: 'Nordpack Indústria', diaSemana: 'Segunda-feira', data: '2026-04-28', horario: '11:00', endereco: 'Av. Boa Viagem, 3000', cidade: 'Recife', contatoRecebimento: 'Silvana Ramos', realizada: false, responsavelId: '4', criadoEm: '2026-04-14' },
   ],
 };
 

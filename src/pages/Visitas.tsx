@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { MapPin, Calendar, Building2, User } from 'lucide-react';
+import { MapPin, Calendar, Building2, User, Clock } from 'lucide-react';
 
 const MESES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -18,7 +17,11 @@ export default function Visitas() {
   const visitas = (data.visitas || []).filter(v => {
     const d = new Date(v.data + 'T12:00:00');
     return d.getMonth() + 1 === month && d.getFullYear() === year;
-  }).sort((a, b) => new Date(a.data).getTime() - new Date(b.data).getTime());
+  }).sort((a, b) => {
+    const dateA = new Date(a.data + 'T' + (a.horario || '00:00')).getTime();
+    const dateB = new Date(b.data + 'T' + (b.horario || '00:00')).getTime();
+    return dateA - dateB;
+  });
 
   const getUserName = (id: string) => {
     const u = data.users.find(u => u.id === id);
@@ -130,6 +133,15 @@ export default function Visitas() {
                       Data
                     </th>
                     <th className="text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide px-3 py-3 hidden md:table-cell">
+                      Horário
+                    </th>
+                    <th className="text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide px-3 py-3 hidden lg:table-cell">
+                      Endereço / Cidade
+                    </th>
+                    <th className="text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide px-3 py-3 hidden lg:table-cell">
+                      Contato
+                    </th>
+                    <th className="text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide px-3 py-3 hidden md:table-cell">
                       Vendedor
                     </th>
                   </tr>
@@ -169,6 +181,27 @@ export default function Visitas() {
                           <span className="text-sm font-medium text-foreground">{formatDate(visita.data)}</span>
                           <span className="text-xs text-muted-foreground sm:hidden">{visita.diaSemana}</span>
                         </div>
+                      </td>
+
+                      {/* Horário */}
+                      <td className="px-3 py-4 hidden md:table-cell">
+                        <div className="flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                          <span className="text-sm text-muted-foreground">{visita.horario || '—'}</span>
+                        </div>
+                      </td>
+
+                      {/* Endereço / Cidade */}
+                      <td className="px-3 py-4 hidden lg:table-cell">
+                        <div className="flex flex-col">
+                          <span className="text-sm text-foreground">{visita.endereco || '—'}</span>
+                          <span className="text-xs text-muted-foreground">{visita.cidade || ''}</span>
+                        </div>
+                      </td>
+
+                      {/* Contato de recebimento */}
+                      <td className="px-3 py-4 hidden lg:table-cell">
+                        <span className="text-sm text-muted-foreground">{visita.contatoRecebimento || '—'}</span>
                       </td>
 
                       {/* Vendedor */}

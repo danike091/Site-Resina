@@ -12,7 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Phone, Mail, MapPin, Package, Calendar,
   User, Clock, ChevronRight, Trash2, Edit, Building2,
-  TrendingUp, Filter
+  TrendingUp, Filter, X, CalendarCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -43,8 +43,17 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   dataRetorno: '', responsavelId: '', status: 'novo_lead',
 };
 
+const DIAS_SEMANA = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
+function getDiaSemana(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const nomes = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  return nomes[date.getDay()];
+}
+
 export default function Leads() {
-  const { currentUser, data, addLead, updateLead, deleteLead } = useApp();
+  const { currentUser, data, addLead, updateLead, deleteLead, addVisita } = useApp();
   const [formOpen, setFormOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
@@ -52,6 +61,17 @@ export default function Leads() {
   const [form, setForm] = useState<Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>>(emptyLead);
   const [dragId, setDragId] = useState<string | null>(null);
   const [filterVendedor, setFilterVendedor] = useState('');
+
+  // Modal de visita
+  const [visitaModalOpen, setVisitaModalOpen] = useState(false);
+  const [pendingDragLead, setPendingDragLead] = useState<Lead | null>(null);
+  const [visitaForm, setVisitaForm] = useState({
+    data: '',
+    horario: '',
+    endereco: '',
+    cidade: '',
+    contatoRecebimento: '',
+  });
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -84,11 +104,59 @@ export default function Leads() {
   };
 
   const handleDragStart = (id: string) => setDragId(id);
+
   const handleDrop = (status: LeadStatus) => {
-    if (dragId) {
+    if (!dragId) return;
+    if (status === 'visita_marcada') {
+      const lead = data.leads.find(l => l.id === dragId);
+      if (lead) {
+        setPendingDragLead(lead);
+        setVisitaForm({
+          data: '',
+          horario: '',
+          endereco: '',
+          cidade: lead.cidade || '',
+          contatoRecebimento: lead.comprador || '',
+        });
+        setVisitaModalOpen(true);
+      }
+      setDragId(null);
+    } else {
       updateLead(dragId, { status });
       setDragId(null);
     }
+  };
+
+  const handleVisitaCancel = () => {
+    setVisitaModalOpen(false);
+    setPendingDragLead(null);
+    setVisitaForm({ data: '', horario: '', endereco: '', cidade: '', contatoRecebimento: '' });
+  };
+
+  const handleVisitaConfirm = () => {
+    if (!pendingDragLead) return;
+    if (!visitaForm.data || !visitaForm.horario || !visitaForm.endereco || !visitaForm.cidade || !visitaForm.contatoRecebimento) return;
+
+    const diaSemana = getDiaSemana(visitaForm.data);
+    const responsavelId = pendingDragLead.responsavelId || currentUser?.id || '';
+
+    addVisita({
+      empresa: pendingDragLead.empresa,
+      diaSemana,
+      data: visitaForm.data,
+      horario: visitaForm.horario,
+      endereco: visitaForm.endereco,
+      cidade: visitaForm.cidade,
+      contatoRecebimento: visitaForm.contatoRecebimento,
+      realizada: false,
+      responsavelId,
+      leadId: pendingDragLead.id,
+    });
+
+    updateLead(pendingDragLead.id, { status: 'visita_marcada' });
+    setVisitaModalOpen(false);
+    setPendingDragLead(null);
+    setVisitaForm({ data: '', horario: '', endereco: '', cidade: '', contatoRecebimento: '' });
   };
 
   const toggleMaterial = (m: Material) => {
@@ -266,6 +334,99 @@ export default function Leads() {
             </Button>
             <Button size="sm" className="gap-1.5" onClick={() => selectedLead && openEdit(selectedLead)}>
               <Edit className="w-4 h-4" /> Editar Lead
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de Registrar Visita */}
+      <Dialog open={visitaModalOpen} onOpenChange={() => {}}>
+        <DialogContent className="max-w-md" onPointerDownOutside={e => e.preventDefault()}>
+          <DialogHeader>
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-2">
+                <CalendarCheck className="w-5 h-5 text-primary" />
+                <DialogTitle>Registrar Visita</DialogTitle>
+              </div>
+              <button
+                onClick={handleVisitaCancel}
+                className="rounded-sm opacity-70 hover:opacity-100 transition-opacity p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-1 mb-1 p-3 bg-muted/50 rounded-lg">
+            <p className="text-xs text-muted-foreground">Empresa</p>
+            <p className="text-sm font-semibold text-foreground">{pendingDragLead?.empresa}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2 grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Vendedor responsável</Label>
+                <Input
+                  value={data.users.find(u => u.id === (pendingDragLead?.responsavelId || currentUser?.id))?.name || ''}
+                  disabled
+                  className="bg-muted text-muted-foreground text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Horário da visita *</Label>
+                <Input
+                  type="time"
+                  value={visitaForm.horario}
+                  onChange={e => setVisitaForm(f => ({ ...f, horario: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="col-span-2 space-y-1.5">
+              <Label className="text-xs">Data da visita *</Label>
+              <Input
+                type="date"
+                value={visitaForm.data}
+                onChange={e => setVisitaForm(f => ({ ...f, data: e.target.value }))}
+              />
+            </div>
+
+            <div className="col-span-2 space-y-1.5">
+              <Label className="text-xs">Endereço completo *</Label>
+              <Input
+                placeholder="Rua, número, complemento..."
+                value={visitaForm.endereco}
+                onChange={e => setVisitaForm(f => ({ ...f, endereco: e.target.value }))}
+              />
+            </div>
+
+            <div className="col-span-2 space-y-1.5">
+              <Label className="text-xs">Cidade *</Label>
+              <Input
+                placeholder="Cidade"
+                value={visitaForm.cidade}
+                onChange={e => setVisitaForm(f => ({ ...f, cidade: e.target.value }))}
+              />
+            </div>
+
+            <div className="col-span-2 space-y-1.5">
+              <Label className="text-xs">Quem vai receber o vendedor? *</Label>
+              <Input
+                placeholder="Nome do contato"
+                value={visitaForm.contatoRecebimento}
+                onChange={e => setVisitaForm(f => ({ ...f, contatoRecebimento: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 mt-2">
+            <Button variant="outline" onClick={handleVisitaCancel}>Cancelar</Button>
+            <Button
+              onClick={handleVisitaConfirm}
+              disabled={!visitaForm.data || !visitaForm.horario || !visitaForm.endereco || !visitaForm.cidade || !visitaForm.contatoRecebimento}
+            >
+              <CalendarCheck className="w-4 h-4 mr-1.5" />
+              Confirmar Visita
             </Button>
           </DialogFooter>
         </DialogContent>

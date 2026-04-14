@@ -118,8 +118,13 @@ export interface Visita {
   empresa: string;
   diaSemana: string;
   data: string; // YYYY-MM-DD
+  horario: string; // HH:MM
+  endereco: string;
+  cidade: string;
+  contatoRecebimento: string;
   realizada: boolean;
   responsavelId: string;
+  leadId?: string;
   criadoEm: string;
 }
 
