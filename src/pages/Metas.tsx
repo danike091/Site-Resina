@@ -102,8 +102,8 @@ export default function Metas() {
     return d.getMonth() + 1 === MONTH && d.getFullYear() === YEAR;
   }).reduce((s, v) => s + v.totalKg, 0);
 
-  // Ranking
-  const vendedores = data.users.filter(u => u.role === 'vendedor');
+  // Ranking — inclui gestores que também vendem
+  const vendedores = data.users;
   const ranking = vendedores.map(v => ({
     user: v,
     reais: getTotalVendidoReais(v.id, MONTH, YEAR),
@@ -159,11 +159,9 @@ export default function Metas() {
           <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
             <Target className="w-4 h-4 text-primary" /> Minhas Metas
           </h2>
-          {isAdmin && (
-            <Button variant="outline" size="sm" onClick={() => openEditMeta(userId)}>
-              <Edit className="w-4 h-4 mr-1.5" /> Editar Metas
-            </Button>
-          )}
+          <Button variant="outline" size="sm" onClick={() => openEditMeta(userId)}>
+            <Edit className="w-4 h-4 mr-1.5" /> Editar Metas
+          </Button>
         </div>
         {myMeta ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -179,7 +177,7 @@ export default function Metas() {
             <CardContent className="p-8 text-center">
               <Target className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
               <p className="text-muted-foreground">Nenhuma meta definida para este mês.</p>
-              {isAdmin && <Button size="sm" className="mt-4" onClick={() => openEditMeta(userId)}>Definir Metas</Button>}
+              <Button size="sm" className="mt-4" onClick={() => openEditMeta(userId)}>Definir Metas</Button>
             </CardContent>
           </Card>
         )}
@@ -265,7 +263,7 @@ export default function Metas() {
                   <SelectValue placeholder="Selecionar vendedor" />
                 </SelectTrigger>
                 <SelectContent>
-                  {data.users.filter(u => u.role === 'vendedor').map(u => (
+                  {data.users.map(u => (
                     <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
                   ))}
                 </SelectContent>
