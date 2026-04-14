@@ -149,6 +149,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   }, [data]);
 
+  // Reset mensal: no dia 1º de cada mês, zera vendas e metas do mês anterior
+  useEffect(() => {
+    const hoje = new Date();
+    const mesAtual = hoje.getMonth() + 1;
+    const anoAtual = hoje.getFullYear();
+    const chaveReset = `blueresin_reset_${anoAtual}_${mesAtual}`;
+
+    const jaResetou = localStorage.getItem(chaveReset);
+    if (hoje.getDate() === 1 && !jaResetou) {
+      setData(d => ({
+        ...d,
+        vendas: [],
+        metas: d.metas.map(m => ({
+          ...m,
+          metaReais: 0,
+          metaKg: 0,
+          metaClientes: 0,
+          metaLeads: 0,
+          metaVisitas: 0,
+          metaCotacoes: 0,
+        })),
+        metaEscritorio: d.metaEscritorio.map(m => ({
+          ...m,
+          metaReais: 0,
+          metaKg: 0,
+          metaClientes: 0,
+          metaLeads: 0,
+          metaVisitas: 0,
+        })),
+      }));
+      localStorage.setItem(chaveReset, '1');
+    }
+  }, []);
+
   const login = (username: string, password: string): boolean => {
     const user = data.users.find(u => u.username === username && u.password === password);
     if (user) {
