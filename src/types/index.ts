@@ -113,6 +113,16 @@ export interface Venda {
   criadoEm: string;
 }
 
+export interface Visita {
+  id: string;
+  empresa: string;
+  diaSemana: string;
+  data: string; // YYYY-MM-DD
+  realizada: boolean;
+  responsavelId: string;
+  criadoEm: string;
+}
+
 export interface AppData {
   users: User[];
   metas: Meta[];
@@ -120,4 +130,5 @@ export interface AppData {
   leads: Lead[];
   clientes: Cliente[];
   vendas: Venda[];
+  visitas: Visita[];
 }

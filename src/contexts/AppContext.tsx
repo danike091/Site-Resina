@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda } from '@/types';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita } from '@/types';
 
 const STORAGE_KEY = 'blueresin_data';
 
@@ -72,6 +72,12 @@ const defaultData: AppData = {
       totalKg: 10000, observacoes: '', vendedorId: '4', criadoEm: '2026-04-03',
     },
   ],
+  visitas: [
+    { id: 'vis1', empresa: 'BrasilFlex Embalagens', diaSemana: 'Terça-feira', data: '2026-04-22', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
+    { id: 'vis2', empresa: 'FlexPack Nordeste', diaSemana: 'Quarta-feira', data: '2026-04-16', realizada: true, responsavelId: '4', criadoEm: '2026-04-10' },
+    { id: 'vis3', empresa: 'Plastimar Sul', diaSemana: 'Quinta-feira', data: '2026-04-24', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
+    { id: 'vis4', empresa: 'Nordpack Indústria', diaSemana: 'Segunda-feira', data: '2026-04-28', realizada: false, responsavelId: '4', criadoEm: '2026-04-14' },
+  ],
 };
 
 interface AppContextType {
@@ -95,12 +101,15 @@ interface AppContextType {
   getMetaByUser: (userId: string, month: number, year: number) => Meta | undefined;
   getTotalVendidoReais: (userId: string, month: number, year: number) => number;
   getTotalVendidoKg: (userId: string, month: number, year: number) => number;
+  addVisita: (visita: Omit<Visita, 'id' | 'criadoEm'>) => void;
+  updateVisita: (id: string, visita: Partial<Visita>) => void;
+  deleteVisita: (id: string) => void;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
 
 // Versão do schema — incrementar quando a estrutura de dados mudar
-const SCHEMA_VERSION = 'v3';
+const SCHEMA_VERSION = 'v4';
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => {
@@ -267,6 +276,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .reduce((sum, v) => sum + v.totalKg, 0);
   };
 
+  const addVisita = (visita: Omit<Visita, 'id' | 'criadoEm'>) => {
+    setData(d => ({
+      ...d,
+      visitas: [...(d.visitas || []), { ...visita, id: genId(), criadoEm: new Date().toISOString().split('T')[0] }],
+    }));
+  };
+
+  const updateVisita = (id: string, visita: Partial<Visita>) => {
+    setData(d => ({ ...d, visitas: (d.visitas || []).map(v => v.id === id ? { ...v, ...visita } : v) }));
+  };
+
+  const deleteVisita = (id: string) => {
+    setData(d => ({ ...d, visitas: (d.visitas || []).filter(v => v.id !== id) }));
+  };
+
   return (
     <AppContext.Provider value={{
       data, currentUser, login, logout,
@@ -277,6 +301,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addUser, updateUser, deleteUser,
       getVendasByUser, getMetaByUser,
       getTotalVendidoReais, getTotalVendidoKg,
+      addVisita, updateVisita, deleteVisita,
     }}>
       {children}
     </AppContext.Provider>
