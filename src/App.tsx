@@ -4,7 +4,6 @@ import Layout from '@/components/Layout';
 import Login from '@/pages/Login';
 import Metas from '@/pages/Metas';
 import Leads from '@/pages/Leads';
-import Clientes from '@/pages/Clientes';
 import Vendas from '@/pages/Vendas';
 import Gestao from '@/pages/Gestao';
 import Visitas from '@/pages/Visitas';
@@ -31,8 +30,7 @@ function AppRoutes() {
       >
         <Route index element={<Metas />} />
         <Route path="leads" element={<Leads />} />
-        <Route path="clientes" element={<Clientes />} />
-        <Route path="vendas" element={<Vendas />} />
+<Route path="vendas" element={<Vendas />} />
 <Route path="visitas" element={<Visitas />} />
 <Route path="gestao" element={<Gestao />} />
       </Route>
