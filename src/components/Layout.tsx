@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { NavLink, useNavigate, Outlet } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Target, Users, ShoppingCart, BarChart3,
   LogOut, Package, Menu, X, Bell, ChevronRight, MapPin

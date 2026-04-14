@@ -1,18 +1,16 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Lead, LeadStatus, Material } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
-  Plus, Phone, Mail, MapPin, Package, Calendar,
-  User, Clock, ChevronRight, Trash2, Edit, Building2,
-  TrendingUp, Filter, X, CalendarCheck
+  Plus, MapPin, User, Trash2, Edit, Building2,
+  Filter, X, CalendarCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -31,7 +29,6 @@ const DIAS_INATIVIDADE = 40;
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO'];
 
-const PAGAMENTOS = ['28 DDL', '30 DDL', '30/60', '30/60/90', 'À vista', '7/14/21', '14/28'];
 
 const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
@@ -42,7 +39,6 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   dataRetorno: '', responsavelId: '', status: 'novo_lead',
 };
 
-const DIAS_SEMANA = ['Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 
 function getDiaSemana(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);

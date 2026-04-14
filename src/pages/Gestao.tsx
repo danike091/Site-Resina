@@ -9,7 +9,6 @@ import { Progress } from '@/components/ui/progress';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend
@@ -17,7 +16,7 @@ import {
 import {
   Users, TrendingUp, Package, Plus, Edit, Trash2,
   BarChart3, Target, Trophy, UserPlus, ShieldCheck,
-  FileText, ChevronRight, ArrowLeft, Building2, MapPin
+  FileText, ChevronRight, ArrowLeft, Building2
 } from 'lucide-react';
 
 const now = new Date();

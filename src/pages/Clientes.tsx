@@ -4,20 +4,18 @@ import { Cliente, Material } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
-  Plus, Search, Phone, Mail, MapPin, Package,
-  Building2, Filter, Edit, User, Calendar, TrendingUp, CheckCircle, AlertCircle, Clock
+  Plus, Search, Phone, Mail,
+  Building2, Edit, CheckCircle, AlertCircle, Clock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO'];
 const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
-const PAGAMENTOS = ['28 DDL', '30 DDL', '30/60', '30/60/90', 'À vista', '7/14/21', '14/28'];
 
 const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
   empresa: '', comprador: '', telefone: '', email: '', cidade: '', estado: 'SP',
