@@ -6,10 +6,9 @@ import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Rela
 // ─── Dados padrão (usados no primeiro boot e como fallback) ──────────────────
 
 const defaultUsers: User[] = [
-  { id: '1', name: 'Juan Hurtado',    username: 'juan.hurtado', password: 'JHp2532009', role: 'gestor'   },
-  { id: '2', name: 'Carlos Gestor',   username: 'carlos',       password: 'gestor123',  role: 'gestor'   },
-  { id: '3', name: 'Ana Vendedora',   username: 'ana',          password: 'venda123',   role: 'vendedor' },
-  { id: '4', name: 'Rafael Vendedor', username: 'rafael',       password: 'venda123',   role: 'vendedor' },
+  { id: '1', name: 'Juan Hurtado',  username: 'juan.hurtado',  password: 'JHp2532009',  role: 'gestor'   },
+  { id: '2', name: 'Miguel Conde',  username: 'miguel.conde',  password: 'miguel2026',  role: 'vendedor' },
+  { id: '3', name: 'Gian Luca',     username: 'gian.luca',     password: 'gianluca1234',role: 'vendedor' },
 ];
 
 const emptyAppData = (): AppData => ({
@@ -231,10 +230,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ── Sync usuários padrão ─────────────────────────────────────────────────
   async function syncDefaultUsers() {
+    // Garante que os usuários padrão existam no banco
     for (const u of defaultUsers) {
       await supabase.from('users').upsert(
         { id: u.id, name: u.name, username: u.username, role: u.role },
-        { onConflict: 'id', ignoreDuplicates: true }
+        { onConflict: 'id' }
       );
     }
     // Carrega todos os usuários do banco
@@ -244,8 +244,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         id: u.id,
         name: u.name,
         username: u.username,
-        password: defaultUsers.find(d => d.id === u.id)?.password ||
-                  data.users.find(d => d.id === u.id)?.password || 'senha123',
+        password: defaultUsers.find(d => d.id === u.id)?.password || 'senha123',
         role: u.role as User['role'],
       }));
       setData(prev => ({ ...prev, users: appUsers }));
