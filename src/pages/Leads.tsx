@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 const COLUMNS: { id: LeadStatus; label: string; color: string }[] = [
   { id: 'novo_lead', label: 'Novo Lead', color: 'bg-muted' },
   { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-400/10' },
-  { id: 'em_contato_comprador', label: 'Em Contato c/ Comprador', color: 'bg-primary/10' },
+  { id: 'em_contato_comprador', label: 'Qualificado', color: 'bg-primary/10' },
   { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-chart-2/10' },
   { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-accent' },
   { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-chart-3/15' },
