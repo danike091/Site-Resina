@@ -1,119 +1,167 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio } from '@/types';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, LeadStatus } from '@/types';
 
-const STORAGE_KEY = 'blueresin_data';
+// ─── Dados padrão (usados no primeiro boot e como fallback) ──────────────────
 
 const defaultUsers: User[] = [
-  { id: '1', name: 'Juan Hurtado', username: 'juan.hurtado', password: 'JHp2532009', role: 'gestor' },
-  { id: '2', name: 'Carlos Gestor', username: 'carlos', password: 'gestor123', role: 'gestor' },
-  { id: '3', name: 'Ana Vendedora', username: 'ana', password: 'venda123', role: 'vendedor' },
-  { id: '4', name: 'Rafael Vendedor', username: 'rafael', password: 'venda123', role: 'vendedor' },
+  { id: '1', name: 'Juan Hurtado',    username: 'juan.hurtado', password: 'JHp2532009', role: 'gestor'   },
+  { id: '2', name: 'Carlos Gestor',   username: 'carlos',       password: 'gestor123',  role: 'gestor'   },
+  { id: '3', name: 'Ana Vendedora',   username: 'ana',          password: 'venda123',   role: 'vendedor' },
+  { id: '4', name: 'Rafael Vendedor', username: 'rafael',       password: 'venda123',   role: 'vendedor' },
 ];
 
-const defaultData: AppData = {
+const emptyAppData = (): AppData => ({
   users: defaultUsers,
-  metas: [
-    { userId: '3', month: 4, year: 2026, metaReais: 150000, metaKg: 50000, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 10 },
-    { userId: '4', month: 4, year: 2026, metaReais: 120000, metaKg: 40000, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 8 },
-  ],
-  metaEscritorio: [
-    { month: 4, year: 2026, metaReais: 400000, metaKg: 130000, metaClientes: 4, metaLeads: 20, metaVisitas: 12 },
-  ],
-  leads: [
-    {
-      id: 'l1', empresa: 'Embalagens SP Ltda', cidade: 'São Paulo', estado: 'SP', comprador: 'Roberto Silva',
-      telefone: '(11) 99999-0001', email: 'roberto@embalagemsp.com', condicaoPagamento: '30/60/90',
-      materiais: ['LINEAR', 'CONVENCIONAL'], volumeEstimado: 5000, clienteNovo: true, analiseCredito: 'em_andamento',
-      observacoes: 'Cliente interessado em LINEAR para sacos', ultimoContato: '2026-04-10', proximaAcao: 'Enviar cotação',
-      dataRetorno: '2026-04-15', responsavelId: '3', status: 'cotacao_enviada', criadoEm: '2026-04-01', atualizadoEm: '2026-04-10',
-    },
-    {
-      id: 'l2', empresa: 'FlexPack Nordeste', cidade: 'Fortaleza', estado: 'CE', comprador: 'Mariana Costa',
-      telefone: '(85) 98888-0002', email: 'mariana@flexpack.com', condicaoPagamento: '28 DDL',
-      materiais: ['METALOCENO', 'LINEAR'], volumeEstimado: 8000, clienteNovo: false, analiseCredito: 'sim',
-      observacoes: 'Grande cliente de filmes stretch', ultimoContato: '2026-04-08', proximaAcao: 'Visita técnica',
-      dataRetorno: '2026-04-18', responsavelId: '4', status: 'ligar_novamente', criadoEm: '2026-03-15', atualizadoEm: '2026-04-08',
-    },
-    {
-      id: 'l3', empresa: 'Plastimar Sul', cidade: 'Porto Alegre', estado: 'RS', comprador: 'Fernanda Lima',
-      telefone: '(51) 97777-0003', email: 'fernanda@plastimar.com', condicaoPagamento: '30 DDL',
-      materiais: ['INDUSTRIAL', 'CRISTAL'], volumeEstimado: 3000, clienteNovo: true, analiseCredito: 'nao',
-      observacoes: 'Empresa pequena, compra pontual', ultimoContato: '2026-04-05', proximaAcao: 'Aguardar retorno',
-      dataRetorno: '2026-04-20', responsavelId: '3', status: 'em_contato_comprador', criadoEm: '2026-04-02', atualizadoEm: '2026-04-05',
-    },
-  ],
-  clientes: [
-    {
-      id: 'c1', empresa: 'BrasilFlex Embalagens', comprador: 'Paulo Mendes', telefone: '(11) 3333-0010',
-      email: 'paulo@brasilflex.com', cidade: 'Campinas', estado: 'SP', materiais: ['LINEAR', 'METALOCENO'],
-      condicaoPagamento: '30/60', volumeMensal: 15000, ultimoPedido: '2026-04-05', ultimoContato: '2026-04-08',
-      status: 'ativo', analiseCredito: 'sim', observacoes: 'Cliente fidelizado, compra mensal regular',
-      responsavelId: '3', criadoEm: '2025-01-15',
-    },
-    {
-      id: 'c2', empresa: 'Nordpack Indústria', comprador: 'Silvana Ramos', telefone: '(81) 4444-0020',
-      email: 'silvana@nordpack.com', cidade: 'Recife', estado: 'PE', materiais: ['CONVENCIONAL', 'ALTA'],
-      condicaoPagamento: '28 DDL', volumeMensal: 10000, ultimoPedido: '2026-03-28', ultimoContato: '2026-04-02',
-      status: 'ativo', analiseCredito: 'sim', observacoes: 'Prefere entrega programada',
-      responsavelId: '4', criadoEm: '2025-03-10',
-    },
-  ],
-  vendas: [
-    {
-      id: 'v1', clienteId: 'c1', clienteNome: 'BrasilFlex Embalagens', valorTotal: 45000,
-      dataEmissao: '2026-04-05', dataEntrega: '2026-04-12', prazoPagamento: '30/60',
-      materiais: [{ material: 'LINEAR', quantidade: 8000 }, { material: 'METALOCENO', quantidade: 7000 }],
-      totalKg: 15000, observacoes: 'Pedido urgente', vendedorId: '3', criadoEm: '2026-04-05',
-    },
-    {
-      id: 'v2', clienteId: 'c2', clienteNome: 'Nordpack Indústria', valorTotal: 32000,
-      dataEmissao: '2026-04-03', dataEntrega: '2026-04-10', prazoPagamento: '28 DDL',
-      materiais: [{ material: 'CONVENCIONAL', quantidade: 6000 }, { material: 'ALTA', quantidade: 4000 }],
-      totalKg: 10000, observacoes: '', vendedorId: '4', criadoEm: '2026-04-03',
-    },
-  ],
-  visitas: [
-    { id: 'vis1', empresa: 'BrasilFlex Embalagens', diaSemana: 'Terça-feira', data: '2026-04-22', horario: '10:00', endereco: 'Av. Paulista, 1000', cidade: 'Campinas', contatoRecebimento: 'Paulo Mendes', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
-    { id: 'vis2', empresa: 'FlexPack Nordeste', diaSemana: 'Quarta-feira', data: '2026-04-16', horario: '14:30', endereco: 'Rua das Flores, 200', cidade: 'Fortaleza', contatoRecebimento: 'Mariana Costa', realizada: true, responsavelId: '4', criadoEm: '2026-04-10' },
-    { id: 'vis3', empresa: 'Plastimar Sul', diaSemana: 'Quinta-feira', data: '2026-04-24', horario: '09:00', endereco: 'Rua XV de Novembro, 500', cidade: 'Porto Alegre', contatoRecebimento: 'Fernanda Lima', realizada: false, responsavelId: '3', criadoEm: '2026-04-14' },
-    { id: 'vis4', empresa: 'Nordpack Indústria', diaSemana: 'Segunda-feira', data: '2026-04-28', horario: '11:00', endereco: 'Av. Boa Viagem, 3000', cidade: 'Recife', contatoRecebimento: 'Silvana Ramos', realizada: false, responsavelId: '4', criadoEm: '2026-04-14' },
-  ],
-  relatorios: [
-    {
-      id: 'rel-marco-2026',
-      mes: 3,
-      ano: 2026,
-      geradoEm: '2026-03-31T23:59:00',
-      faturamentoTotal: 487500,
-      kgTotal: 162000,
-      vendedores: [
-        { userId: '3', nome: 'Ana Vendedora',   reais: 198000, kg: 66000, leads: 12, clientes: 3, visitas: 4 },
-        { userId: '4', nome: 'Rafael Vendedor', reais: 175000, kg: 58000, leads: 9,  clientes: 2, visitas: 3 },
-        { userId: '1', nome: 'Juan Hurtado',    reais: 114500, kg: 38000, leads: 6,  clientes: 1, visitas: 2 },
-      ],
-      topClientes: [
-        { empresa: 'BrasilFlex Embalagens',  total: 145000, kg: 48000, vendedorNome: 'Ana Vendedora'   },
-        { empresa: 'Nordpack Indústria',      total: 98000,  kg: 32000, vendedorNome: 'Rafael Vendedor' },
-        { empresa: 'FlexPack Nordeste',       total: 87500,  kg: 29000, vendedorNome: 'Rafael Vendedor' },
-      ],
-    },
-  ],
-};
+  metas: [],
+  metaEscritorio: [],
+  leads: [],
+  clientes: [],
+  vendas: [],
+  visitas: [],
+  relatorios: [],
+});
+
+// ─── Helpers de conversão banco → app ────────────────────────────────────────
+
+function dbLeadToApp(row: Record<string, unknown>): Lead {
+  return {
+    id: row.id as string,
+    empresa: row.nome_empresa as string,
+    cidade: (row.cidade as string) || '',
+    estado: (row.estado as string) || 'SP',
+    comprador: (row.nome_comprador as string) || '',
+    telefone: (row.telefone as string) || '',
+    email: (row.email as string) || '',
+    materiais: (row.materiais as string[]) || [],
+    condicaoPagamento: (row.condicao_pagamento as string) || '',
+    volumeEstimado: Number(row.volume_estimado) || 0,
+    clienteNovo: Boolean(row.cliente_novo),
+    analiseCredito: (row.analise_credito as Lead['analiseCredito']) || 'nao',
+    observacoes: (row.observacao as string) || '',
+    proximaAcao: (row.proxima_acao as string) || '',
+    dataRetorno: (row.data_retorno as string) || '',
+    ultimoContato: (row.ultimo_contato as string) || '',
+    responsavelId: (row.vendedor_responsavel as string) || '',
+    status: (row.status as LeadStatus) || 'novo_lead',
+    criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
+    atualizadoEm: row.atualizado_em ? (row.atualizado_em as string).split('T')[0] : '',
+  };
+}
+
+function dbClienteToApp(row: Record<string, unknown>): Cliente {
+  return {
+    id: row.id as string,
+    empresa: row.nome_empresa as string,
+    comprador: (row.nome_comprador as string) || '',
+    telefone: (row.telefone as string) || '',
+    email: (row.email as string) || '',
+    cidade: (row.cidade as string) || '',
+    estado: (row.estado as string) || '',
+    materiais: (row.materiais as string[]) || [],
+    condicaoPagamento: (row.condicao_pagamento as string) || '',
+    volumeMensal: Number(row.volume_mensal) || 0,
+    ultimoPedido: (row.ultimo_pedido as string) || '',
+    ultimoContato: (row.ultimo_contato as string) || '',
+    status: (row.status as Cliente['status']) || 'ativo',
+    analiseCredito: (row.analise_credito as string) || 'nao',
+    observacoes: (row.observacoes as string) || '',
+    responsavelId: (row.vendedor_responsavel as string) || '',
+    criadoEm: row.data_criacao ? (row.data_criacao as string).split('T')[0] : '',
+  };
+}
+
+function dbVendaToApp(row: Record<string, unknown>): Venda {
+  return {
+    id: row.id as string,
+    clienteId: (row.cliente_id as string) || '',
+    clienteNome: row.empresa as string,
+    valorTotal: Number(row.valor_total) || 0,
+    dataEmissao: (row.data_emissao as string) || '',
+    dataEntrega: (row.data_entrega as string) || '',
+    prazoPagamento: (row.prazo_pagamento as string) || '',
+    materiais: (row.materiais as Venda['materiais']) || [],
+    totalKg: Number(row.quantidade_kg) || 0,
+    observacoes: (row.observacoes as string) || '',
+    vendedorId: (row.vendedor as string) || '',
+    criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
+  };
+}
+
+function dbVisitaToApp(row: Record<string, unknown>): Visita {
+  return {
+    id: row.id as string,
+    empresa: row.empresa as string,
+    diaSemana: (row.dia_semana as string) || '',
+    data: (row.data_visita as string) || '',
+    horario: (row.horario as string) || '',
+    endereco: (row.endereco as string) || '',
+    cidade: (row.cidade as string) || '',
+    contatoRecebimento: (row.nome_contato as string) || '',
+    realizada: row.status_visita === 'realizada',
+    responsavelId: (row.vendedor as string) || '',
+    leadId: (row.lead_id as string) || undefined,
+    criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
+  };
+}
+
+function dbMetaToApp(row: Record<string, unknown>): Meta {
+  return {
+    userId: row.vendedor as string,
+    month: row.mes as number,
+    year: row.ano as number,
+    metaReais: Number(row.meta_valor) || 0,
+    metaKg: Number(row.meta_kg) || 0,
+    metaClientes: Number(row.meta_clientes) || 0,
+    metaLeads: Number(row.meta_leads) || 0,
+    metaVisitas: Number(row.meta_visitas) || 0,
+    metaCotacoes: Number(row.meta_cotacoes) || 0,
+  };
+}
+
+function dbMetaEscToApp(row: Record<string, unknown>): MetaEscritorio {
+  return {
+    month: row.mes as number,
+    year: row.ano as number,
+    metaReais: Number(row.meta_valor) || 0,
+    metaKg: Number(row.meta_kg) || 0,
+    metaClientes: Number(row.meta_clientes) || 0,
+    metaLeads: Number(row.meta_leads) || 0,
+    metaVisitas: Number(row.meta_visitas) || 0,
+  };
+}
+
+function dbRelatorioToApp(row: Record<string, unknown>): Relatorio {
+  return {
+    id: row.id as string,
+    mes: row.mes as number,
+    ano: row.ano as number,
+    geradoEm: (row.gerado_em as string) || '',
+    faturamentoTotal: Number(row.faturamento_total) || 0,
+    kgTotal: Number(row.kg_total) || 0,
+    vendedores: (row.vendedores as Relatorio['vendedores']) || [],
+    topClientes: (row.top_clientes as Relatorio['topClientes']) || [],
+  };
+}
+
+// ─── Context types ────────────────────────────────────────────────────────────
 
 interface AppContextType {
   data: AppData;
   currentUser: User | null;
+  loading: boolean;
   login: (username: string, password: string) => boolean;
   logout: () => void;
-  addLead: (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => void;
-  updateLead: (id: string, lead: Partial<Lead>) => void;
-  deleteLead: (id: string) => void;
-  addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => void;
-  updateCliente: (id: string, cliente: Partial<Cliente>) => void;
-  addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>) => void;
-  deleteVenda: (id: string) => void;
-  updateMeta: (meta: Meta) => void;
-  updateMetaEscritorio: (meta: MetaEscritorio) => void;
+  addLead: (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => Promise<void>;
+  updateLead: (id: string, lead: Partial<Lead>) => Promise<void>;
+  deleteLead: (id: string) => Promise<void>;
+  addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => Promise<void>;
+  updateCliente: (id: string, cliente: Partial<Cliente>) => Promise<void>;
+  addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>) => Promise<void>;
+  deleteVenda: (id: string) => Promise<void>;
+  updateMeta: (meta: Meta) => Promise<void>;
+  updateMetaEscritorio: (meta: MetaEscritorio) => Promise<void>;
   addUser: (user: Omit<User, 'id'>) => void;
   updateUser: (id: string, user: Partial<User>) => void;
   deleteUser: (id: string) => void;
@@ -121,42 +169,19 @@ interface AppContextType {
   getMetaByUser: (userId: string, month: number, year: number) => Meta | undefined;
   getTotalVendidoReais: (userId: string, month: number, year: number) => number;
   getTotalVendidoKg: (userId: string, month: number, year: number) => number;
-  addVisita: (visita: Omit<Visita, 'id' | 'criadoEm'>) => void;
-  updateVisita: (id: string, visita: Partial<Visita>) => void;
-  deleteVisita: (id: string) => void;
-  gerarRelatorio: (mes: number, ano: number) => void;
+  addVisita: (visita: Omit<Visita, 'id' | 'criadoEm'>) => Promise<void>;
+  updateVisita: (id: string, visita: Partial<Visita>) => Promise<void>;
+  deleteVisita: (id: string) => Promise<void>;
+  gerarRelatorio: (mes: number, ano: number) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
 
-// Versão do schema — incrementar quando a estrutura de dados mudar
-const SCHEMA_VERSION = 'v6';
+// ─── Provider ─────────────────────────────────────────────────────────────────
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<AppData>(() => {
-    try {
-      const schemaVersion = localStorage.getItem('blueresin_schema');
-      // Se o schema estiver desatualizado, limpa tudo e começa do zero
-      if (schemaVersion !== SCHEMA_VERSION) {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem('blueresin_user');
-        localStorage.setItem('blueresin_schema', SCHEMA_VERSION);
-        return defaultData;
-      }
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed: AppData = JSON.parse(stored);
-        // Mescla usuários padrão: garante que usuários do código sempre existam
-        const mergedUsers = [...parsed.users];
-        for (const defaultUser of defaultUsers) {
-          const exists = mergedUsers.find(u => u.id === defaultUser.id || u.username === defaultUser.username);
-          if (!exists) mergedUsers.push(defaultUser);
-        }
-        return { ...parsed, users: mergedUsers };
-      }
-    } catch {}
-    return defaultData;
-  });
+  const [data, setData] = useState<AppData>(emptyAppData());
+  const [loading, setLoading] = useState(true);
 
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     try {
@@ -166,44 +191,85 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return null;
   });
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  }, [data]);
+  // ── Carrega todos os dados do banco ──────────────────────────────────────
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios] = await Promise.all([
+        supabase.from('leads').select('*').order('criado_em', { ascending: false }),
+        supabase.from('clientes').select('*').order('data_criacao', { ascending: false }),
+        supabase.from('vendas').select('*').order('criado_em', { ascending: false }),
+        supabase.from('visitas').select('*').order('data_visita', { ascending: true }),
+        supabase.from('metas').select('*'),
+        supabase.from('meta_escritorio').select('*'),
+        supabase.from('relatorios').select('*').order('ano', { ascending: false }),
+      ]);
 
-  // Reset mensal: no dia 1º de cada mês, zera vendas e metas do mês anterior
-  useEffect(() => {
-    const hoje = new Date();
-    const mesAtual = hoje.getMonth() + 1;
-    const anoAtual = hoje.getFullYear();
-    const chaveReset = `blueresin_reset_${anoAtual}_${mesAtual}`;
+      // Sincroniza usuários padrão no banco (sem sobrescrever existentes)
+      await syncDefaultUsers();
 
-    const jaResetou = localStorage.getItem(chaveReset);
-    if (hoje.getDate() === 1 && !jaResetou) {
-      setData(d => ({
-        ...d,
-        vendas: [],
-        metas: d.metas.map(m => ({
-          ...m,
-          metaReais: 0,
-          metaKg: 0,
-          metaClientes: 0,
-          metaLeads: 0,
-          metaVisitas: 0,
-          metaCotacoes: 0,
-        })),
-        metaEscritorio: d.metaEscritorio.map(m => ({
-          ...m,
-          metaReais: 0,
-          metaKg: 0,
-          metaClientes: 0,
-          metaLeads: 0,
-          metaVisitas: 0,
-        })),
+      setData(prev => ({
+        ...prev,
+        leads:          (leads.data || []).map(r => dbLeadToApp(r as Record<string, unknown>)),
+        clientes:       (clientes.data || []).map(r => dbClienteToApp(r as Record<string, unknown>)),
+        vendas:         (vendas.data || []).map(r => dbVendaToApp(r as Record<string, unknown>)),
+        visitas:        (visitas.data || []).map(r => dbVisitaToApp(r as Record<string, unknown>)),
+        metas:          (metas.data || []).map(r => dbMetaToApp(r as Record<string, unknown>)),
+        metaEscritorio: (metaEsc.data || []).map(r => dbMetaEscToApp(r as Record<string, unknown>)),
+        relatorios:     (relatorios.data || []).map(r => dbRelatorioToApp(r as Record<string, unknown>)),
       }));
-      localStorage.setItem(chaveReset, '1');
+    } catch (err) {
+      console.error('Erro ao carregar dados:', err);
+      toast.error('Erro ao carregar dados do servidor');
+    } finally {
+      setLoading(false);
     }
   }, []);
 
+  useEffect(() => { loadAll(); }, [loadAll]);
+
+  // ── Sync usuários padrão ─────────────────────────────────────────────────
+  async function syncDefaultUsers() {
+    for (const u of defaultUsers) {
+      await supabase.from('users').upsert(
+        { id: u.id, name: u.name, username: u.username, role: u.role },
+        { onConflict: 'id', ignoreDuplicates: true }
+      );
+    }
+    // Carrega todos os usuários do banco
+    const { data: dbUsers } = await supabase.from('users').select('*');
+    if (dbUsers && dbUsers.length > 0) {
+      const appUsers: User[] = dbUsers.map(u => ({
+        id: u.id,
+        name: u.name,
+        username: u.username,
+        password: defaultUsers.find(d => d.id === u.id)?.password ||
+                  data.users.find(d => d.id === u.id)?.password || 'senha123',
+        role: u.role as User['role'],
+      }));
+      setData(prev => ({ ...prev, users: appUsers }));
+    }
+  }
+
+  // ── Reset mensal dia 1 ───────────────────────────────────────────────────
+  useEffect(() => {
+    const hoje = new Date();
+    const mes = hoje.getMonth() + 1;
+    const ano = hoje.getFullYear();
+    const chave = `blueresin_reset_${ano}_${mes}`;
+    if (hoje.getDate() === 1 && !localStorage.getItem(chave)) {
+      // Zera vendas do mês anterior no banco e metas
+      const mesAnterior = mes === 1 ? 12 : mes - 1;
+      const anoAnterior = mes === 1 ? ano - 1 : ano;
+      supabase.from('vendas').delete()
+        .gte('data_emissao', `${anoAnterior}-${String(mesAnterior).padStart(2,'0')}-01`)
+        .lte('data_emissao', `${anoAnterior}-${String(mesAnterior).padStart(2,'0')}-31`)
+        .then(() => loadAll());
+      localStorage.setItem(chave, '1');
+    }
+  }, []);
+
+  // ─── Auth ─────────────────────────────────────────────────────────────────
   const login = (username: string, password: string): boolean => {
     const user = data.users.find(u => u.username === username && u.password === password);
     if (user) {
@@ -219,199 +285,321 @@ export function AppProvider({ children }: { children: ReactNode }) {
     localStorage.removeItem('blueresin_user');
   };
 
-  const genId = () => Math.random().toString(36).substr(2, 9);
-
-  const addLead = (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => {
-    const now = new Date().toISOString().split('T')[0];
-    setData(d => ({ ...d, leads: [...d.leads, { ...lead, id: genId(), criadoEm: now, atualizadoEm: now }] }));
-  };
-
-  const updateLead = (id: string, lead: Partial<Lead>) => {
-    const now = new Date().toISOString().split('T')[0];
-    setData(d => ({ ...d, leads: d.leads.map(l => l.id === id ? { ...l, ...lead, atualizadoEm: now } : l) }));
-  };
-
-  const deleteLead = (id: string) => {
-    setData(d => ({ ...d, leads: d.leads.filter(l => l.id !== id) }));
-  };
-
-  const addCliente = (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => {
-    setData(d => ({ ...d, clientes: [...d.clientes, { ...cliente, id: genId(), criadoEm: new Date().toISOString().split('T')[0] }] }));
-  };
-
-  const updateCliente = (id: string, cliente: Partial<Cliente>) => {
-    setData(d => ({ ...d, clientes: d.clientes.map(c => c.id === id ? { ...c, ...cliente } : c) }));
-  };
-
-  const addVenda = (venda: Omit<Venda, 'id' | 'criadoEm'>) => {
-    const newVenda = { ...venda, id: genId(), criadoEm: new Date().toISOString().split('T')[0] };
-    setData(d => {
-      const updated = { ...d, vendas: [...d.vendas, newVenda] };
-      const cliente = d.clientes.find(c => c.id === venda.clienteId);
-      if (cliente) {
-        updated.clientes = d.clientes.map(c =>
-          c.id === venda.clienteId ? { ...c, ultimoPedido: venda.dataEmissao } : c
-        );
-      }
-      return updated;
-    });
-  };
-
-  const deleteVenda = (id: string) => {
-    setData(d => ({ ...d, vendas: d.vendas.filter(v => v.id !== id) }));
-  };
-
-  const updateMeta = (meta: Meta) => {
-    setData(d => {
-      const exists = d.metas.find(m => m.userId === meta.userId && m.month === meta.month && m.year === meta.year);
-      if (exists) {
-        return { ...d, metas: d.metas.map(m => m.userId === meta.userId && m.month === meta.month && m.year === meta.year ? meta : m) };
-      }
-      return { ...d, metas: [...d.metas, meta] };
-    });
-  };
-
-  const updateMetaEscritorio = (meta: MetaEscritorio) => {
-    setData(d => {
-      const exists = d.metaEscritorio.find(m => m.month === meta.month && m.year === meta.year);
-      if (exists) {
-        return { ...d, metaEscritorio: d.metaEscritorio.map(m => m.month === meta.month && m.year === meta.year ? meta : m) };
-      }
-      return { ...d, metaEscritorio: [...d.metaEscritorio, meta] };
-    });
-  };
-
+  // ─── Users (locais — sem tabela de auth por ora) ──────────────────────────
   const addUser = (user: Omit<User, 'id'>) => {
-    setData(d => ({ ...d, users: [...d.users, { ...user, id: genId() }] }));
+    const newUser: User = { ...user, id: Math.random().toString(36).substr(2, 9) };
+    setData(d => ({ ...d, users: [...d.users, newUser] }));
+    supabase.from('users').insert({ id: newUser.id, name: newUser.name, username: newUser.username, role: newUser.role });
   };
 
   const updateUser = (id: string, user: Partial<User>) => {
     setData(d => {
       const updated = { ...d, users: d.users.map(u => u.id === id ? { ...u, ...user } : u) };
       if (currentUser?.id === id) {
-        const updatedUser = updated.users.find(u => u.id === id);
-        if (updatedUser) {
-          setCurrentUser(updatedUser);
-          localStorage.setItem('blueresin_user', JSON.stringify(updatedUser));
-        }
+        const u = updated.users.find(u => u.id === id);
+        if (u) { setCurrentUser(u); localStorage.setItem('blueresin_user', JSON.stringify(u)); }
       }
       return updated;
     });
+    supabase.from('users').update({ name: user.name, role: user.role }).eq('id', id);
   };
 
   const deleteUser = (id: string) => {
     setData(d => ({ ...d, users: d.users.filter(u => u.id !== id) }));
+    supabase.from('users').delete().eq('id', id);
   };
 
+  // ─── Leads ────────────────────────────────────────────────────────────────
+  const addLead = async (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => {
+    const { data: row, error } = await supabase.from('leads').insert({
+      nome_empresa: lead.empresa,
+      status: lead.status,
+      cidade: lead.cidade,
+      estado: lead.estado,
+      nome_comprador: lead.comprador,
+      telefone: lead.telefone,
+      email: lead.email,
+      materiais: lead.materiais,
+      condicao_pagamento: lead.condicaoPagamento,
+      volume_estimado: lead.volumeEstimado,
+      cliente_novo: lead.clienteNovo,
+      analise_credito: lead.analiseCredito,
+      observacao: lead.observacoes,
+      proxima_acao: lead.proximaAcao,
+      data_retorno: lead.dataRetorno || null,
+      ultimo_contato: lead.ultimoContato || null,
+      vendedor_responsavel: lead.responsavelId || null,
+    }).select().single();
+    if (error) { toast.error('Erro ao criar lead'); return; }
+    setData(d => ({ ...d, leads: [dbLeadToApp(row as Record<string, unknown>), ...d.leads] }));
+  };
+
+  const updateLead = async (id: string, lead: Partial<Lead>) => {
+    const update: Record<string, unknown> = {};
+    if (lead.empresa !== undefined)         update.nome_empresa = lead.empresa;
+    if (lead.status !== undefined)          update.status = lead.status;
+    if (lead.cidade !== undefined)          update.cidade = lead.cidade;
+    if (lead.estado !== undefined)          update.estado = lead.estado;
+    if (lead.comprador !== undefined)       update.nome_comprador = lead.comprador;
+    if (lead.telefone !== undefined)        update.telefone = lead.telefone;
+    if (lead.email !== undefined)           update.email = lead.email;
+    if (lead.materiais !== undefined)       update.materiais = lead.materiais;
+    if (lead.condicaoPagamento !== undefined) update.condicao_pagamento = lead.condicaoPagamento;
+    if (lead.volumeEstimado !== undefined)  update.volume_estimado = lead.volumeEstimado;
+    if (lead.clienteNovo !== undefined)     update.cliente_novo = lead.clienteNovo;
+    if (lead.analiseCredito !== undefined)  update.analise_credito = lead.analiseCredito;
+    if (lead.observacoes !== undefined)     update.observacao = lead.observacoes;
+    if (lead.proximaAcao !== undefined)     update.proxima_acao = lead.proximaAcao;
+    if (lead.dataRetorno !== undefined)     update.data_retorno = lead.dataRetorno || null;
+    if (lead.ultimoContato !== undefined)   update.ultimo_contato = lead.ultimoContato || null;
+    if (lead.responsavelId !== undefined)   update.vendedor_responsavel = lead.responsavelId || null;
+
+    // Otimista: atualiza local imediatamente
+    setData(d => ({ ...d, leads: d.leads.map(l => l.id === id ? { ...l, ...lead } : l) }));
+
+    const { error } = await supabase.from('leads').update(update).eq('id', id);
+    if (error) { toast.error('Erro ao atualizar lead'); loadAll(); }
+  };
+
+  const deleteLead = async (id: string) => {
+    setData(d => ({ ...d, leads: d.leads.filter(l => l.id !== id) }));
+    const { error } = await supabase.from('leads').delete().eq('id', id);
+    if (error) { toast.error('Erro ao excluir lead'); loadAll(); }
+  };
+
+  // ─── Clientes ─────────────────────────────────────────────────────────────
+  const addCliente = async (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => {
+    const { data: row, error } = await supabase.from('clientes').insert({
+      nome_empresa: cliente.empresa,
+      cidade: cliente.cidade,
+      estado: cliente.estado,
+      nome_comprador: cliente.comprador,
+      telefone: cliente.telefone,
+      email: cliente.email,
+      materiais: cliente.materiais,
+      condicao_pagamento: cliente.condicaoPagamento,
+      volume_mensal: cliente.volumeMensal,
+      ultimo_pedido: cliente.ultimoPedido || null,
+      ultimo_contato: cliente.ultimoContato || null,
+      status: cliente.status,
+      analise_credito: cliente.analiseCredito,
+      observacoes: cliente.observacoes,
+      vendedor_responsavel: cliente.responsavelId || null,
+    }).select().single();
+    if (error) { toast.error('Erro ao criar cliente'); return; }
+    setData(d => ({ ...d, clientes: [dbClienteToApp(row as Record<string, unknown>), ...d.clientes] }));
+  };
+
+  const updateCliente = async (id: string, cliente: Partial<Cliente>) => {
+    const update: Record<string, unknown> = {};
+    if (cliente.empresa !== undefined)          update.nome_empresa = cliente.empresa;
+    if (cliente.cidade !== undefined)            update.cidade = cliente.cidade;
+    if (cliente.estado !== undefined)            update.estado = cliente.estado;
+    if (cliente.comprador !== undefined)         update.nome_comprador = cliente.comprador;
+    if (cliente.telefone !== undefined)          update.telefone = cliente.telefone;
+    if (cliente.email !== undefined)             update.email = cliente.email;
+    if (cliente.materiais !== undefined)         update.materiais = cliente.materiais;
+    if (cliente.condicaoPagamento !== undefined) update.condicao_pagamento = cliente.condicaoPagamento;
+    if (cliente.volumeMensal !== undefined)      update.volume_mensal = cliente.volumeMensal;
+    if (cliente.ultimoPedido !== undefined)      update.ultimo_pedido = cliente.ultimoPedido || null;
+    if (cliente.ultimoContato !== undefined)     update.ultimo_contato = cliente.ultimoContato || null;
+    if (cliente.status !== undefined)            update.status = cliente.status;
+    if (cliente.analiseCredito !== undefined)    update.analise_credito = cliente.analiseCredito;
+    if (cliente.observacoes !== undefined)       update.observacoes = cliente.observacoes;
+    if (cliente.responsavelId !== undefined)     update.vendedor_responsavel = cliente.responsavelId || null;
+
+    setData(d => ({ ...d, clientes: d.clientes.map(c => c.id === id ? { ...c, ...cliente } : c) }));
+    const { error } = await supabase.from('clientes').update(update).eq('id', id);
+    if (error) { toast.error('Erro ao atualizar cliente'); loadAll(); }
+  };
+
+  // ─── Vendas ───────────────────────────────────────────────────────────────
+  const addVenda = async (venda: Omit<Venda, 'id' | 'criadoEm'>) => {
+    const { data: row, error } = await supabase.from('vendas').insert({
+      empresa: venda.clienteNome,
+      cliente_id: venda.clienteId || null,
+      vendedor: venda.vendedorId || null,
+      valor_total: venda.valorTotal,
+      quantidade_kg: venda.totalKg,
+      materiais: venda.materiais,
+      data_emissao: venda.dataEmissao,
+      data_entrega: venda.dataEntrega || null,
+      prazo_pagamento: venda.prazoPagamento,
+      observacoes: venda.observacoes,
+    }).select().single();
+    if (error) { toast.error('Erro ao registrar venda'); return; }
+    setData(d => ({ ...d, vendas: [dbVendaToApp(row as Record<string, unknown>), ...d.vendas] }));
+    toast.success('Venda registrada com sucesso!');
+  };
+
+  const deleteVenda = async (id: string) => {
+    setData(d => ({ ...d, vendas: d.vendas.filter(v => v.id !== id) }));
+    const { error } = await supabase.from('vendas').delete().eq('id', id);
+    if (error) { toast.error('Erro ao excluir venda'); loadAll(); }
+  };
+
+  // ─── Metas ────────────────────────────────────────────────────────────────
+  const updateMeta = async (meta: Meta) => {
+    const { error } = await supabase.from('metas').upsert({
+      vendedor: meta.userId,
+      mes: meta.month,
+      ano: meta.year,
+      meta_valor: meta.metaReais,
+      meta_kg: meta.metaKg,
+      meta_clientes: meta.metaClientes,
+      meta_leads: meta.metaLeads,
+      meta_visitas: meta.metaVisitas,
+      meta_cotacoes: meta.metaCotacoes,
+    }, { onConflict: 'vendedor,mes,ano' });
+    if (error) { toast.error('Erro ao salvar meta'); return; }
+    setData(d => {
+      const exists = d.metas.find(m => m.userId === meta.userId && m.month === meta.month && m.year === meta.year);
+      return {
+        ...d,
+        metas: exists
+          ? d.metas.map(m => m.userId === meta.userId && m.month === meta.month && m.year === meta.year ? meta : m)
+          : [...d.metas, meta],
+      };
+    });
+    toast.success('Meta salva!');
+  };
+
+  const updateMetaEscritorio = async (meta: MetaEscritorio) => {
+    const { error } = await supabase.from('meta_escritorio').upsert({
+      mes: meta.month,
+      ano: meta.year,
+      meta_valor: meta.metaReais,
+      meta_kg: meta.metaKg,
+      meta_clientes: meta.metaClientes,
+      meta_leads: meta.metaLeads,
+      meta_visitas: meta.metaVisitas,
+    }, { onConflict: 'mes,ano' });
+    if (error) { toast.error('Erro ao salvar meta do escritório'); return; }
+    setData(d => {
+      const exists = d.metaEscritorio.find(m => m.month === meta.month && m.year === meta.year);
+      return {
+        ...d,
+        metaEscritorio: exists
+          ? d.metaEscritorio.map(m => m.month === meta.month && m.year === meta.year ? meta : m)
+          : [...d.metaEscritorio, meta],
+      };
+    });
+    toast.success('Meta do escritório salva!');
+  };
+
+  // ─── Visitas ──────────────────────────────────────────────────────────────
+  const addVisita = async (visita: Omit<Visita, 'id' | 'criadoEm'>) => {
+    const { data: row, error } = await supabase.from('visitas').insert({
+      empresa: visita.empresa,
+      lead_id: visita.leadId || null,
+      vendedor: visita.responsavelId || null,
+      data_visita: visita.data,
+      dia_semana: visita.diaSemana,
+      horario: visita.horario,
+      endereco: visita.endereco,
+      cidade: visita.cidade,
+      nome_contato: visita.contatoRecebimento,
+      status_visita: visita.realizada ? 'realizada' : 'pendente',
+    }).select().single();
+    if (error) { toast.error('Erro ao criar visita'); return; }
+    setData(d => ({ ...d, visitas: [...d.visitas, dbVisitaToApp(row as Record<string, unknown>)] }));
+  };
+
+  const updateVisita = async (id: string, visita: Partial<Visita>) => {
+    const update: Record<string, unknown> = {};
+    if (visita.empresa !== undefined)             update.empresa = visita.empresa;
+    if (visita.data !== undefined)                update.data_visita = visita.data;
+    if (visita.diaSemana !== undefined)           update.dia_semana = visita.diaSemana;
+    if (visita.horario !== undefined)             update.horario = visita.horario;
+    if (visita.endereco !== undefined)            update.endereco = visita.endereco;
+    if (visita.cidade !== undefined)              update.cidade = visita.cidade;
+    if (visita.contatoRecebimento !== undefined)  update.nome_contato = visita.contatoRecebimento;
+    if (visita.realizada !== undefined)           update.status_visita = visita.realizada ? 'realizada' : 'pendente';
+
+    setData(d => ({ ...d, visitas: d.visitas.map(v => v.id === id ? { ...v, ...visita } : v) }));
+    const { error } = await supabase.from('visitas').update(update).eq('id', id);
+    if (error) { toast.error('Erro ao atualizar visita'); loadAll(); }
+  };
+
+  const deleteVisita = async (id: string) => {
+    setData(d => ({ ...d, visitas: d.visitas.filter(v => v.id !== id) }));
+    const { error } = await supabase.from('visitas').delete().eq('id', id);
+    if (error) { toast.error('Erro ao excluir visita'); loadAll(); }
+  };
+
+  // ─── Relatórios ───────────────────────────────────────────────────────────
+  const gerarRelatorio = async (mes: number, ano: number) => {
+    const jaExiste = data.relatorios.find(r => r.mes === mes && r.ano === ano);
+    if (jaExiste) return;
+
+    const vendasMes = data.vendas.filter(v => {
+      const d = new Date(v.dataEmissao);
+      return d.getMonth() + 1 === mes && d.getFullYear() === ano;
+    });
+
+    const faturamentoTotal = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
+    const kgTotal = vendasMes.reduce((s, v) => s + v.totalKg, 0);
+
+    const vendedores = data.users.map(u => ({
+      userId: u.id, nome: u.name,
+      reais: vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.valorTotal, 0),
+      kg:    vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.totalKg, 0),
+      leads: data.leads.filter(l => l.responsavelId === u.id).length,
+      clientes: data.clientes.filter(c => {
+        const d = new Date(c.criadoEm);
+        return c.responsavelId === u.id && d.getMonth() + 1 === mes && d.getFullYear() === ano;
+      }).length,
+      visitas: data.visitas.filter(v => {
+        const d = new Date(v.data);
+        return v.responsavelId === u.id && d.getMonth() + 1 === mes && d.getFullYear() === ano;
+      }).length,
+    })).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0);
+
+    const clienteMap: Record<string, { empresa: string; total: number; kg: number; vendedorId: string }> = {};
+    vendasMes.forEach(v => {
+      if (!clienteMap[v.clienteNome]) clienteMap[v.clienteNome] = { empresa: v.clienteNome, total: 0, kg: 0, vendedorId: v.vendedorId };
+      clienteMap[v.clienteNome].total += v.valorTotal;
+      clienteMap[v.clienteNome].kg    += v.totalKg;
+    });
+    const topClientes = Object.values(clienteMap).sort((a, b) => b.total - a.total).slice(0, 3)
+      .map(c => ({ empresa: c.empresa, total: c.total, kg: c.kg, vendedorNome: data.users.find(u => u.id === c.vendedorId)?.name || '—' }));
+
+    const { data: row, error } = await supabase.from('relatorios').insert({
+      mes, ano, faturamento_total: faturamentoTotal, kg_total: kgTotal,
+      vendedores, top_clientes: topClientes,
+    }).select().single();
+
+    if (error) { toast.error('Erro ao gerar relatório'); return; }
+    setData(d => ({ ...d, relatorios: [dbRelatorioToApp(row as Record<string, unknown>), ...d.relatorios] }));
+    toast.success('Relatório gerado com sucesso!');
+  };
+
+  // ─── Helpers ──────────────────────────────────────────────────────────────
   const getVendasByUser = (userId: string) => {
     const user = data.users.find(u => u.id === userId);
     if (user?.role === 'gestor') return data.vendas;
     return data.vendas.filter(v => v.vendedorId === userId);
   };
 
-  const getMetaByUser = (userId: string, month: number, year: number) => {
-    return data.metas.find(m => m.userId === userId && m.month === month && m.year === year);
-  };
+  const getMetaByUser = (userId: string, month: number, year: number) =>
+    data.metas.find(m => m.userId === userId && m.month === month && m.year === year);
 
-  const getTotalVendidoReais = (userId: string, month: number, year: number) => {
-    return data.vendas
-      .filter(v => {
-        const date = new Date(v.dataEmissao);
-        return v.vendedorId === userId && date.getMonth() + 1 === month && date.getFullYear() === year;
-      })
-      .reduce((sum, v) => sum + v.valorTotal, 0);
-  };
+  const getTotalVendidoReais = (userId: string, month: number, year: number) =>
+    data.vendas.filter(v => {
+      const d = new Date(v.dataEmissao);
+      return v.vendedorId === userId && d.getMonth() + 1 === month && d.getFullYear() === year;
+    }).reduce((s, v) => s + v.valorTotal, 0);
 
-  const getTotalVendidoKg = (userId: string, month: number, year: number) => {
-    return data.vendas
-      .filter(v => {
-        const date = new Date(v.dataEmissao);
-        return v.vendedorId === userId && date.getMonth() + 1 === month && date.getFullYear() === year;
-      })
-      .reduce((sum, v) => sum + v.totalKg, 0);
-  };
-
-  const addVisita = (visita: Omit<Visita, 'id' | 'criadoEm'>) => {
-    setData(d => ({
-      ...d,
-      visitas: [...(d.visitas || []), { ...visita, id: genId(), criadoEm: new Date().toISOString().split('T')[0] }],
-    }));
-  };
-
-  const updateVisita = (id: string, visita: Partial<Visita>) => {
-    setData(d => ({ ...d, visitas: (d.visitas || []).map(v => v.id === id ? { ...v, ...visita } : v) }));
-  };
-
-  const deleteVisita = (id: string) => {
-    setData(d => ({ ...d, visitas: (d.visitas || []).filter(v => v.id !== id) }));
-  };
-
-  const gerarRelatorio = (mes: number, ano: number) => {
-    setData(d => {
-      const jaExiste = (d.relatorios || []).find(r => r.mes === mes && r.ano === ano);
-      if (jaExiste) return d;
-
-      const vendasMes = d.vendas.filter(v => {
-        const dt = new Date(v.dataEmissao);
-        return dt.getMonth() + 1 === mes && dt.getFullYear() === ano;
-      });
-
-      const faturamentoTotal = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
-      const kgTotal = vendasMes.reduce((s, v) => s + v.totalKg, 0);
-
-      const vendedores = d.users.map(u => {
-        const uvs = vendasMes.filter(v => v.vendedorId === u.id);
-        return {
-          userId: u.id,
-          nome: u.name,
-          reais: uvs.reduce((s, v) => s + v.valorTotal, 0),
-          kg: uvs.reduce((s, v) => s + v.totalKg, 0),
-          leads: d.leads.filter(l => l.responsavelId === u.id).length,
-          clientes: d.clientes.filter(c => {
-            const dt = new Date(c.criadoEm);
-            return c.responsavelId === u.id && dt.getMonth() + 1 === mes && dt.getFullYear() === ano;
-          }).length,
-          visitas: (d.visitas || []).filter(v => {
-            const dt = new Date(v.data);
-            return v.responsavelId === u.id && dt.getMonth() + 1 === mes && dt.getFullYear() === ano;
-          }).length,
-        };
-      }).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0);
-
-      // Top 3 clientes do mês
-      const clienteMap: Record<string, { empresa: string; total: number; kg: number; vendedorId: string }> = {};
-      vendasMes.forEach(v => {
-        if (!clienteMap[v.clienteNome]) {
-          clienteMap[v.clienteNome] = { empresa: v.clienteNome, total: 0, kg: 0, vendedorId: v.vendedorId };
-        }
-        clienteMap[v.clienteNome].total += v.valorTotal;
-        clienteMap[v.clienteNome].kg += v.totalKg;
-      });
-      const topClientes = Object.values(clienteMap)
-        .sort((a, b) => b.total - a.total)
-        .slice(0, 3)
-        .map(c => ({
-          empresa: c.empresa,
-          total: c.total,
-          kg: c.kg,
-          vendedorNome: d.users.find(u => u.id === c.vendedorId)?.name || '—',
-        }));
-
-      const novoRelatorio: Relatorio = {
-        id: `rel-${mes}-${ano}`,
-        mes, ano,
-        geradoEm: new Date().toISOString(),
-        faturamentoTotal, kgTotal,
-        vendedores, topClientes,
-      };
-
-      return { ...d, relatorios: [...(d.relatorios || []), novoRelatorio] };
-    });
-  };
+  const getTotalVendidoKg = (userId: string, month: number, year: number) =>
+    data.vendas.filter(v => {
+      const d = new Date(v.dataEmissao);
+      return v.vendedorId === userId && d.getMonth() + 1 === month && d.getFullYear() === year;
+    }).reduce((s, v) => s + v.totalKg, 0);
 
   return (
     <AppContext.Provider value={{
-      data, currentUser, login, logout,
+      data, currentUser, loading,
+      login, logout,
       addLead, updateLead, deleteLead,
       addCliente, updateCliente,
       addVenda, deleteVenda,
