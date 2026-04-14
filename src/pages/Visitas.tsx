@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { MapPin, Calendar, Building2, User, Clock } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { MapPin, Calendar, Building2, User, Clock, Trash2 } from 'lucide-react';
+import { Visita } from '@/types';
 
 const MESES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -9,10 +16,13 @@ const MESES = [
 ];
 
 export default function Visitas() {
-  const { data } = useApp();
+  const { data, currentUser, deleteVisita, updateLead } = useApp();
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth() + 1);
   const [year, setYear] = useState(today.getFullYear());
+  const [confirmDelete, setConfirmDelete] = useState<Visita | null>(null);
+
+  const isGestor = currentUser?.role === 'gestor';
 
   const visitas = (data.visitas || []).filter(v => {
     const d = new Date(v.data + 'T12:00:00');
@@ -33,6 +43,21 @@ export default function Visitas() {
     return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
   };
 
+  const canDelete = (visita: Visita) => {
+    if (isGestor) return true;
+    return visita.responsavelId === currentUser?.id;
+  };
+
+  const handleConfirmDelete = () => {
+    if (!confirmDelete) return;
+    deleteVisita(confirmDelete.id);
+    // Se a visita estava vinculada a um lead, move o lead de volta para cotação enviada
+    if (confirmDelete.leadId) {
+      updateLead(confirmDelete.leadId, { status: 'cotacao_enviada' });
+    }
+    setConfirmDelete(null);
+  };
+
   const years = [2025, 2026, 2027];
 
   return (
@@ -46,7 +71,6 @@ export default function Visitas() {
           </p>
         </div>
 
-        {/* Seletor de mês/ano */}
         <div className="flex items-center gap-2">
           <select
             value={month}
@@ -144,6 +168,7 @@ export default function Visitas() {
                     <th className="text-left text-xs font-semibold text-muted-foreground uppercase tracking-wide px-3 py-3 hidden md:table-cell">
                       Vendedor
                     </th>
+                    <th className="w-10 px-3 py-3" />
                   </tr>
                 </thead>
                 <tbody>
@@ -211,6 +236,23 @@ export default function Visitas() {
                           <span className="text-sm text-muted-foreground">{getUserName(visita.responsavelId)}</span>
                         </div>
                       </td>
+
+                      {/* Ação excluir */}
+                      <td className="px-3 py-4">
+                        {canDelete(visita) ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                            onClick={() => setConfirmDelete(visita)}
+                            title="Cancelar visita"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        ) : (
+                          <div className="w-8" />
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -231,6 +273,33 @@ export default function Visitas() {
           Visita realizada
         </div>
       </div>
+
+      {/* Confirmação de exclusão */}
+      <AlertDialog open={!!confirmDelete} onOpenChange={open => { if (!open) setConfirmDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancelar visita?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A visita com <strong>{confirmDelete?.empresa}</strong> marcada para{' '}
+              <strong>{confirmDelete ? formatDate(confirmDelete.data) : ''}</strong> será removida.
+              {confirmDelete?.leadId && (
+                <span className="block mt-2 text-muted-foreground">
+                  O lead voltará para a coluna "Cotação Enviada" no pipeline.
+                </span>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Sim, cancelar visita
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
