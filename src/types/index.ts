@@ -102,7 +102,7 @@ export interface Venda {
   dataEmissao: string;
   dataEntrega: string;
   prazoPagamento: string;
-  materiais: { material: Material; quantidade: number }[];
+  materiais: { material: Material; quantidade: number; valorKg?: number }[];
   totalKg: number;
   observacoes: string;
   arquivo?: string;

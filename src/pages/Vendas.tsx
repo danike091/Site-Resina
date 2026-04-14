@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
-  Paperclip, FileText, Image, Eye, ExternalLink
+  Paperclip, FileText, Image, Eye, ExternalLink, Upload
 } from 'lucide-react';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO'];
@@ -24,9 +24,13 @@ function isImage(url: string) {
   return /\.(jpg|jpeg|png|webp|gif)$/i.test(url);
 }
 
-function FilePreviewIcon({ url }: { url: string }) {
-  if (isImage(url)) return <Image className="w-3.5 h-3.5" />;
-  return <FileText className="w-3.5 h-3.5" />;
+type MatItem = { material: Material; quantidade: number; valorKg: number };
+
+function calcTotal(mats: MatItem[]) {
+  return mats.reduce((s, m) => s + m.quantidade * m.valorKg, 0);
+}
+function calcKg(mats: MatItem[]) {
+  return mats.reduce((s, m) => s + m.quantidade, 0);
 }
 
 export default function Vendas() {
@@ -43,15 +47,16 @@ export default function Vendas() {
   const [form, setForm] = useState({
     clienteId: '',
     clienteNome: '',
-    valorTotal: 0,
     dataEmissao: new Date().toISOString().split('T')[0],
     dataEntrega: '',
     prazoPagamento: '30 DDL',
-    materiais: [] as { material: Material; quantidade: number }[],
-    totalKg: 0,
+    materiais: [] as MatItem[],
     observacoes: '',
     vendedorId: currentUser?.id || '',
   });
+
+  const valorTotal = calcTotal(form.materiais);
+  const totalKg = calcKg(form.materiais);
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -65,29 +70,23 @@ export default function Vendas() {
   });
 
   const totalReais = filteredVendas.reduce((s, v) => s + v.valorTotal, 0);
-  const totalKg = filteredVendas.reduce((s, v) => s + v.totalKg, 0);
+  const totalKgAll = filteredVendas.reduce((s, v) => s + v.totalKg, 0);
 
   const addMaterial = () => {
-    setForm(f => ({
-      ...f,
-      materiais: [...f.materiais, { material: 'LINEAR', quantidade: 0 }],
-    }));
+    setForm(f => ({ ...f, materiais: [...f.materiais, { material: 'LINEAR', quantidade: 0, valorKg: 0 }] }));
   };
 
   const removeMaterial = (idx: number) => {
-    setForm(f => {
-      const mats = f.materiais.filter((_, i) => i !== idx);
-      return { ...f, materiais: mats, totalKg: mats.reduce((s, m) => s + m.quantidade, 0) };
-    });
+    setForm(f => ({ ...f, materiais: f.materiais.filter((_, i) => i !== idx) }));
   };
 
-  const updateMaterial = (idx: number, field: 'material' | 'quantidade', value: string | number) => {
-    setForm(f => {
-      const mats = f.materiais.map((m, i) =>
-        i === idx ? { ...m, [field]: field === 'quantidade' ? Number(value) : value } : m
-      );
-      return { ...f, materiais: mats, totalKg: mats.reduce((s, m) => s + m.quantidade, 0) };
-    });
+  const updateMaterial = (idx: number, field: keyof MatItem, value: string | number) => {
+    setForm(f => ({
+      ...f,
+      materiais: f.materiais.map((m, i) =>
+        i === idx ? { ...m, [field]: field === 'material' ? value : Number(value) } : m
+      ),
+    }));
   };
 
   const handleClienteChange = (clienteId: string) => {
@@ -114,7 +113,12 @@ export default function Vendas() {
     if (!form.clienteId) return;
     setUploading(true);
     await addVenda(
-      { ...form, vendedorId: isAdmin ? (form.vendedorId || currentUser?.id || '') : (currentUser?.id || '') },
+      {
+        ...form,
+        valorTotal,
+        totalKg,
+        vendedorId: isAdmin ? (form.vendedorId || currentUser?.id || '') : (currentUser?.id || ''),
+      },
       selectedFile || undefined
     );
     setUploading(false);
@@ -126,10 +130,10 @@ export default function Vendas() {
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setForm({
-      clienteId: '', clienteNome: '', valorTotal: 0,
+      clienteId: '', clienteNome: '',
       dataEmissao: new Date().toISOString().split('T')[0],
       dataEntrega: '', prazoPagamento: '30 DDL',
-      materiais: [], totalKg: 0, observacoes: '', vendedorId: currentUser?.id || '',
+      materiais: [], observacoes: '', vendedorId: currentUser?.id || '',
     });
   };
 
@@ -150,44 +154,31 @@ export default function Vendas() {
 
       {/* Summary cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Faturamento</p>
-            <p className="text-xl font-bold text-foreground mt-1">{formatCurrency(totalReais)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Total KG</p>
-            <p className="text-xl font-bold text-foreground mt-1">{(totalKg / 1000).toFixed(1)}t</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Pedidos</p>
-            <p className="text-xl font-bold text-foreground mt-1">{filteredVendas.length}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-xs text-muted-foreground">Ticket Médio</p>
-            <p className="text-xl font-bold text-foreground mt-1">
-              {filteredVendas.length ? formatCurrency(totalReais / filteredVendas.length) : 'R$ 0'}
-            </p>
-          </CardContent>
-        </Card>
+        <Card><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Faturamento</p>
+          <p className="text-xl font-bold text-foreground mt-1">{formatCurrency(totalReais)}</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Total KG</p>
+          <p className="text-xl font-bold text-foreground mt-1">{(totalKgAll / 1000).toFixed(1)}t</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Pedidos</p>
+          <p className="text-xl font-bold text-foreground mt-1">{filteredVendas.length}</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-4">
+          <p className="text-xs text-muted-foreground">Ticket Médio</p>
+          <p className="text-xl font-bold text-foreground mt-1">
+            {filteredVendas.length ? formatCurrency(totalReais / filteredVendas.length) : 'R$ 0'}
+          </p>
+        </CardContent></Card>
       </div>
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Buscar por empresa..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="pl-9"
-          />
+          <Input placeholder="Buscar por empresa..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
         </div>
         {isAdmin && (
           <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
@@ -250,12 +241,11 @@ export default function Vendas() {
                   <td className="px-4 py-3">
                     {v.arquivo ? (
                       <Button
-                        variant="ghost"
-                        size="sm"
+                        variant="ghost" size="sm"
                         className="h-7 px-2 gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
                         onClick={() => setPreviewVenda(v)}
                       >
-                        <FilePreviewIcon url={v.arquivo} />
+                        {isImage(v.arquivo) ? <Image className="w-3.5 h-3.5" /> : <FileText className="w-3.5 h-3.5" />}
                         <Eye className="w-3 h-3" />
                       </Button>
                     ) : (
@@ -264,8 +254,7 @@ export default function Vendas() {
                   </td>
                   <td className="px-4 py-3">
                     <Button
-                      variant="ghost"
-                      size="icon"
+                      variant="ghost" size="icon"
                       className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
                       onClick={() => setConfirmDeleteId(v.id)}
                     >
@@ -287,28 +276,21 @@ export default function Vendas() {
         </div>
       </div>
 
-      {/* Confirm Delete Dialog */}
+      {/* Confirm Delete */}
       <Dialog open={!!confirmDeleteId} onOpenChange={() => setConfirmDeleteId(null)}>
         <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Excluir venda</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Tem certeza que deseja excluir esta venda? Esta ação não pode ser desfeita.
-          </p>
+          <DialogHeader><DialogTitle>Excluir venda</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">Tem certeza que deseja excluir esta venda? Esta ação não pode ser desfeita.</p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmDeleteId(null)}>Cancelar</Button>
-            <Button
-              variant="destructive"
-              onClick={() => { if (confirmDeleteId) deleteVenda(confirmDeleteId); setConfirmDeleteId(null); }}
-            >
+            <Button variant="destructive" onClick={() => { if (confirmDeleteId) deleteVenda(confirmDeleteId); setConfirmDeleteId(null); }}>
               Excluir
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* File Preview Dialog */}
+      {/* File Preview */}
       <Dialog open={!!previewVenda} onOpenChange={() => setPreviewVenda(null)}>
         <DialogContent className="max-w-3xl">
           <DialogHeader>
@@ -321,29 +303,16 @@ export default function Vendas() {
             <div className="space-y-3">
               {isImage(previewVenda.arquivo) ? (
                 <div className="rounded-lg overflow-hidden border border-border bg-muted/20 flex items-center justify-center max-h-[60vh]">
-                  <img
-                    src={previewVenda.arquivo}
-                    alt="Arquivo do pedido"
-                    className="max-w-full max-h-[60vh] object-contain"
-                  />
+                  <img src={previewVenda.arquivo} alt="Arquivo do pedido" className="max-w-full max-h-[60vh] object-contain" />
                 </div>
               ) : (
                 <div className="rounded-lg border border-border overflow-hidden" style={{ height: '60vh' }}>
-                  <iframe
-                    src={previewVenda.arquivo}
-                    className="w-full h-full"
-                    title="PDF do pedido"
-                  />
+                  <iframe src={previewVenda.arquivo} className="w-full h-full" title="PDF do pedido" />
                 </div>
               )}
               <div className="flex justify-end">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => window.open(previewVenda.arquivo, '_blank')}
-                >
-                  <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
-                  Abrir em nova aba
+                <Button variant="outline" size="sm" onClick={() => window.open(previewVenda.arquivo, '_blank')}>
+                  <ExternalLink className="w-3.5 h-3.5 mr-1.5" /> Abrir em nova aba
                 </Button>
               </div>
             </div>
@@ -353,46 +322,26 @@ export default function Vendas() {
 
       {/* Form Dialog */}
       <Dialog open={formOpen} onOpenChange={v => { if (!v) resetForm(); setFormOpen(v); }}>
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>Registrar Venda</DialogTitle>
-          </DialogHeader>
-          <ScrollArea className="max-h-[70vh]">
-            <div className="space-y-4 pr-4">
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Registrar Venda</DialogTitle></DialogHeader>
+          <ScrollArea className="max-h-[75vh]">
+            <div className="space-y-5 pr-4">
+
+              {/* Cliente */}
               <div className="space-y-1">
                 <Label className="text-xs">Empresa *</Label>
                 <Select value={form.clienteId} onValueChange={handleClienteChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecionar cliente..." />
-                  </SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder="Selecionar cliente..." /></SelectTrigger>
                   <SelectContent>
                     {data.clientes
                       .filter(c => isAdmin ? true : c.responsavelId === currentUser?.id)
-                      .map(c => (
-                        <SelectItem key={c.id} value={c.id}>{c.empresa}</SelectItem>
-                      ))}
+                      .map(c => <SelectItem key={c.id} value={c.id}>{c.empresa}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <Label className="text-xs">Valor Total (R$) *</Label>
-                  <Input
-                    type="number"
-                    value={form.valorTotal || ''}
-                    onChange={e => setForm(f => ({ ...f, valorTotal: Number(e.target.value) }))}
-                    placeholder="0,00"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Prazo de Pagamento</Label>
-                  <Input
-                    placeholder="Ex: 30/60/90, 28 DDL, À vista..."
-                    value={form.prazoPagamento}
-                    onChange={e => setForm(f => ({ ...f, prazoPagamento: e.target.value }))}
-                  />
-                </div>
+              {/* Datas e pagamento */}
+              <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1">
                   <Label className="text-xs">Data de Emissão</Label>
                   <Input type="date" value={form.dataEmissao} onChange={e => setForm(f => ({ ...f, dataEmissao: e.target.value }))} />
@@ -400,6 +349,10 @@ export default function Vendas() {
                 <div className="space-y-1">
                   <Label className="text-xs">Data de Entrega</Label>
                   <Input type="date" value={form.dataEntrega} onChange={e => setForm(f => ({ ...f, dataEntrega: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Prazo de Pagamento</Label>
+                  <Input placeholder="30 DDL, À vista..." value={form.prazoPagamento} onChange={e => setForm(f => ({ ...f, prazoPagamento: e.target.value }))} />
                 </div>
               </div>
 
@@ -417,75 +370,116 @@ export default function Vendas() {
                 </div>
               )}
 
-              {/* Materiais */}
+              {/* Materiais com valor/KG */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs">Materiais e Quantidades</Label>
+                  <Label className="text-xs">Materiais, Quantidades e Valor por KG</Label>
                   <Button type="button" variant="outline" size="sm" onClick={addMaterial}>
                     <Plus className="w-3.5 h-3.5 mr-1" /> Adicionar
                   </Button>
                 </div>
+
+                {form.materiais.length > 0 && (
+                  <div className="grid grid-cols-[1fr_100px_110px_28px] gap-2 px-1">
+                    <span className="text-[11px] text-muted-foreground font-medium">Material</span>
+                    <span className="text-[11px] text-muted-foreground font-medium">Quantidade (KG)</span>
+                    <span className="text-[11px] text-muted-foreground font-medium">Valor por KG (R$)</span>
+                    <span />
+                  </div>
+                )}
+
                 {form.materiais.map((m, idx) => (
-                  <div key={idx} className="flex gap-2 items-center">
+                  <div key={idx} className="grid grid-cols-[1fr_100px_110px_28px] gap-2 items-center">
                     <Select value={m.material} onValueChange={v => updateMaterial(idx, 'material', v)}>
-                      <SelectTrigger className="flex-1">
-                        <SelectValue />
-                      </SelectTrigger>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {MATERIAIS.map(mat => <SelectItem key={mat} value={mat}>{mat}</SelectItem>)}
                       </SelectContent>
                     </Select>
                     <Input
                       type="number"
-                      placeholder="KG"
-                      className="w-32"
+                      placeholder="0"
                       value={m.quantidade || ''}
                       onChange={e => updateMaterial(idx, 'quantidade', e.target.value)}
                     />
-                    <span className="text-xs text-muted-foreground shrink-0">kg</span>
-                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => removeMaterial(idx)}>
+                    <Input
+                      type="number"
+                      placeholder="0,00"
+                      step="0.01"
+                      value={m.valorKg || ''}
+                      onChange={e => updateMaterial(idx, 'valorKg', e.target.value)}
+                    />
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeMaterial(idx)}>
                       <X className="w-3.5 h-3.5" />
                     </Button>
                   </div>
                 ))}
+
+                {/* Resumo automático */}
                 {form.materiais.length > 0 && (
-                  <div className="bg-muted rounded-lg px-3 py-2 flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">Total KG:</span>
-                    <span className="text-sm font-bold text-foreground">{form.totalKg.toLocaleString()} kg</span>
+                  <div className="bg-muted rounded-lg px-4 py-3 flex items-center justify-between mt-1">
+                    <div className="flex gap-6">
+                      <div>
+                        <p className="text-[11px] text-muted-foreground">Total KG</p>
+                        <p className="text-sm font-bold text-foreground">{totalKg.toLocaleString()} kg</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-muted-foreground">Valor Total</p>
+                        <p className="text-sm font-bold text-primary">{formatCurrency(valorTotal)}</p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[11px] text-muted-foreground">Preço médio/KG</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {totalKg > 0 ? `R$ ${(valorTotal / totalKg).toFixed(2)}` : '—'}
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
 
               <div className="space-y-1">
                 <Label className="text-xs">Observações</Label>
-                <Textarea rows={3} value={form.observacoes} onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))} />
+                <Textarea rows={2} value={form.observacoes} onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))} />
               </div>
 
               {/* Upload de arquivo */}
               <div className="space-y-1">
-                <Label className="text-xs">Arquivo do Pedido (PDF ou imagem)</Label>
+                <Label className="text-xs">Arquivo do Pedido</Label>
                 <div
-                  className="border border-dashed border-border rounded-lg p-4 flex flex-col items-center gap-2 cursor-pointer hover:bg-muted/30 transition-colors"
+                  className="border-2 border-dashed border-border rounded-xl p-5 flex flex-col items-center gap-2 cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors"
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  <Paperclip className="w-5 h-5 text-muted-foreground" />
                   {selectedFile ? (
-                    <div className="flex items-center gap-2">
-                      {selectedFile.type === 'application/pdf'
-                        ? <FileText className="w-4 h-4 text-primary" />
-                        : <Image className="w-4 h-4 text-primary" />
-                      }
-                      <span className="text-sm text-foreground font-medium truncate max-w-xs">{selectedFile.name}</span>
+                    <div className="flex items-center gap-3 w-full">
+                      <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                        {selectedFile.type === 'application/pdf'
+                          ? <FileText className="w-4 h-4 text-primary" />
+                          : <Image className="w-4 h-4 text-primary" />
+                        }
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-foreground truncate">{selectedFile.name}</p>
+                        <p className="text-xs text-muted-foreground">{(selectedFile.size / 1024).toFixed(0)} KB</p>
+                      </div>
                       <button
                         type="button"
-                        className="text-muted-foreground hover:text-destructive"
+                        className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
                         onClick={e => { e.stopPropagation(); setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-4 h-4" />
                       </button>
                     </div>
                   ) : (
-                    <span className="text-xs text-muted-foreground">Clique para selecionar PDF ou imagem (máx. 20 MB)</span>
+                    <>
+                      <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">
+                        <Upload className="w-5 h-5 text-muted-foreground" />
+                      </div>
+                      <div className="text-center">
+                        <p className="text-sm font-medium text-foreground">Clique para anexar o pedido</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">PDF ou imagem · máx. 20 MB</p>
+                      </div>
+                    </>
                   )}
                 </div>
                 <input
@@ -496,11 +490,12 @@ export default function Vendas() {
                   onChange={handleFileChange}
                 />
               </div>
+
             </div>
           </ScrollArea>
           <DialogFooter>
             <Button variant="outline" onClick={() => { resetForm(); setFormOpen(false); }}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={!form.clienteId || !form.valorTotal || uploading}>
+            <Button onClick={handleSave} disabled={!form.clienteId || form.materiais.length === 0 || uploading}>
               {uploading ? 'Enviando...' : 'Registrar Venda'}
             </Button>
           </DialogFooter>
