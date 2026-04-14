@@ -38,6 +38,7 @@ export type LeadStatus =
   | 'cotacao_enviada'
   | 'visita_marcada'
   | 'cliente_ativo'
+  | 'cliente_inativo'
   | 'perdido';
 
 export type Material =

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Lead, LeadStatus, Material } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -23,8 +23,11 @@ const COLUMNS: { id: LeadStatus; label: string; color: string }[] = [
   { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-chart-2/10' },
   { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-accent' },
   { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-chart-3/15' },
+  { id: 'cliente_inativo', label: 'Clientes Inativos', color: 'bg-chart-4/15' },
   { id: 'perdido', label: 'Perdido', color: 'bg-destructive/10' },
 ];
+
+const DIAS_INATIVIDADE = 40;
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO'];
 
@@ -175,8 +178,38 @@ export default function Leads() {
     cotacao_enviada: 'bg-chart-2/20 text-chart-2',
     visita_marcada: 'bg-accent text-accent-foreground',
     cliente_ativo: 'bg-chart-3/30 text-chart-3',
+    cliente_inativo: 'bg-chart-4/20 text-chart-4',
     perdido: 'bg-destructive/20 text-destructive',
   };
+
+  // Verifica automaticamente clientes ativos sem venda há +40 dias e move para inativo
+  useEffect(() => {
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+
+    data.leads.forEach(lead => {
+      if (lead.status !== 'cliente_ativo') return;
+
+      // Busca última venda da empresa (pelo nome do cliente no lead)
+      const vendasDaEmpresa = data.vendas.filter(v =>
+        v.clienteNome?.toLowerCase() === lead.empresa?.toLowerCase()
+      );
+
+      let ultimaVendaDate: Date | null = null;
+      if (vendasDaEmpresa.length > 0) {
+        const datas = vendasDaEmpresa.map(v => new Date(v.dataEmissao));
+        ultimaVendaDate = new Date(Math.max(...datas.map(d => d.getTime())));
+      }
+
+      const diasSemVenda = ultimaVendaDate
+        ? Math.floor((hoje.getTime() - ultimaVendaDate.getTime()) / (1000 * 60 * 60 * 24))
+        : Infinity;
+
+      if (diasSemVenda > DIAS_INATIVIDADE) {
+        updateLead(lead.id, { status: 'cliente_inativo' });
+      }
+    });
+  }, []);
 
   return (
     <div className="flex flex-col h-full">

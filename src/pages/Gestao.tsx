@@ -72,7 +72,8 @@ export default function Gestao() {
   const etapaLabels: Record<string, string> = {
     novo_lead: 'Novo Lead', ligar_novamente: 'Ligar Novamente',
     em_contato_comprador: 'C/ Comprador', cotacao_enviada: 'Cotação',
-    visita_marcada: 'Visita Marcada', cliente_ativo: 'Cliente',
+    visita_marcada: 'Visita Marcada', cliente_ativo: 'Cliente Ativo',
+    cliente_inativo: 'Cliente Inativo',
   };
   const leadsEtapa = Object.entries(etapaLabels).map(([status, label]) => ({
     name: label,
