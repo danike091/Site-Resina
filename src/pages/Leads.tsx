@@ -8,11 +8,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
-  Filter, X, CalendarCheck
+  Filter, X, CalendarCheck, Target
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+const META_LEADS_DIA = 20;
 
 const COLUMNS: { id: LeadStatus; label: string; color: string }[] = [
   { id: 'novo_lead', label: 'Novo Lead', color: 'bg-muted' },
@@ -74,6 +77,20 @@ export default function Leads() {
     if (isAdmin) return filterVendedor ? l.responsavelId === filterVendedor : true;
     return l.responsavelId === currentUser?.id;
   });
+
+  // Barra de progresso diária de leads
+  const hoje = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+  const progressUserId = isAdmin
+    ? (filterVendedor || currentUser?.id || '')
+    : (currentUser?.id || '');
+  const progressUserName = filterVendedor
+    ? data.users.find(u => u.id === filterVendedor)?.name.split(' ')[0] || ''
+    : currentUser?.name?.split(' ')[0] || '';
+  const leadsHoje = data.leads.filter(l =>
+    l.responsavelId === progressUserId &&
+    (l.criadoEm || '').startsWith(hoje)
+  ).length;
+  const progressPct = Math.min(100, Math.round((leadsHoje / META_LEADS_DIA) * 100));
 
   const openNew = () => {
     setForm({ ...emptyLead, responsavelId: currentUser?.id || '' });
@@ -210,29 +227,57 @@ export default function Leads() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-card shrink-0">
-        <div>
-          <h1 className="text-xl font-bold text-foreground">Leads</h1>
-          <p className="text-muted-foreground text-xs mt-0.5">{myLeads.length} leads no pipeline</p>
+      <div className="px-6 py-4 border-b border-border bg-card shrink-0 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-bold text-foreground">Leads</h1>
+            <p className="text-muted-foreground text-xs mt-0.5">{myLeads.length} leads no pipeline</p>
+          </div>
+          <div className="flex items-center gap-2">
+            {isAdmin && (
+              <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
+                <SelectTrigger className="h-8 w-48 text-xs">
+                  <Filter className="w-3 h-3 mr-1" />
+                  <SelectValue placeholder="Todos os vendedores" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os vendedores</SelectItem>
+                  {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor').map(u => (
+                    <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <Button size="sm" onClick={openNew}>
+              <Plus className="w-4 h-4 mr-1.5" /> Novo Lead
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {isAdmin && (
-            <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
-              <SelectTrigger className="h-8 w-48 text-xs">
-                <Filter className="w-3 h-3 mr-1" />
-                <SelectValue placeholder="Todos os vendedores" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos os vendedores</SelectItem>
-                {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor').map(u => (
-                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-          <Button size="sm" onClick={openNew}>
-            <Plus className="w-4 h-4 mr-1.5" /> Novo Lead
-          </Button>
+
+        {/* Barra de progresso diária */}
+        <div className="bg-muted/40 rounded-lg px-4 py-3">
+          <div className="flex items-center justify-between mb-1.5">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Target className="w-3.5 h-3.5 text-primary" />
+              <span>
+                Meta diária de leads
+                {progressUserName ? ` — ${progressUserName}` : ''}
+              </span>
+            </div>
+            <span className={cn(
+              "text-xs font-semibold",
+              progressPct >= 100 ? "text-chart-3" : progressPct >= 60 ? "text-primary" : "text-muted-foreground"
+            )}>
+              {leadsHoje} / {META_LEADS_DIA}
+              {progressPct >= 100 && " ✓"}
+            </span>
+          </div>
+          <Progress value={progressPct} className="h-2" />
+          <p className="text-xs text-muted-foreground mt-1.5">
+            {progressPct >= 100
+              ? "Meta atingida hoje! Parabéns!"
+              : `Faltam ${META_LEADS_DIA - leadsHoje} leads para bater a meta de hoje`}
+          </p>
         </div>
       </div>
 
