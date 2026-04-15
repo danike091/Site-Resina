@@ -47,7 +47,8 @@ export default function Vendas() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState({
-    clienteId: '',
+    leadId: '',       // ID do lead selecionado (não vai ao banco como FK)
+    clienteId: '',    // sempre vazio — evita FK inválida na tabela clientes
     clienteNome: '',
     dataEmissao: new Date().toISOString().split('T')[0],
     dataEntrega: '',
@@ -100,11 +101,12 @@ export default function Vendas() {
     (isAdmin ? true : l.responsavelId === currentUser?.id)
   );
 
-  const handleClienteChange = (clienteId: string) => {
-    const lead = leadsDisponiveis.find(l => l.id === clienteId);
+  const handleClienteChange = (leadId: string) => {
+    const lead = leadsDisponiveis.find(l => l.id === leadId);
     setForm(f => ({
       ...f,
-      clienteId,
+      leadId,
+      clienteId: '',  // não passa FK inválida ao banco
       clienteNome: lead?.empresa || '',
       prazoPagamento: lead?.condicaoPagamento || f.prazoPagamento,
     }));
@@ -126,7 +128,7 @@ export default function Vendas() {
   };
 
   const handleSave = async () => {
-    if (!form.clienteId) return;
+    if (!form.leadId && !form.clienteNome) return;
     setUploading(true);
     await addVenda(
       {
@@ -146,7 +148,7 @@ export default function Vendas() {
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
     setForm({
-      clienteId: '', clienteNome: '',
+      leadId: '', clienteId: '', clienteNome: '',
       dataEmissao: new Date().toISOString().split('T')[0],
       dataEntrega: '', prazoPagamento: '30 DDL',
       materiais: [], observacoes: '', vendedorId: currentUser?.id || '',
@@ -346,7 +348,7 @@ export default function Vendas() {
               {/* Cliente */}
               <div className="space-y-1">
                 <Label className="text-xs">Empresa *</Label>
-                <Select value={form.clienteId} onValueChange={handleClienteChange}>
+                <Select value={form.leadId} onValueChange={handleClienteChange}>
                   <SelectTrigger><SelectValue placeholder="Selecionar empresa..." /></SelectTrigger>
                   <SelectContent>
                     {leadsDisponiveis.length === 0 && (
