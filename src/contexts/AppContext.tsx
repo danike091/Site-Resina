@@ -109,8 +109,8 @@ function dbVisitaToApp(row: Record<string, unknown>): Visita {
 function dbMetaToApp(row: Record<string, unknown>): Meta {
   return {
     userId: row.vendedor as string,
-    month: row.mes as number,
-    year: row.ano as number,
+    month: Number(row.mes),
+    year: Number(row.ano),
     metaReais: Number(row.meta_valor) || 0,
     metaKg: Number(row.meta_kg) || 0,
     metaClientes: Number(row.meta_clientes) || 0,
@@ -122,8 +122,8 @@ function dbMetaToApp(row: Record<string, unknown>): Meta {
 
 function dbMetaEscToApp(row: Record<string, unknown>): MetaEscritorio {
   return {
-    month: row.mes as number,
-    year: row.ano as number,
+    month: Number(row.mes),
+    year: Number(row.ano),
     metaReais: Number(row.meta_valor) || 0,
     metaKg: Number(row.meta_kg) || 0,
     metaClientes: Number(row.meta_clientes) || 0,
