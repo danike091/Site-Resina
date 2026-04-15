@@ -526,7 +526,7 @@ export default function Vendas() {
           </ScrollArea>
           <DialogFooter>
             <Button variant="outline" onClick={() => { resetForm(); setFormOpen(false); }}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={!form.clienteId || form.materiais.length === 0 || uploading}>
+            <Button onClick={handleSave} disabled={(!form.leadId && !form.clienteNome) || form.materiais.length === 0 || uploading}>
               {uploading ? 'Enviando...' : 'Registrar Venda'}
             </Button>
           </DialogFooter>
