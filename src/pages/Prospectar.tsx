@@ -198,13 +198,16 @@ export default function Prospectar() {
     setEmpresas([]);
     setFaseIndex(0);
 
-    const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
+    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+    const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-    if (!apiKey) {
-      setErro('Configure a chave VITE_OPENAI_API_KEY para usar a prospecção por IA.');
+    if (!supabaseUrl) {
+      setErro('Configuração do servidor não encontrada. Verifique as variáveis de ambiente.');
       setFase('inicial');
       return;
     }
+
+    const edgeFunctionUrl = `${supabaseUrl}/functions/v1/proxy-openai`;
 
     let idx = 0;
     setFaseTexto(FRASES_PENSAMENTO[0]);
@@ -219,11 +222,11 @@ export default function Prospectar() {
     }, 2000);
 
     try {
-      const resposta = await fetch('https://api.openai.com/v1/chat/completions', {
+      const resposta = await fetch(edgeFunctionUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`,
+          'apikey': supabaseAnonKey || '',
         },
         body: JSON.stringify({
           model: 'gpt-4o',
@@ -244,7 +247,7 @@ export default function Prospectar() {
 
       if (!resposta.ok) {
         const erroData = await resposta.json().catch(() => ({}));
-        throw new Error(erroData.error?.message || `Erro na API: ${resposta.status}`);
+        throw new Error(erroData.error || erroData.message || `Erro na API: ${resposta.status}`);
       }
 
       const dados = await resposta.json();
