@@ -15,7 +15,22 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const META_LEADS_DIA = 20;
+const META_LEADS_SEMANA = 65;
+
+// Retorna a data da segunda-feira da semana atual (reinício às 05:00)
+function getInicioSemana(): Date {
+  const agora = new Date();
+  const diaSemana = agora.getDay(); // 0=Dom, 1=Seg, ..., 6=Sab
+  const diff = diaSemana === 0 ? -6 : 1 - diaSemana; // quantos dias até a última segunda
+  const segundaFeira = new Date(agora);
+  segundaFeira.setDate(agora.getDate() + diff);
+  segundaFeira.setHours(5, 0, 0, 0); // segunda às 05:00
+  // Se hoje é segunda, mas ainda não passou das 05:00, usa a segunda anterior
+  if (diaSemana === 1 && agora.getHours() < 5) {
+    segundaFeira.setDate(segundaFeira.getDate() - 7);
+  }
+  return segundaFeira;
+}
 
 const COLUMNS: { id: LeadStatus; label: string; color: string }[] = [
   { id: 'novo_lead', label: 'Novo Lead', color: 'bg-muted' },
@@ -78,19 +93,20 @@ export default function Leads() {
     return l.responsavelId === currentUser?.id;
   });
 
-  // Barra de progresso diária de leads
-  const hoje = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+  // Barra de progresso semanal de leads (reinicia toda segunda às 05:00)
+  const inicioSemana = getInicioSemana();
   const progressUserId = isAdmin
     ? (filterVendedor || currentUser?.id || '')
     : (currentUser?.id || '');
   const progressUserName = filterVendedor
     ? data.users.find(u => u.id === filterVendedor)?.name.split(' ')[0] || ''
     : currentUser?.name?.split(' ')[0] || '';
-  const leadsHoje = data.leads.filter(l =>
-    l.responsavelId === progressUserId &&
-    (l.criadoEm || '').startsWith(hoje)
-  ).length;
-  const progressPct = Math.min(100, Math.round((leadsHoje / META_LEADS_DIA) * 100));
+  const leadsSemana = data.leads.filter(l => {
+    if (l.responsavelId !== progressUserId) return false;
+    const criadoEm = l.criadoEm ? new Date(l.criadoEm) : null;
+    return criadoEm !== null && criadoEm >= inicioSemana;
+  }).length;
+  const progressPct = Math.min(100, Math.round((leadsSemana / META_LEADS_SEMANA) * 100));
 
   const openNew = () => {
     setForm({ ...emptyLead, responsavelId: currentUser?.id || '' });
@@ -254,13 +270,13 @@ export default function Leads() {
           </div>
         </div>
 
-        {/* Barra de progresso diária */}
+        {/* Barra de progresso semanal */}
         <div className="bg-muted/40 rounded-lg px-4 py-3">
           <div className="flex items-center justify-between mb-1.5">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Target className="w-3.5 h-3.5 text-primary" />
               <span>
-                Meta diária de leads
+                Meta semanal de leads
                 {progressUserName ? ` — ${progressUserName}` : ''}
               </span>
             </div>
@@ -268,15 +284,15 @@ export default function Leads() {
               "text-xs font-semibold",
               progressPct >= 100 ? "text-chart-3" : progressPct >= 60 ? "text-primary" : "text-muted-foreground"
             )}>
-              {leadsHoje} / {META_LEADS_DIA}
+              {leadsSemana} / {META_LEADS_SEMANA}
               {progressPct >= 100 && " ✓"}
             </span>
           </div>
           <Progress value={progressPct} className="h-2" />
           <p className="text-xs text-muted-foreground mt-1.5">
             {progressPct >= 100
-              ? "Meta atingida hoje! Parabéns!"
-              : `Faltam ${META_LEADS_DIA - leadsHoje} leads para bater a meta de hoje`}
+              ? "Meta semanal atingida! Parabéns!"
+              : `Faltam ${META_LEADS_SEMANA - leadsSemana} leads para bater a meta desta semana`}
           </p>
         </div>
       </div>
