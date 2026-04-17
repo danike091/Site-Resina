@@ -107,62 +107,6 @@ const EMPRESAS_EXEMPLO: EmpresaProspectada[] = [
   },
 ];
 
-const PROMPT_IA = `Você é um especialista sênior em prospecção de clientes para distribuidoras de resinas de polietileno no Brasil.
-
-MISSÃO: Identificar EXATAMENTE 4 empresas brasileiras REAIS que sejam fábricas ou indústrias transformadoras de PLÁSTICO FLEXÍVEL com alto potencial de consumo de resinas de polietileno.
-
-=== PERFIL ALVO (PRIORIZAR) ===
-Empresas que fabricam ou vendam:
-• Filmes plásticos (stretch, shrink, agrícola, silagem)
-• Bobinas plásticas (sopradas ou planas)
-• Embalagens flexíveis (food grade, industrial, varejo)
-• Sacos e sacolas plásticas
-• Embalagens transparentes de polietileno
-• Produtos por coextrusão ou extrusão de filmes
-
-Matérias-primas que devem consumir:
-• PEBD (Polietileno de Baixa Densidade)
-• PEBDL (Polietileno de Baixa Densidade Linear)
-• PEAD (Polietileno de Alta Densidade)
-
-=== EMPRESAS PROIBIDAS (DESCARTAR) ===
-NÃO incluir empresas que trabalhem com:
-• Plástico rígido (caixas, baldes, potes)
-• PET, PP, PS, ABS para produtos rígidos
-• Injeção plástica
-• Garrafas, frascos ou bisnagas
-• Tampas e peças plásticas
-• Utilidades domésticas rígidas
-
-=== FORMATO DE RESPOSTA (somente JSON) ===
-{
-  "empresas": [
-    {
-      "nome": "Razão social completa",
-      "cnpj": "XX.XXX.XXX/XXXX-XX",
-      "endereco": "Rua, número e bairro/distrito",
-      "cidade": "Cidade",
-      "estado": "UF (2 letras)",
-      "telefone": "(XX) XXXX-XXXX",
-      "site": "www.site.com.br",
-      "produtos": ["produto principal 1", "produto principal 2", "produto principal 3"],
-      "resinasPotenciais": ["PEBD", "PEBDL", "PEAD"],
-      "segmento": "Subcategoria específica (ex: Filmes Stretch, Sacolas Plásticas)",
-      "porte": "Pequeno ou Médio ou Grande",
-      "potencialConsumo": "Estimativa em ton/mês (ex: 50 - 100 ton/mês)",
-      "observacao": "Análise de 2-3 frases sobre o perfil de compra, processo produtivo e oportunidade comercial",
-      "score": 8
-    }
-  ]
-}
-
-REGRAS IMPORTANTES:
-1. Inclua empresas de regiões variadas do Brasil (Sudeste, Sul, Centro-Oeste, Nordeste)
-2. Varie os portes: ao menos 1 grande, 2 médias, 1 pequena
-3. Score deve refletir: volume potencial, adequação ao perfil e facilidade de abordagem (1-10)
-4. Priorize empresas com processo de extrusão (soprada ou plana) e coextrusão
-5. Forneça APENAS o JSON, sem texto adicional antes ou depois`;
-
 function ScoreBadge({ score }: { score: number }) {
   const color =
     score >= 9 ? 'bg-chart-3/20 text-chart-3 border-chart-3/30' :
