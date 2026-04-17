@@ -464,7 +464,14 @@ export default function Prospectar() {
                     {/* Site */}
                     <div className="flex items-center gap-2">
                       <Globe className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                      <span className="text-xs text-primary">{empresa.site}</span>
+                      <a
+                        href={empresa.site.startsWith('http') ? empresa.site : `https://${empresa.site}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-primary underline underline-offset-2 hover:opacity-80 transition-opacity break-all"
+                      >
+                        {empresa.site}
+                      </a>
                     </div>
                   </div>
 
