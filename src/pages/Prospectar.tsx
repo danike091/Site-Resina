@@ -1,12 +1,15 @@
 import { useState } from 'react';
+import { useApp } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import { Progress } from '@/components/ui/progress';
 import {
   Building2, MapPin, Globe, Package, Hash,
   Loader2, Sparkles, RefreshCw, AlertCircle,
-  CheckCircle2, Factory, TrendingUp, FlaskConical, Phone
+  CheckCircle2, Factory, TrendingUp, FlaskConical, Phone,
+  ShieldAlert, Clock
 } from 'lucide-react';
 
 interface EmpresaProspectada {
@@ -185,14 +188,23 @@ function PorteBadge({ porte }: { porte: string }) {
   );
 }
 
+const LIMITE_DIA = 10;
+
 export default function Prospectar() {
+  const { currentUser } = useApp();
   const [fase, setFase] = useState<'inicial' | 'carregando' | 'resultado'>('inicial');
   const [faseTexto, setFaseTexto] = useState('');
   const [faseIndex, setFaseIndex] = useState(0);
   const [empresas, setEmpresas] = useState<EmpresaProspectada[]>([]);
   const [erro, setErro] = useState<string | null>(null);
+  const [limiteAtingido, setLimiteAtingido] = useState(false);
+  const [usosHoje, setUsosHoje] = useState(0);
+  const [restantes, setRestantes] = useState(LIMITE_DIA);
 
   const iniciarProspeccao = async () => {
+    // Bloquear antes de chamar o servidor se limite já foi atingido localmente
+    if (limiteAtingido) return;
+
     setFase('carregando');
     setErro(null);
     setEmpresas([]);
@@ -202,12 +214,13 @@ export default function Prospectar() {
     const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
     if (!supabaseUrl) {
-      setErro('Configuração do servidor não encontrada. Verifique as variáveis de ambiente.');
+      setErro('Configuração do servidor não encontrada.');
       setFase('inicial');
       return;
     }
 
-    const edgeFunctionUrl = `${supabaseUrl}/functions/v1/proxy-openai`;
+    const edgeFunctionUrl = `${supabaseUrl}/functions/v1/prospeccao-ia`;
+    const usuarioId = currentUser?.id || 'anonimo';
 
     let idx = 0;
     setFaseTexto(FRASES_PENSAMENTO[0]);
@@ -228,38 +241,37 @@ export default function Prospectar() {
           'Content-Type': 'application/json',
           'apikey': supabaseAnonKey || '',
         },
-        body: JSON.stringify({
-          model: 'gpt-4o',
-          messages: [
-            {
-              role: 'system',
-              content: 'Você é um especialista em prospecção B2B para o setor de resinas plásticas no Brasil. Sempre responde com JSON válido e estruturado, sem texto extra.',
-            },
-            { role: 'user', content: PROMPT_IA },
-          ],
-          temperature: 0.7,
-          max_tokens: 3000,
-          response_format: { type: 'json_object' },
-        }),
+        body: JSON.stringify({ usuario_id: usuarioId }),
       });
 
       clearInterval(intervalo);
 
-      if (!resposta.ok) {
-        const erroData = await resposta.json().catch(() => ({}));
-        throw new Error(erroData.error || erroData.message || `Erro na API: ${resposta.status}`);
+      const dados = await resposta.json();
+
+      // Limite diário atingido (HTTP 429)
+      if (resposta.status === 429 || dados.limite_atingido) {
+        setUsosHoje(dados.usos_hoje ?? LIMITE_DIA);
+        setRestantes(0);
+        setLimiteAtingido(true);
+        setFase('inicial');
+        return;
       }
 
-      const dados = await resposta.json();
-      const conteudo = dados.choices?.[0]?.message?.content || '';
+      if (!resposta.ok) {
+        throw new Error(dados.error || `Erro na API: ${resposta.status}`);
+      }
 
-      const resultado = JSON.parse(conteudo);
-      const listaEmpresas: EmpresaProspectada[] = resultado.empresas || [];
-
+      const listaEmpresas: EmpresaProspectada[] = dados.empresas || [];
       if (listaEmpresas.length === 0) throw new Error('Nenhuma empresa retornada pela IA.');
 
-      // Ordenar por score decrescente
       listaEmpresas.sort((a, b) => (b.score || 0) - (a.score || 0));
+
+      // Atualizar contadores
+      const novosUsos = dados.usos_hoje ?? usosHoje + 1;
+      const novosRestantes = dados.restantes ?? Math.max(0, LIMITE_DIA - novosUsos);
+      setUsosHoje(novosUsos);
+      setRestantes(novosRestantes);
+      if (novosRestantes === 0) setLimiteAtingido(true);
 
       setEmpresas(listaEmpresas);
       setFase('resultado');
@@ -287,13 +299,30 @@ export default function Prospectar() {
 
       {/* Header */}
       <div className="mb-6">
-        <div className="flex items-center gap-3 mb-1">
-          <div className="w-10 h-10 rounded-lg bg-primary flex items-center justify-center shrink-0">
-            <Factory className="w-5 h-5 text-primary-foreground" />
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-primary flex items-center justify-center shrink-0">
+              <Factory className="w-5 h-5 text-primary-foreground" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-foreground">Prospecção Inteligente</h1>
+              <p className="text-sm text-muted-foreground">Indústrias de plástico flexível qualificadas para compra de PEBD, PEBDL e PEAD</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">Prospecção Inteligente</h1>
-            <p className="text-sm text-muted-foreground">Indústrias de plástico flexível qualificadas para compra de PEBD, PEBDL e PEAD</p>
+
+          {/* Contador de uso diário */}
+          <div className="flex flex-col items-end gap-1 min-w-[160px]">
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Clock className="w-3.5 h-3.5" />
+              <span>Uso diário: <span className={`font-semibold ${limiteAtingido ? 'text-destructive' : 'text-foreground'}`}>{usosHoje}/{LIMITE_DIA}</span></span>
+            </div>
+            <Progress
+              value={(usosHoje / LIMITE_DIA) * 100}
+              className="h-1.5 w-40"
+            />
+            <span className="text-xs text-muted-foreground">
+              {limiteAtingido ? 'Limite atingido hoje' : `${restantes} restante${restantes !== 1 ? 's' : ''} hoje`}
+            </span>
           </div>
         </div>
       </div>
@@ -328,35 +357,61 @@ export default function Prospectar() {
       {/* Estado: Inicial */}
       {fase === 'inicial' && (
         <div className="flex flex-col items-center justify-center py-14 gap-6">
-          <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center">
-            <Sparkles className="w-10 h-10 text-primary" />
-          </div>
-          <div className="text-center max-w-md">
-            <h2 className="text-xl font-semibold text-foreground mb-2">Pronto para prospectar</h2>
-            <p className="text-muted-foreground text-sm leading-relaxed">
-              A IA vai mapear o mercado e entregar <strong>4 indústrias qualificadas</strong> — apenas fábricas de plástico flexível com potencial real de compra.
-            </p>
-          </div>
 
-          {erro && (
-            <div className="flex items-start gap-3 p-4 rounded-lg bg-destructive/10 border border-destructive/20 max-w-md w-full">
-              <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-destructive">Erro na prospecção</p>
-                <p className="text-xs text-destructive/80 mt-1">{erro}</p>
+          {/* Limite atingido */}
+          {limiteAtingido ? (
+            <>
+              <div className="w-20 h-20 rounded-full bg-destructive/10 flex items-center justify-center">
+                <ShieldAlert className="w-10 h-10 text-destructive" />
               </div>
-            </div>
-          )}
+              <div className="text-center max-w-md">
+                <h2 className="text-xl font-semibold text-foreground mb-2">Limite diário atingido</h2>
+                <p className="text-muted-foreground text-sm leading-relaxed">
+                  Você utilizou todas as <strong>{LIMITE_DIA} prospecções</strong> disponíveis hoje.<br />
+                  O limite reinicia automaticamente à meia-noite.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive font-medium">
+                <Clock className="w-4 h-4 shrink-0" />
+                Disponível novamente amanhã
+              </div>
+              <Button size="lg" variant="outline" onClick={usarExemplo} className="gap-2 px-8">
+                Ver Exemplo
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center">
+                <Sparkles className="w-10 h-10 text-primary" />
+              </div>
+              <div className="text-center max-w-md">
+                <h2 className="text-xl font-semibold text-foreground mb-2">Pronto para prospectar</h2>
+                <p className="text-muted-foreground text-sm leading-relaxed">
+                  A IA vai mapear o mercado e entregar <strong>4 indústrias qualificadas</strong> — apenas fábricas de plástico flexível com potencial real de compra.
+                </p>
+              </div>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <Button size="lg" onClick={iniciarProspeccao} className="gap-2 px-8">
-              <Sparkles className="w-4 h-4" />
-              Iniciar Prospecção
-            </Button>
-            <Button size="lg" variant="outline" onClick={usarExemplo} className="gap-2 px-8">
-              Ver Exemplo
-            </Button>
-          </div>
+              {erro && (
+                <div className="flex items-start gap-3 p-4 rounded-lg bg-destructive/10 border border-destructive/20 max-w-md w-full">
+                  <AlertCircle className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-medium text-destructive">Erro na prospecção</p>
+                    <p className="text-xs text-destructive/80 mt-1">{erro}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <Button size="lg" onClick={iniciarProspeccao} className="gap-2 px-8">
+                  <Sparkles className="w-4 h-4" />
+                  Iniciar Prospecção
+                </Button>
+                <Button size="lg" variant="outline" onClick={usarExemplo} className="gap-2 px-8">
+                  Ver Exemplo
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -384,17 +439,30 @@ export default function Prospectar() {
       {/* Estado: Resultado */}
       {fase === 'resultado' && (
         <div>
-          <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-5 h-5 text-chart-3" />
               <h2 className="text-base font-semibold text-foreground">
                 {empresas.length} empresas qualificadas encontradas
               </h2>
             </div>
-            <Button variant="outline" size="sm" onClick={reiniciar} className="gap-2">
-              <RefreshCw className="w-4 h-4" />
-              Nova Prospecção
-            </Button>
+            <div className="flex items-center gap-3">
+              {restantes > 0 && (
+                <span className="text-xs text-muted-foreground">
+                  {restantes} prospecção{restantes !== 1 ? 'ões' : ''} restante{restantes !== 1 ? 's' : ''} hoje
+                </span>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={reiniciar}
+                disabled={limiteAtingido}
+                className="gap-2"
+              >
+                <RefreshCw className="w-4 h-4" />
+                Nova Prospecção
+              </Button>
+            </div>
           </div>
 
           <div className="flex flex-col gap-4">
