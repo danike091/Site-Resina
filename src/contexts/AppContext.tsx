@@ -205,6 +205,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
         supabase.from('relatorios').select('*').order('ano', { ascending: false }),
       ]);
 
+      // Log de erros por tabela para diagnóstico
+      const erros: string[] = [];
+      if (leads.error)      erros.push(`leads: ${leads.error.message}`);
+      if (clientes.error)   erros.push(`clientes: ${clientes.error.message}`);
+      if (vendas.error)     erros.push(`vendas: ${vendas.error.message}`);
+      if (visitas.error)    erros.push(`visitas: ${visitas.error.message}`);
+      if (metas.error)      erros.push(`metas: ${metas.error.message}`);
+      if (metaEsc.error)    erros.push(`meta_escritorio: ${metaEsc.error.message}`);
+      if (relatorios.error) erros.push(`relatorios: ${relatorios.error.message}`);
+      if (erros.length > 0) {
+        console.error('Erros ao carregar tabelas:', erros);
+        toast.error('Erro ao carregar dados: ' + erros[0]);
+      }
+
       // Sincroniza usuários padrão no banco (sem sobrescrever existentes)
       await syncDefaultUsers();
 
@@ -313,7 +327,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ultimo_contato: lead.ultimoContato || null,
       vendedor_responsavel: lead.responsavelId || null,
     }).select().single();
-    if (error) { toast.error('Erro ao criar lead'); return; }
+    if (error) { console.error('Erro addLead:', error); toast.error('Erro ao criar lead: ' + error.message); return; }
     setData(d => ({ ...d, leads: [dbLeadToApp(row as Record<string, unknown>), ...d.leads] }));
   };
 
@@ -369,7 +383,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       observacoes: cliente.observacoes,
       vendedor_responsavel: cliente.responsavelId || null,
     }).select().single();
-    if (error) { toast.error('Erro ao criar cliente'); return; }
+    if (error) { console.error('Erro addCliente:', error); toast.error('Erro ao criar cliente: ' + error.message); return; }
     setData(d => ({ ...d, clientes: [dbClienteToApp(row as Record<string, unknown>), ...d.clientes] }));
   };
 
