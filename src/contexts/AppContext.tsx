@@ -251,23 +251,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  // ── Reset mensal dia 1 ───────────────────────────────────────────────────
-  useEffect(() => {
-    const hoje = new Date();
-    const mes = hoje.getMonth() + 1;
-    const ano = hoje.getFullYear();
-    const chave = `blueresin_reset_${ano}_${mes}`;
-    if (hoje.getDate() === 1 && !localStorage.getItem(chave)) {
-      // Zera vendas do mês anterior no banco e metas
-      const mesAnterior = mes === 1 ? 12 : mes - 1;
-      const anoAnterior = mes === 1 ? ano - 1 : ano;
-      supabase.from('vendas').delete()
-        .gte('data_emissao', `${anoAnterior}-${String(mesAnterior).padStart(2,'0')}-01`)
-        .lte('data_emissao', `${anoAnterior}-${String(mesAnterior).padStart(2,'0')}-31`)
-        .then(() => loadAll());
-      localStorage.setItem(chave, '1');
-    }
-  }, []);
 
   // ─── Auth ─────────────────────────────────────────────────────────────────
   const login = (username: string, password: string): boolean => {
