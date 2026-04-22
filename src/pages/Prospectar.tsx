@@ -9,7 +9,7 @@ import {
   Building2, MapPin, Globe, Package, Hash,
   Loader2, Sparkles, RefreshCw, AlertCircle,
   CheckCircle2, Factory, TrendingUp, FlaskConical, Phone,
-  ShieldAlert, Clock
+  ShieldAlert, Clock, XCircle, Star
 } from 'lucide-react';
 
 interface EmpresaProspectada {
@@ -26,18 +26,18 @@ interface EmpresaProspectada {
   porte: 'Pequeno' | 'Médio' | 'Grande';
   potencialConsumo: string;
   observacao: string;
-  score: number; // 1-10
+  score: number; // 0-100
 }
 
 const FRASES_PENSAMENTO = [
-  'Mapeando indústrias de embalagens flexíveis no Brasil...',
-  'Filtrando fabricantes de filmes e bobinas plásticas...',
-  'Descartando plástico rígido, PET e injeção plástica...',
-  'Identificando consumidores de PEBD, PEBDL e PEAD...',
-  'Verificando CNPJs e dados cadastrais...',
-  'Avaliando potencial de consumo mensal por empresa...',
-  'Calculando score de qualificação...',
-  'Selecionando as 4 melhores oportunidades...',
+  'Buscando fabricantes de plástico flexível no Brasil...',
+  'Acessando e analisando sites das empresas encontradas...',
+  'Descartando injeção plástica, PET, frascos e peças rígidas...',
+  'Verificando produção de filmes, bobinas e embalagens flexíveis...',
+  'Aplicando sistema de score: extrusão, polietileno, coextrusão...',
+  'Eliminando empresas com score abaixo de 60...',
+  'Validando CNPJ, endereço e potencial de consumo...',
+  'Selecionando as empresas mais qualificadas...',
 ];
 
 const EMPRESAS_EXEMPLO: EmpresaProspectada[] = [
@@ -55,7 +55,7 @@ const EMPRESAS_EXEMPLO: EmpresaProspectada[] = [
     porte: 'Médio',
     potencialConsumo: '80 – 150 ton/mês',
     observacao: 'Fabricante especializado em filmes stretch e embalagens para food service. Opera linha de coextrusão de 3 camadas. Alta demanda por PEBDL para linha de filmes de alta resistência.',
-    score: 9,
+    score: 90,
   },
   {
     nome: 'PoliFilmes do Brasil S.A.',
@@ -71,7 +71,7 @@ const EMPRESAS_EXEMPLO: EmpresaProspectada[] = [
     porte: 'Grande',
     potencialConsumo: '200 – 400 ton/mês',
     observacao: 'Um dos maiores fabricantes de sacarias industriais do Sul do Brasil. Extrusão soprada de grande porte. Potencial de consumo elevado de PEAD para sacos de alta tenacidade.',
-    score: 10,
+    score: 95,
   },
   {
     nome: 'AgroBag Embalagens Agrícolas Ltda',
@@ -87,7 +87,7 @@ const EMPRESAS_EXEMPLO: EmpresaProspectada[] = [
     porte: 'Médio',
     potencialConsumo: '60 – 120 ton/mês',
     observacao: 'Atende o agronegócio do Centro-Oeste com filmes de silagem e embalagens de defensivos. Sazonalidade alta no 1º semestre. Demanda por PEBDL para filmes de alta resistência ao estiramento.',
-    score: 8,
+    score: 80,
   },
   {
     nome: 'TransPak Embalagens Transparentes',
@@ -103,19 +103,19 @@ const EMPRESAS_EXEMPLO: EmpresaProspectada[] = [
     porte: 'Pequeno',
     potencialConsumo: '30 – 60 ton/mês',
     observacao: 'Fabricante de filmes transparentes para embalagem de hortifrúti e varejo. Linha de extrusão soprada. Consome predominantemente PEBD de baixa densidade para filmes macios e transparentes.',
-    score: 7,
+    score: 70,
   },
 ];
 
 function ScoreBadge({ score }: { score: number }) {
   const color =
-    score >= 9 ? 'bg-chart-3/20 text-chart-3 border-chart-3/30' :
-    score >= 7 ? 'bg-primary/15 text-primary border-primary/30' :
+    score >= 90 ? 'bg-chart-3/20 text-chart-3 border-chart-3/30' :
+    score >= 75 ? 'bg-primary/15 text-primary border-primary/30' :
     'bg-muted text-muted-foreground border-border';
   return (
     <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded border ${color}`}>
       <TrendingUp className="w-3 h-3" />
-      Score {score}/10
+      Score {score}/100
     </span>
   );
 }
@@ -272,19 +272,50 @@ export default function Prospectar() {
       </div>
 
       {/* Painel de critérios — sempre visível */}
-      <div className="mb-6 p-4 rounded-lg border border-border bg-card">
-        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Critérios de qualificação ativos</p>
+      <div className="mb-6 p-4 rounded-lg border border-border bg-card space-y-4">
+        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Critérios de qualificação ativos</p>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Segmentos aceitos */}
           <div>
             <p className="text-xs font-medium text-foreground mb-1.5 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5 text-chart-3" /> Segmentos priorizados
+              <CheckCircle2 className="w-3.5 h-3.5 text-chart-3" /> Fabricantes aceitos
             </p>
             <div className="flex flex-wrap gap-1">
-              {['Filmes plásticos', 'Bobinas', 'Embalagens flexíveis', 'Sacos plásticos', 'Sacolas', 'Coextrusão'].map(s => (
+              {['Filme plástico', 'Bobina plástica', 'Saco plástico', 'Sacola plástica', 'Embalagem flexível', 'Lona plástica', 'Embalagem alimentícia'].map(s => (
                 <span key={s} className="text-xs px-2 py-0.5 rounded bg-chart-3/10 text-chart-3 border border-chart-3/20">{s}</span>
               ))}
             </div>
           </div>
+
+          {/* Descartados */}
+          <div>
+            <p className="text-xs font-medium text-foreground mb-1.5 flex items-center gap-1">
+              <XCircle className="w-3.5 h-3.5 text-destructive" /> Descartados automaticamente
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {['Injeção plástica', 'PET', 'Garrafas', 'Frascos', 'Tampas', 'Sopro', 'Peças plásticas', 'Plástico rígido'].map(s => (
+                <span key={s} className="text-xs px-2 py-0.5 rounded bg-destructive/10 text-destructive border border-destructive/20">{s}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Score */}
+          <div>
+            <p className="text-xs font-medium text-foreground mb-1.5 flex items-center gap-1">
+              <Star className="w-3.5 h-3.5 text-primary" /> Score mínimo: 60 pontos
+            </p>
+            <div className="flex flex-wrap gap-1">
+              <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">+30: extrusão / coextrusão</span>
+              <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">+20: polietileno / PEBD / PEBDL</span>
+              <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">+10: saco / sacola</span>
+              <span className="text-xs px-2 py-0.5 rounded bg-destructive/10 text-destructive border border-destructive/20">−50: plástico rígido</span>
+            </div>
+          </div>
+
+          {/* Resinas */}
           <div>
             <p className="text-xs font-medium text-foreground mb-1.5 flex items-center gap-1">
               <FlaskConical className="w-3.5 h-3.5 text-primary" /> Resinas-alvo
@@ -331,7 +362,7 @@ export default function Prospectar() {
               <div className="text-center max-w-md">
                 <h2 className="text-xl font-semibold text-foreground mb-2">Pronto para prospectar</h2>
                 <p className="text-muted-foreground text-sm leading-relaxed">
-                  A IA vai mapear o mercado e entregar <strong>4 indústrias qualificadas</strong> — apenas fábricas de plástico flexível com potencial real de compra.
+                  A IA acessa e analisa o site de cada empresa, aplica filtros rigorosos e entrega apenas <strong>fabricantes de plástico flexível com score acima de 60</strong> — zero injeção, PET ou plástico rígido.
                 </p>
               </div>
 
