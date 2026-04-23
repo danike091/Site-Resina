@@ -224,6 +224,9 @@ const STORAGE_KEY = 'financeiro_lancamentos';
 const STORAGE_SALARIOS_KEY = 'financeiro_salarios';
 const STORAGE_PAGAMENTOS_KEY = 'financeiro_pagamentos';
 
+// ID do Juan — caixa da empresa (recebe todas as comissões e arca com as despesas)
+const JUAN_USER_ID = '1';
+
 interface SalarioVendedor {
   userId: string;
   fixo: number;
@@ -395,32 +398,64 @@ function FinanceiroTab() {
     setFormOpen(true);
   };
 
+  // Desconta (ou devolve) um valor da comissão do Juan no mês do lançamento
+  const ajustarComissaoJuan = (mesDaData: string, delta: number, salariosBase?: SalarioVendedor[]) => {
+    const base = salariosBase ?? salarios;
+    const atual = base.find(s => s.userId === JUAN_USER_ID && s.mesComissao === mesDaData);
+    const comissaoAtual = atual?.comissao ?? 0;
+    const novaComissao = Math.max(0, comissaoAtual + delta);
+    const semJuan = base.filter(s => !(s.userId === JUAN_USER_ID && s.mesComissao === mesDaData));
+    const fixo = atual?.fixo ?? 0;
+    const novos = [...semJuan, { userId: JUAN_USER_ID, fixo, comissao: novaComissao, mesComissao: mesDaData }];
+    setSalariosState(novos);
+    saveSalarios(novos);
+    return novaComissao;
+  };
+
   const salvar = () => {
     if (!form.descricao.trim() || !form.valor || !form.categoria) {
       toast.error('Preencha todos os campos obrigatórios');
       return;
     }
+    const valor = parseFloat(form.valor.replace(',', '.'));
+    const mesLanc = form.data.slice(0, 7); // "YYYY-MM"
     const novo: LancamentoFinanceiro = {
       id: Date.now().toString(),
       tipo: form.tipo,
       categoria: form.categoria,
       descricao: form.descricao.trim(),
-      valor: parseFloat(form.valor.replace(',', '.')),
+      valor,
       data: form.data,
     };
     const atualizados = [novo, ...lancamentos];
     setLancamentos(atualizados);
     saveLancamentos(atualizados);
     setFormOpen(false);
-    toast.success(`${form.tipo === 'receita' ? 'Receita' : 'Despesa'} lançada com sucesso!`);
+
+    if (form.tipo === 'despesa') {
+      // Desconta da comissão do Juan no mês do lançamento
+      ajustarComissaoJuan(mesLanc, -valor);
+      toast.success(`Despesa lançada! Comissão do Juan ajustada automaticamente.`);
+    } else {
+      toast.success('Receita lançada com sucesso!');
+    }
   };
 
   const excluir = (id: string) => {
+    const lanc = lancamentos.find(l => l.id === id);
     const atualizados = lancamentos.filter(l => l.id !== id);
     setLancamentos(atualizados);
     saveLancamentos(atualizados);
     setDeleteId(null);
-    toast.success('Lançamento excluído');
+
+    if (lanc && lanc.tipo === 'despesa') {
+      // Devolve o valor à comissão do Juan ao excluir uma despesa
+      const mesLanc = lanc.data.slice(0, 7);
+      ajustarComissaoJuan(mesLanc, +lanc.valor);
+      toast.success('Despesa excluída. Comissão do Juan restaurada.');
+    } else {
+      toast.success('Lançamento excluído');
+    }
   };
 
   const categorias = form.tipo === 'receita' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA;
