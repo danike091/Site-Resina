@@ -16,8 +16,11 @@ import {
 import {
   Users, TrendingUp, Package, Plus, Edit, Trash2,
   BarChart3, Target, Trophy, UserPlus, ShieldCheck,
-  FileText, ChevronRight, ArrowLeft, Building2
+  FileText, ChevronRight, ArrowLeft, Building2,
+  DollarSign, Lock, Eye, EyeOff, TrendingDown, Wallet,
+  PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 const now = new Date();
 const MONTH = now.getMonth() + 1;
@@ -190,6 +193,377 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
   );
 }
 
+// ─── Tipos financeiros ────────────────────────────────────────────────────────
+interface LancamentoFinanceiro {
+  id: string;
+  tipo: 'receita' | 'despesa';
+  categoria: string;
+  descricao: string;
+  valor: number;
+  data: string;
+}
+
+const CATEGORIAS_RECEITA = ['Comissão', 'Bônus', 'Outros'];
+const CATEGORIAS_DESPESA = ['Aluguel', 'Salários', 'Marketing', 'Operacional', 'Impostos', 'Outros'];
+
+const FINANCEIRO_SENHA = '56969826899';
+const STORAGE_KEY = 'financeiro_lancamentos';
+
+function getLancamentos(): LancamentoFinanceiro[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLancamentos(items: LancamentoFinanceiro[]) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+}
+
+// ─── Componente Financeiro ─────────────────────────────────────────────────────
+function FinanceiroTab() {
+  const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>(getLancamentos);
+  const [formOpen, setFormOpen] = useState(false);
+  const [form, setForm] = useState({
+    tipo: 'receita' as 'receita' | 'despesa',
+    categoria: '',
+    descricao: '',
+    valor: '',
+    data: new Date().toISOString().slice(0, 10),
+  });
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [filtroMes, setFiltroMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+
+  const lancamentosFiltrados = lancamentos.filter(l => l.data.startsWith(filtroMes));
+
+  const totalReceitas = lancamentosFiltrados
+    .filter(l => l.tipo === 'receita')
+    .reduce((s, l) => s + l.valor, 0);
+
+  const totalDespesas = lancamentosFiltrados
+    .filter(l => l.tipo === 'despesa')
+    .reduce((s, l) => s + l.valor, 0);
+
+  const saldo = totalReceitas - totalDespesas;
+
+  const openNew = () => {
+    setForm({ tipo: 'receita', categoria: '', descricao: '', valor: '', data: new Date().toISOString().slice(0, 10) });
+    setFormOpen(true);
+  };
+
+  const salvar = () => {
+    if (!form.descricao.trim() || !form.valor || !form.categoria) {
+      toast.error('Preencha todos os campos obrigatórios');
+      return;
+    }
+    const novo: LancamentoFinanceiro = {
+      id: Date.now().toString(),
+      tipo: form.tipo,
+      categoria: form.categoria,
+      descricao: form.descricao.trim(),
+      valor: parseFloat(form.valor.replace(',', '.')),
+      data: form.data,
+    };
+    const atualizados = [novo, ...lancamentos];
+    setLancamentos(atualizados);
+    saveLancamentos(atualizados);
+    setFormOpen(false);
+    toast.success(`${form.tipo === 'receita' ? 'Receita' : 'Despesa'} lançada com sucesso!`);
+  };
+
+  const excluir = (id: string) => {
+    const atualizados = lancamentos.filter(l => l.id !== id);
+    setLancamentos(atualizados);
+    saveLancamentos(atualizados);
+    setDeleteId(null);
+    toast.success('Lançamento excluído');
+  };
+
+  const categorias = form.tipo === 'receita' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA;
+
+  return (
+    <div className="space-y-6">
+      {/* KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="p-2 rounded-lg bg-green-500/10">
+                <TrendingUp className="w-4 h-4 text-green-600" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Receitas</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{formatCurrency(totalReceitas)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="p-2 rounded-lg bg-red-500/10">
+                <TrendingDown className="w-4 h-4 text-red-500" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Despesas</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{formatCurrency(totalDespesas)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className={`p-2 rounded-lg ${saldo >= 0 ? 'bg-primary/10' : 'bg-red-500/10'}`}>
+                <Wallet className={`w-4 h-4 ${saldo >= 0 ? 'text-primary' : 'text-red-500'}`} />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Saldo</p>
+            </div>
+            <p className={`text-2xl font-bold ${saldo >= 0 ? 'text-foreground' : 'text-red-500'}`}>
+              {formatCurrency(saldo)}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filtro + Botão */}
+      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
+        <div className="flex items-center gap-2">
+          <CalendarDays className="w-4 h-4 text-muted-foreground" />
+          <input
+            type="month"
+            value={filtroMes}
+            onChange={e => setFiltroMes(e.target.value)}
+            className="bg-background border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+        <Button size="sm" onClick={openNew}>
+          <Plus className="w-4 h-4 mr-1.5" /> Novo Lançamento
+        </Button>
+      </div>
+
+      {/* Lista de lançamentos */}
+      {lancamentosFiltrados.length === 0 ? (
+        <Card>
+          <CardContent className="p-12 text-center">
+            <PiggyBank className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+            <p className="text-muted-foreground font-medium">Nenhum lançamento no período</p>
+            <p className="text-sm text-muted-foreground/70 mt-1">Clique em "Novo Lançamento" para começar</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40">
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Tipo</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Descrição</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground hidden sm:table-cell">Categoria</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground hidden md:table-cell">Data</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground">Valor</th>
+                    <th className="px-4 py-3"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {lancamentosFiltrados
+                    .sort((a, b) => b.data.localeCompare(a.data))
+                    .map(l => (
+                      <tr key={l.id} className="hover:bg-muted/30 transition-colors">
+                        <td className="px-4 py-3">
+                          {l.tipo === 'receita' ? (
+                            <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-500/10 text-green-700 font-medium">
+                              <CheckCircle2 className="w-3 h-3" /> Receita
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-red-500/10 text-red-600 font-medium">
+                              <XCircle className="w-3 h-3" /> Despesa
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-foreground">{l.descricao}</td>
+                        <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">{l.categoria}</td>
+                        <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">
+                          {new Date(l.data + 'T12:00:00').toLocaleDateString('pt-BR')}
+                        </td>
+                        <td className={`px-4 py-3 text-right font-bold ${l.tipo === 'receita' ? 'text-green-700' : 'text-red-500'}`}>
+                          {l.tipo === 'despesa' ? '- ' : '+ '}{formatCurrency(l.valor)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-destructive"
+                            onClick={() => setDeleteId(l.id)}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Dialog novo lançamento */}
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Novo Lançamento</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <Label className="text-xs">Tipo</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setForm(f => ({ ...f, tipo: 'receita', categoria: '' }))}
+                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                    form.tipo === 'receita'
+                      ? 'border-green-500 bg-green-500/10 text-green-700'
+                      : 'border-border bg-background text-muted-foreground hover:bg-muted'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4" /> Receita
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm(f => ({ ...f, tipo: 'despesa', categoria: '' }))}
+                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                    form.tipo === 'despesa'
+                      ? 'border-red-500 bg-red-500/10 text-red-600'
+                      : 'border-border bg-background text-muted-foreground hover:bg-muted'
+                  }`}
+                >
+                  <XCircle className="w-4 h-4" /> Despesa
+                </button>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Categoria</Label>
+              <Select value={form.categoria} onValueChange={v => setForm(f => ({ ...f, categoria: v }))}>
+                <SelectTrigger><SelectValue placeholder="Selecione..." /></SelectTrigger>
+                <SelectContent>
+                  {categorias.map(c => (
+                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Descrição</Label>
+              <Input
+                placeholder="Descreva o lançamento..."
+                value={form.descricao}
+                onChange={e => setForm(f => ({ ...f, descricao: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Valor (R$)</Label>
+              <Input
+                type="number"
+                placeholder="0,00"
+                min="0"
+                step="0.01"
+                value={form.valor}
+                onChange={e => setForm(f => ({ ...f, valor: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Data</Label>
+              <Input
+                type="date"
+                value={form.data}
+                onChange={e => setForm(f => ({ ...f, data: e.target.value }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
+            <Button onClick={salvar}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog confirmar exclusão */}
+      <Dialog open={!!deleteId} onOpenChange={() => setDeleteId(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-destructive" /> Excluir Lançamento
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">Tem certeza que deseja excluir este lançamento? Esta ação não pode ser desfeita.</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteId(null)}>Cancelar</Button>
+            <Button variant="destructive" onClick={() => deleteId && excluir(deleteId)}>Excluir</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ─── Tela de senha do financeiro ───────────────────────────────────────────────
+function FinanceiroSenha({ onSuccess }: { onSuccess: () => void }) {
+  const [senha, setSenha] = useState('');
+  const [mostrar, setMostrar] = useState(false);
+  const [erro, setErro] = useState(false);
+
+  const verificar = () => {
+    if (senha === FINANCEIRO_SENHA) {
+      onSuccess();
+    } else {
+      setErro(true);
+      setSenha('');
+      setTimeout(() => setErro(false), 2000);
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-center justify-center py-16 px-4">
+      <div className="w-full max-w-sm space-y-6">
+        <div className="text-center">
+          <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
+            <Lock className="w-8 h-8 text-primary" />
+          </div>
+          <h2 className="text-xl font-bold text-foreground">Área Financeira</h2>
+          <p className="text-sm text-muted-foreground mt-1">Digite a senha para acessar o financeiro</p>
+        </div>
+        <div className="space-y-3">
+          <div className="relative">
+            <Input
+              type={mostrar ? 'text' : 'password'}
+              placeholder="Digite a senha..."
+              value={senha}
+              onChange={e => { setSenha(e.target.value); setErro(false); }}
+              onKeyDown={e => e.key === 'Enter' && verificar()}
+              className={erro ? 'border-destructive ring-1 ring-destructive' : ''}
+            />
+            <button
+              type="button"
+              onClick={() => setMostrar(m => !m)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {mostrar ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+          {erro && (
+            <p className="text-xs text-destructive flex items-center gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5" /> Senha incorreta. Tente novamente.
+            </p>
+          )}
+          <Button className="w-full" onClick={verificar}>
+            <Lock className="w-4 h-4 mr-2" /> Acessar
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Página principal ─────────────────────────────────────────────────────────
 export default function Gestao() {
   const { currentUser, data, addUser, updateUser, deleteUser, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio } = useApp();
@@ -197,6 +571,7 @@ export default function Gestao() {
   const [editUserId, setEditUserId] = useState('');
   const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'vendedor' as User['role'] });
   const [relatorioAberto, setRelatorioAberto] = useState<Relatorio | null>(null);
+  const [financeiroDesbloqueado, setFinanceiroDesbloqueado] = useState(false);
 
   if (currentUser?.role !== 'gestor') {
     return (
@@ -286,11 +661,20 @@ export default function Gestao() {
       </div>
 
       <Tabs defaultValue="dashboard">
-        <TabsList className="mb-4">
+        <TabsList className="mb-4 flex-wrap h-auto gap-1">
           <TabsTrigger value="dashboard"><BarChart3 className="w-4 h-4 mr-1.5" />Dashboard</TabsTrigger>
           <TabsTrigger value="equipe"><Users className="w-4 h-4 mr-1.5" />Equipe</TabsTrigger>
           <TabsTrigger value="relatorios"><FileText className="w-4 h-4 mr-1.5" />Relatórios</TabsTrigger>
           <TabsTrigger value="usuarios"><ShieldCheck className="w-4 h-4 mr-1.5" />Usuários</TabsTrigger>
+          <TabsTrigger
+            value="financeiro"
+            onClick={() => { /* senha é pedida dentro */ }}
+            className="gap-1.5"
+          >
+            <DollarSign className="w-4 h-4 mr-0.5" />
+            Financeiro
+            {!financeiroDesbloqueado && <Lock className="w-3 h-3 text-muted-foreground ml-0.5" />}
+          </TabsTrigger>
         </TabsList>
 
         {/* DASHBOARD */}
@@ -518,6 +902,15 @@ export default function Gestao() {
                 </div>
               )}
             </div>
+          )}
+        </TabsContent>
+
+        {/* FINANCEIRO */}
+        <TabsContent value="financeiro">
+          {financeiroDesbloqueado ? (
+            <FinanceiroTab />
+          ) : (
+            <FinanceiroSenha onSuccess={() => setFinanceiroDesbloqueado(true)} />
           )}
         </TabsContent>
 
