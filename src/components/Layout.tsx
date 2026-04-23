@@ -4,14 +4,13 @@ import { useApp } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
 import {
   Target, Users, ShoppingCart, BarChart3,
-  LogOut, Package, Menu, X, Bell, ChevronRight, MapPin, Sparkles
+  LogOut, Package, Menu, X, Bell, ChevronRight, MapPin
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const navItems = [
   { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor'] },
   { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor'] },
-  { path: '/prospectar', label: 'Prospectar', icon: Sparkles, roles: ['vendedor', 'gestor'] },
   { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor'] },
   { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
   { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
