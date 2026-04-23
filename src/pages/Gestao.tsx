@@ -572,6 +572,7 @@ export default function Gestao() {
   const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'vendedor' as User['role'] });
   const [relatorioAberto, setRelatorioAberto] = useState<Relatorio | null>(null);
   const [financeiroDesbloqueado, setFinanceiroDesbloqueado] = useState(false);
+  const [relatoriosDesbloqueado, setRelatoriosDesbloqueado] = useState(false);
   const [abaAtiva, setAbaAtiva] = useState('dashboard');
 
   if (currentUser?.role !== 'gestor') {
@@ -662,16 +663,21 @@ export default function Gestao() {
       </div>
 
       <Tabs value={abaAtiva} onValueChange={v => {
-        // Ao sair da aba financeiro, travar novamente
         if (abaAtiva === 'financeiro' && v !== 'financeiro') {
           setFinanceiroDesbloqueado(false);
+        }
+        if (abaAtiva === 'relatorios' && v !== 'relatorios') {
+          setRelatoriosDesbloqueado(false);
         }
         setAbaAtiva(v);
       }}>
         <TabsList className="mb-4 flex-wrap h-auto gap-1">
           <TabsTrigger value="dashboard"><BarChart3 className="w-4 h-4 mr-1.5" />Dashboard</TabsTrigger>
           <TabsTrigger value="equipe"><Users className="w-4 h-4 mr-1.5" />Equipe</TabsTrigger>
-          <TabsTrigger value="relatorios"><FileText className="w-4 h-4 mr-1.5" />Relatórios</TabsTrigger>
+          <TabsTrigger value="relatorios" className="gap-1.5">
+            <FileText className="w-4 h-4 mr-0.5" />Relatórios
+            {!relatoriosDesbloqueado && <Lock className="w-3 h-3 text-muted-foreground ml-0.5" />}
+          </TabsTrigger>
           <TabsTrigger value="usuarios"><ShieldCheck className="w-4 h-4 mr-1.5" />Usuários</TabsTrigger>
           <TabsTrigger value="financeiro" className="gap-1.5">
             <DollarSign className="w-4 h-4 mr-0.5" />
@@ -837,7 +843,9 @@ export default function Gestao() {
 
         {/* RELATÓRIOS */}
         <TabsContent value="relatorios">
-          {relatorioAberto ? (
+          {!relatoriosDesbloqueado ? (
+            <FinanceiroSenha onSuccess={() => setRelatoriosDesbloqueado(true)} />
+          ) : relatorioAberto ? (
             <RelatorioViewer rel={relatorioAberto} onBack={() => setRelatorioAberto(null)} />
           ) : (
             <div className="space-y-4">
