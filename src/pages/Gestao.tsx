@@ -340,10 +340,10 @@ function FinanceiroTab() {
     toast.success('Remuneração atualizada!');
   };
 
-  // Dia de pagamento: 23 do mês do filtro
+  // Dia de pagamento: 28 do mês do filtro
   const diaPagamento = (() => {
     const [y, m] = filtroMes.split('-');
-    return new Date(`${y}-${m}-23T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+    return new Date(`${y}-${m}-28T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
   })();
 
   const openNew = () => {
@@ -414,7 +414,7 @@ function FinanceiroTab() {
         <div className="flex items-center gap-2 mb-3">
           <Users className="w-4 h-4 text-primary" />
           <h3 className="text-sm font-semibold text-foreground">Remuneração dos Vendedores</h3>
-          <span className="text-xs text-muted-foreground ml-1">— Pagamento todo dia 23 · {diaPagamento}</span>
+          <span className="text-xs text-muted-foreground ml-1">— Pagamento todo dia 28 · {diaPagamento}</span>
         </div>
         {vendedores.length === 0 ? (
           <Card>
@@ -479,7 +479,7 @@ function FinanceiroTab() {
                     <div className="mt-3 pt-3 border-t border-border flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className="text-xs text-muted-foreground">Total — dia 23</span>
+                        <span className="text-xs text-muted-foreground">Total — dia 28</span>
                       </div>
                       <span className={`text-base font-bold ${total > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
                         {total > 0 ? formatCurrency(total) : '—'}
@@ -615,7 +615,7 @@ function FinanceiroTab() {
             </DialogTitle>
           </DialogHeader>
           <p className="text-xs text-muted-foreground -mt-1">
-            Referente a: {filtroMes.split('-').reverse().join('/')} · Pagamento no dia 23
+            Referente a: {filtroMes.split('-').reverse().join('/')} · Pagamento no dia 28
           </p>
           <div className="space-y-4 mt-2">
             <div className="space-y-1">
@@ -643,7 +643,7 @@ function FinanceiroTab() {
             </div>
             {(parseFloat(salarioFixoInput) > 0 || parseFloat(comissaoInput) > 0) && (
               <div className="flex items-center justify-between bg-muted/50 rounded-lg px-4 py-3">
-                <span className="text-sm text-muted-foreground">Total a pagar no dia 23</span>
+                <span className="text-sm text-muted-foreground">Total a pagar no dia 28</span>
                 <span className="text-base font-bold text-foreground">
                   {formatCurrency((parseFloat(salarioFixoInput.replace(',', '.')) || 0) + (parseFloat(comissaoInput.replace(',', '.')) || 0))}
                 </span>
