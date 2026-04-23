@@ -326,9 +326,40 @@ function FinanceiroTab() {
     setPagamentosState(novos);
     savePagamentos(novos);
     const nome = vendedores.find(v => v.id === userId)?.name ?? 'Vendedor';
+
     if (pagar) {
-      toast.success(`Pagamento de ${nome} confirmado!`);
+      // Lança automaticamente uma despesa de salário ao marcar como pago
+      const sal = getSalarioVendedor(userId);
+      const totalSal = sal.fixo + sal.comissao;
+      if (totalSal > 0) {
+        const dataLanc = `${filtroMes}-28`;
+        // Remove lançamento anterior deste vendedor neste mês (se houver) para evitar duplicatas
+        const PREFIXO_AUTO = `[AUTO] Salário/Comissão — ${nome}`;
+        const semAntigo = lancamentos.filter(l =>
+          !(l.descricao === PREFIXO_AUTO && l.data === dataLanc && l.tipo === 'despesa')
+        );
+        const novoLanc: LancamentoFinanceiro = {
+          id: `sal-${userId}-${filtroMes}`,
+          tipo: 'despesa',
+          categoria: 'Salários',
+          descricao: PREFIXO_AUTO,
+          valor: totalSal,
+          data: dataLanc,
+        };
+        const atualizados = [novoLanc, ...semAntigo];
+        setLancamentos(atualizados);
+        saveLancamentos(atualizados);
+      }
+      toast.success(`Pagamento de ${nome} confirmado! Despesa lançada automaticamente.`);
     } else {
+      // Remove o lançamento automático ao desmarcar como pago
+      const dataLanc = `${filtroMes}-28`;
+      const PREFIXO_AUTO = `[AUTO] Salário/Comissão — ${nome}`;
+      const semLanc = lancamentos.filter(l =>
+        !(l.descricao === PREFIXO_AUTO && l.data === dataLanc && l.tipo === 'despesa' && l.id === `sal-${userId}-${filtroMes}`)
+      );
+      setLancamentos(semLanc);
+      saveLancamentos(semLanc);
       toast(`Pagamento de ${nome} marcado como não pago`);
     }
   };
@@ -394,10 +425,12 @@ function FinanceiroTab() {
 
   const categorias = form.tipo === 'receita' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA;
 
+  const saldoMes = totalReceitas - totalDespesas;
+
   return (
     <div className="space-y-6">
-      {/* KPIs — só Receitas e Despesas */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* KPIs — Receitas, Despesas e Saldo do Mês */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center gap-3 mb-2">
@@ -418,6 +451,22 @@ function FinanceiroTab() {
               <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Despesas do Mês</p>
             </div>
             <p className="text-2xl font-bold text-foreground">{formatCurrency(totalDespesas)}</p>
+          </CardContent>
+        </Card>
+        <Card className={`border-2 ${saldoMes >= 0 ? 'border-green-500/40' : 'border-red-500/40'}`}>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className={`p-2 rounded-lg ${saldoMes >= 0 ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+                <Wallet className={`w-4 h-4 ${saldoMes >= 0 ? 'text-green-600' : 'text-red-500'}`} />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Saldo do Mês</p>
+            </div>
+            <p className={`text-2xl font-bold ${saldoMes >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+              {saldoMes >= 0 ? '+' : ''}{formatCurrency(saldoMes)}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {saldoMes >= 0 ? 'Saldo positivo' : 'Saldo negativo'}
+            </p>
           </CardContent>
         </Card>
       </div>
