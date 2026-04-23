@@ -209,12 +209,32 @@ const CATEGORIAS_DESPESA = ['Aluguel', 'Salários', 'Marketing', 'Operacional', 
 const FINANCEIRO_SENHA = '56969826899';
 const STORAGE_KEY = 'financeiro_lancamentos';
 const STORAGE_SALARIOS_KEY = 'financeiro_salarios';
+const STORAGE_PAGAMENTOS_KEY = 'financeiro_pagamentos';
 
 interface SalarioVendedor {
   userId: string;
   fixo: number;
-  comissao: number; // comissao do mês atual
+  comissao: number;
   mesComissao: string; // "YYYY-MM"
+}
+
+interface PagamentoStatus {
+  userId: string;
+  mes: string; // "YYYY-MM"
+  pago: boolean;
+}
+
+function getPagamentos(): PagamentoStatus[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_PAGAMENTOS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePagamentos(items: PagamentoStatus[]) {
+  localStorage.setItem(STORAGE_PAGAMENTOS_KEY, JSON.stringify(items));
 }
 
 function getLancamentos(): LancamentoFinanceiro[] {
@@ -250,6 +270,7 @@ function FinanceiroTab() {
 
   const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>(getLancamentos);
   const [salarios, setSalariosState] = useState<SalarioVendedor[]>(getSalarios);
+  const [pagamentos, setPagamentosState] = useState<PagamentoStatus[]>(getPagamentos);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({
     tipo: 'receita' as 'receita' | 'despesa',
@@ -280,6 +301,23 @@ function FinanceiroTab() {
   const getSalarioVendedor = (userId: string): SalarioVendedor => {
     const found = salarios.find(s => s.userId === userId && s.mesComissao === filtroMes);
     return found ?? { userId, fixo: 0, comissao: 0, mesComissao: filtroMes };
+  };
+
+  const isPago = (userId: string): boolean => {
+    return pagamentos.some(p => p.userId === userId && p.mes === filtroMes && p.pago);
+  };
+
+  const togglePagamento = (userId: string, pagar: boolean) => {
+    const sem = pagamentos.filter(p => !(p.userId === userId && p.mes === filtroMes));
+    const novos = [...sem, { userId, mes: filtroMes, pago: pagar }];
+    setPagamentosState(novos);
+    savePagamentos(novos);
+    const nome = vendedores.find(v => v.id === userId)?.name ?? 'Vendedor';
+    if (pagar) {
+      toast.success(`Pagamento de ${nome} confirmado!`);
+    } else {
+      toast(`Pagamento de ${nome} marcado como não pago`);
+    }
   };
 
   const openSalarioDialog = (userId: string) => {
@@ -389,14 +427,15 @@ function FinanceiroTab() {
             {vendedores.map(v => {
               const sal = getSalarioVendedor(v.id);
               const total = sal.fixo + sal.comissao;
+              const pago = isPago(v.id);
               return (
-                <Card key={v.id} className="relative">
+                <Card key={v.id} className={`relative border-2 transition-colors ${pago ? 'border-green-500/60' : 'border-border'}`}>
                   <CardContent className="p-5">
                     {/* Header do card */}
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center shrink-0">
-                          <span className="text-primary-foreground font-bold text-sm">{v.name.charAt(0)}</span>
+                        <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${pago ? 'bg-green-500' : 'bg-primary'}`}>
+                          <span className="text-white font-bold text-sm">{v.name.charAt(0)}</span>
                         </div>
                         <div>
                           <p className="font-semibold text-foreground text-sm leading-tight">{v.name}</p>
@@ -445,6 +484,35 @@ function FinanceiroTab() {
                       <span className={`text-base font-bold ${total > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
                         {total > 0 ? formatCurrency(total) : '—'}
                       </span>
+                    </div>
+
+                    {/* Status de pagamento */}
+                    <div className="mt-3 pt-3 border-t border-border">
+                      <p className="text-xs text-muted-foreground mb-2 font-medium">Status do pagamento</p>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => togglePagamento(v.id, true)}
+                          className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-semibold transition-all ${
+                            pago
+                              ? 'border-green-500 bg-green-500/15 text-green-700'
+                              : 'border-border bg-background text-muted-foreground hover:border-green-400 hover:bg-green-500/5 hover:text-green-700'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Pago
+                        </button>
+                        <button
+                          onClick={() => togglePagamento(v.id, false)}
+                          className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg border text-xs font-semibold transition-all ${
+                            !pago
+                              ? 'border-red-500 bg-red-500/10 text-red-600'
+                              : 'border-border bg-background text-muted-foreground hover:border-red-400 hover:bg-red-500/5 hover:text-red-600'
+                          }`}
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          Não pago
+                        </button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
