@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate, Outlet } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
 import {
   Target, Users, ShoppingCart, BarChart3,
-  LogOut, Package, Menu, X, Bell, ChevronRight, MapPin
+  LogOut, Package, Menu, X, Bell, ChevronRight, MapPin,
+  Clock, AlertTriangle, Building2, CalendarClock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -26,14 +27,43 @@ export default function Layout() {
     navigate('/login');
   };
 
+  const [followupOpen, setFollowupOpen] = useState(false);
+  const followupRef = useRef<HTMLDivElement>(null);
+
   const userLeads = data.leads.filter(l =>
     currentUser?.role === 'gestor' ? true : l.responsavelId === currentUser?.id
   );
 
-  const pendingFollowups = userLeads.filter(l => {
-    if (!l.dataRetorno) return false;
-    return new Date(l.dataRetorno) <= new Date();
-  }).length;
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+
+  const followupsAtrasados = userLeads
+    .filter(l => {
+      if (!l.dataRetorno) return false;
+      const d = new Date(l.dataRetorno + 'T00:00:00');
+      return d <= hoje;
+    })
+    .map(l => {
+      const d = new Date(l.dataRetorno + 'T00:00:00');
+      const diffMs = hoje.getTime() - d.getTime();
+      const diasAtraso = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+      const responsavel = data.users.find(u => u.id === l.responsavelId);
+      return { ...l, diasAtraso, responsavelNome: responsavel?.name ?? '—' };
+    })
+    .sort((a, b) => b.diasAtraso - a.diasAtraso);
+
+  const pendingFollowups = followupsAtrasados.length;
+
+  // Fecha o popover ao clicar fora
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (followupRef.current && !followupRef.current.contains(e.target as Node)) {
+        setFollowupOpen(false);
+      }
+    }
+    if (followupOpen) document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [followupOpen]);
 
   const filteredNav = navItems.filter(item =>
     currentUser ? item.roles.includes(currentUser.role) : false
@@ -151,9 +181,69 @@ export default function Layout() {
           <div className="flex-1" />
 
           {pendingFollowups > 0 && (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-destructive/10 text-destructive text-xs font-medium">
-              <Bell className="w-3.5 h-3.5" />
-              {pendingFollowups} follow-up{pendingFollowups > 1 ? 's' : ''} atrasado{pendingFollowups > 1 ? 's' : ''}
+            <div className="relative" ref={followupRef}>
+              <button
+                onClick={() => setFollowupOpen(o => !o)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-destructive/10 text-destructive text-xs font-medium hover:bg-destructive/20 transition-colors"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                {pendingFollowups} follow-up{pendingFollowups > 1 ? 's' : ''} atrasado{pendingFollowups > 1 ? 's' : ''}
+              </button>
+
+              {followupOpen && (
+                <div className="absolute right-0 top-full mt-2 w-80 bg-popover border border-border rounded-xl shadow-xl z-50 overflow-hidden">
+                  {/* Header */}
+                  <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-destructive/5">
+                    <AlertTriangle className="w-4 h-4 text-destructive shrink-0" />
+                    <p className="text-sm font-semibold text-foreground">
+                      {pendingFollowups} follow-up{pendingFollowups > 1 ? 's' : ''} em atraso
+                    </p>
+                  </div>
+
+                  {/* Lista */}
+                  <div className="max-h-80 overflow-y-auto divide-y divide-border">
+                    {followupsAtrasados.map(l => (
+                      <div key={l.id} className="px-4 py-3 hover:bg-muted/40 transition-colors">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0 mt-0.5" />
+                            <p className="text-sm font-semibold text-foreground truncate">{l.empresa}</p>
+                          </div>
+                          <span className={cn(
+                            "text-xs px-1.5 py-0.5 rounded-full font-medium shrink-0",
+                            l.diasAtraso === 0
+                              ? "bg-yellow-400/15 text-yellow-700"
+                              : l.diasAtraso <= 3
+                              ? "bg-orange-400/15 text-orange-700"
+                              : "bg-destructive/10 text-destructive"
+                          )}>
+                            {l.diasAtraso === 0 ? 'hoje' : `${l.diasAtraso}d atraso`}
+                          </span>
+                        </div>
+
+                        {l.proximaAcao && (
+                          <div className="flex items-start gap-1.5 mt-1.5">
+                            <CalendarClock className="w-3 h-3 text-muted-foreground shrink-0 mt-0.5" />
+                            <p className="text-xs text-muted-foreground leading-snug line-clamp-2">{l.proximaAcao}</p>
+                          </div>
+                        )}
+
+                        <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground">
+                          {currentUser?.role === 'gestor' && (
+                            <span className="flex items-center gap-1">
+                              <Users className="w-3 h-3" /> {l.responsavelNome}
+                            </span>
+                          )}
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {new Date(l.dataRetorno + 'T00:00:00').toLocaleDateString('pt-BR')}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
