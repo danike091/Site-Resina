@@ -208,6 +208,14 @@ const CATEGORIAS_DESPESA = ['Aluguel', 'Salários', 'Marketing', 'Operacional', 
 
 const FINANCEIRO_SENHA = '56969826899';
 const STORAGE_KEY = 'financeiro_lancamentos';
+const STORAGE_SALARIOS_KEY = 'financeiro_salarios';
+
+interface SalarioVendedor {
+  userId: string;
+  fixo: number;
+  comissao: number; // comissao do mês atual
+  mesComissao: string; // "YYYY-MM"
+}
 
 function getLancamentos(): LancamentoFinanceiro[] {
   try {
@@ -222,9 +230,26 @@ function saveLancamentos(items: LancamentoFinanceiro[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
 }
 
+function getSalarios(): SalarioVendedor[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_SALARIOS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSalarios(items: SalarioVendedor[]) {
+  localStorage.setItem(STORAGE_SALARIOS_KEY, JSON.stringify(items));
+}
+
 // ─── Componente Financeiro ─────────────────────────────────────────────────────
 function FinanceiroTab() {
+  const { data } = useApp();
+  const vendedores = data.users.filter(u => u.role === 'vendedor');
+
   const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>(getLancamentos);
+  const [salarios, setSalariosState] = useState<SalarioVendedor[]>(getSalarios);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({
     tipo: 'receita' as 'receita' | 'despesa',
@@ -236,6 +261,12 @@ function FinanceiroTab() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [filtroMes, setFiltroMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
 
+  // Estado do dialog de edição de salário
+  const [salarioDialogOpen, setSalarioDialogOpen] = useState(false);
+  const [salarioEditUserId, setSalarioEditUserId] = useState('');
+  const [salarioFixoInput, setSalarioFixoInput] = useState('');
+  const [comissaoInput, setComissaoInput] = useState('');
+
   const lancamentosFiltrados = lancamentos.filter(l => l.data.startsWith(filtroMes));
 
   const totalReceitas = lancamentosFiltrados
@@ -246,7 +277,36 @@ function FinanceiroTab() {
     .filter(l => l.tipo === 'despesa')
     .reduce((s, l) => s + l.valor, 0);
 
-  const saldo = totalReceitas - totalDespesas;
+  const getSalarioVendedor = (userId: string): SalarioVendedor => {
+    const found = salarios.find(s => s.userId === userId && s.mesComissao === filtroMes);
+    return found ?? { userId, fixo: 0, comissao: 0, mesComissao: filtroMes };
+  };
+
+  const openSalarioDialog = (userId: string) => {
+    const s = getSalarioVendedor(userId);
+    setSalarioEditUserId(userId);
+    setSalarioFixoInput(s.fixo > 0 ? String(s.fixo) : '');
+    setComissaoInput(s.comissao > 0 ? String(s.comissao) : '');
+    setSalarioDialogOpen(true);
+  };
+
+  const salvarSalario = () => {
+    const fixo = parseFloat(salarioFixoInput.replace(',', '.')) || 0;
+    const comissao = parseFloat(comissaoInput.replace(',', '.')) || 0;
+    const atualizado = salarios.filter(s => !(s.userId === salarioEditUserId && s.mesComissao === filtroMes));
+    const novo: SalarioVendedor = { userId: salarioEditUserId, fixo, comissao, mesComissao: filtroMes };
+    const novos = [...atualizado, novo];
+    setSalariosState(novos);
+    saveSalarios(novos);
+    setSalarioDialogOpen(false);
+    toast.success('Remuneração atualizada!');
+  };
+
+  // Dia de pagamento: 23 do mês do filtro
+  const diaPagamento = (() => {
+    const [y, m] = filtroMes.split('-');
+    return new Date(`${y}-${m}-23T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
+  })();
 
   const openNew = () => {
     setForm({ tipo: 'receita', categoria: '', descricao: '', valor: '', data: new Date().toISOString().slice(0, 10) });
@@ -285,15 +345,15 @@ function FinanceiroTab() {
 
   return (
     <div className="space-y-6">
-      {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* KPIs — só Receitas e Despesas */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center gap-3 mb-2">
               <div className="p-2 rounded-lg bg-green-500/10">
                 <TrendingUp className="w-4 h-4 text-green-600" />
               </div>
-              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Receitas</p>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Receitas do Mês</p>
             </div>
             <p className="text-2xl font-bold text-foreground">{formatCurrency(totalReceitas)}</p>
           </CardContent>
@@ -304,27 +364,97 @@ function FinanceiroTab() {
               <div className="p-2 rounded-lg bg-red-500/10">
                 <TrendingDown className="w-4 h-4 text-red-500" />
               </div>
-              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Despesas</p>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Despesas do Mês</p>
             </div>
             <p className="text-2xl font-bold text-foreground">{formatCurrency(totalDespesas)}</p>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex items-center gap-3 mb-2">
-              <div className={`p-2 rounded-lg ${saldo >= 0 ? 'bg-primary/10' : 'bg-red-500/10'}`}>
-                <Wallet className={`w-4 h-4 ${saldo >= 0 ? 'text-primary' : 'text-red-500'}`} />
-              </div>
-              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Saldo</p>
-            </div>
-            <p className={`text-2xl font-bold ${saldo >= 0 ? 'text-foreground' : 'text-red-500'}`}>
-              {formatCurrency(saldo)}
-            </p>
-          </CardContent>
-        </Card>
       </div>
 
-      {/* Filtro + Botão */}
+      {/* Remuneração dos Vendedores */}
+      <div>
+        <div className="flex items-center gap-2 mb-3">
+          <Users className="w-4 h-4 text-primary" />
+          <h3 className="text-sm font-semibold text-foreground">Remuneração dos Vendedores</h3>
+          <span className="text-xs text-muted-foreground ml-1">— Pagamento todo dia 23 · {diaPagamento}</span>
+        </div>
+        {vendedores.length === 0 ? (
+          <Card>
+            <CardContent className="p-8 text-center text-muted-foreground text-sm">
+              Nenhum vendedor cadastrado
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {vendedores.map(v => {
+              const sal = getSalarioVendedor(v.id);
+              const total = sal.fixo + sal.comissao;
+              return (
+                <Card key={v.id} className="relative">
+                  <CardContent className="p-5">
+                    {/* Header do card */}
+                    <div className="flex items-center justify-between mb-4">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center shrink-0">
+                          <span className="text-primary-foreground font-bold text-sm">{v.name.charAt(0)}</span>
+                        </div>
+                        <div>
+                          <p className="font-semibold text-foreground text-sm leading-tight">{v.name}</p>
+                          <p className="text-xs text-muted-foreground">@{v.username}</p>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground"
+                        onClick={() => openSalarioDialog(v.id)}
+                        title="Editar remuneração"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+
+                    {/* Valores */}
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between bg-muted/40 rounded-lg px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <DollarSign className="w-3.5 h-3.5 text-muted-foreground" />
+                          <span className="text-xs text-muted-foreground">Salário Fixo</span>
+                        </div>
+                        <span className="text-sm font-semibold text-foreground">
+                          {sal.fixo > 0 ? formatCurrency(sal.fixo) : <span className="text-muted-foreground text-xs">não definido</span>}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between bg-muted/40 rounded-lg px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <TrendingUp className="w-3.5 h-3.5 text-green-600" />
+                          <span className="text-xs text-muted-foreground">Comissão</span>
+                        </div>
+                        <span className="text-sm font-semibold text-green-700">
+                          {sal.comissao > 0 ? formatCurrency(sal.comissao) : <span className="text-muted-foreground text-xs font-normal">não lançada</span>}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Total */}
+                    <div className="mt-3 pt-3 border-t border-border flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
+                        <span className="text-xs text-muted-foreground">Total — dia 23</span>
+                      </div>
+                      <span className={`text-base font-bold ${total > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
+                        {total > 0 ? formatCurrency(total) : '—'}
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Filtro + Botão lançamentos */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
         <div className="flex items-center gap-2">
           <CalendarDays className="w-4 h-4 text-muted-foreground" />
@@ -406,6 +536,58 @@ function FinanceiroTab() {
           </CardContent>
         </Card>
       )}
+
+      {/* Dialog editar salário do vendedor */}
+      <Dialog open={salarioDialogOpen} onOpenChange={setSalarioDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <DollarSign className="w-5 h-5 text-primary" />
+              Remuneração — {vendedores.find(v => v.id === salarioEditUserId)?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground -mt-1">
+            Referente a: {filtroMes.split('-').reverse().join('/')} · Pagamento no dia 23
+          </p>
+          <div className="space-y-4 mt-2">
+            <div className="space-y-1">
+              <Label className="text-xs">Salário Fixo (R$)</Label>
+              <Input
+                type="number"
+                placeholder="Ex: 2000"
+                min="0"
+                step="0.01"
+                value={salarioFixoInput}
+                onChange={e => setSalarioFixoInput(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Comissão do Mês (R$)</Label>
+              <Input
+                type="number"
+                placeholder="Ex: 500"
+                min="0"
+                step="0.01"
+                value={comissaoInput}
+                onChange={e => setComissaoInput(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Valor total de comissão a receber neste mês</p>
+            </div>
+            {(parseFloat(salarioFixoInput) > 0 || parseFloat(comissaoInput) > 0) && (
+              <div className="flex items-center justify-between bg-muted/50 rounded-lg px-4 py-3">
+                <span className="text-sm text-muted-foreground">Total a pagar no dia 23</span>
+                <span className="text-base font-bold text-foreground">
+                  {formatCurrency((parseFloat(salarioFixoInput.replace(',', '.')) || 0) + (parseFloat(comissaoInput.replace(',', '.')) || 0))}
+                </span>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSalarioDialogOpen(false)}>Cancelar</Button>
+            <Button onClick={salvarSalario}>Salvar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog novo lançamento */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
