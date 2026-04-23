@@ -934,18 +934,38 @@ export default function Gestao() {
         }
         setAbaAtiva(v);
       }}>
-        <TabsList className="mb-4 flex-wrap h-auto gap-1">
+        <TabsList className="mb-4 flex-wrap h-auto gap-1 overflow-visible">
           <TabsTrigger value="dashboard"><BarChart3 className="w-4 h-4 mr-1.5" />Dashboard</TabsTrigger>
           <TabsTrigger value="equipe"><Users className="w-4 h-4 mr-1.5" />Equipe</TabsTrigger>
-          <TabsTrigger value="relatorios" className="gap-1.5">
-            <FileText className="w-4 h-4 mr-0.5" />Relatórios
-            {!relatoriosDesbloqueado && <Lock className="w-3 h-3 text-muted-foreground ml-0.5" />}
-          </TabsTrigger>
           <TabsTrigger value="usuarios"><ShieldCheck className="w-4 h-4 mr-1.5" />Usuários</TabsTrigger>
-          <TabsTrigger value="financeiro" className="gap-1.5">
-            <DollarSign className="w-4 h-4 mr-0.5" />
-            Financeiro
-            {!financeiroDesbloqueado && <Lock className="w-3 h-3 text-muted-foreground ml-0.5" />}
+
+          {/* Divisor visual */}
+          <div className="w-px h-6 bg-border mx-1 self-center" />
+
+          {/* Aba Relatórios — ofuscada, nome aparece no hover */}
+          <TabsTrigger
+            value="relatorios"
+            title="Relatórios"
+            className="group relative gap-1 opacity-40 hover:opacity-100 transition-opacity duration-200 px-2.5"
+          >
+            <FileText className="w-4 h-4" />
+            <Lock className="w-3 h-3" />
+            <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 bg-popover border border-border text-foreground text-xs rounded px-2 py-1 whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 z-50">
+              Relatórios
+            </span>
+          </TabsTrigger>
+
+          {/* Aba Financeiro — ofuscada, nome aparece no hover */}
+          <TabsTrigger
+            value="financeiro"
+            title="Financeiro"
+            className="group relative gap-1 opacity-40 hover:opacity-100 transition-opacity duration-200 px-2.5"
+          >
+            <DollarSign className="w-4 h-4" />
+            <Lock className="w-3 h-3" />
+            <span className="absolute -bottom-7 left-1/2 -translate-x-1/2 bg-popover border border-border text-foreground text-xs rounded px-2 py-1 whitespace-nowrap shadow-md opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-150 z-50">
+              Financeiro
+            </span>
           </TabsTrigger>
         </TabsList>
 
