@@ -26,6 +26,19 @@ const now = new Date();
 const MONTH = now.getMonth() + 1;
 const YEAR = now.getFullYear();
 
+// Extrai mês e ano diretamente da string "YYYY-MM-DD" sem depender de new Date()
+// (new Date("YYYY-MM-DD") interpreta como UTC e pode mudar o mês por fuso horário)
+function mesAnoDeData(dataStr: string): { mes: number; ano: number } {
+  if (!dataStr) return { mes: 0, ano: 0 };
+  const partes = dataStr.split('T')[0].split('-');
+  return { ano: parseInt(partes[0]), mes: parseInt(partes[1]) };
+}
+
+function vendaDoMes(dataEmissao: string, mes: number, ano: number): boolean {
+  const { mes: m, ano: a } = mesAnoDeData(dataEmissao);
+  return m === mes && a === ano;
+}
+
 const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho',
   'Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
@@ -869,20 +882,17 @@ export default function Gestao() {
 
   const clienteVendas = data.clientes.map(c => ({
     nome: c.empresa,
-    total: data.vendas.filter(v => {
-      const d = new Date(v.dataEmissao);
-      return v.clienteId === c.id && d.getMonth() + 1 === MONTH && d.getFullYear() === YEAR;
-    }).reduce((s, v) => s + v.valorTotal, 0),
+    total: data.vendas.filter(v =>
+      v.clienteId === c.id && vendaDoMes(v.dataEmissao, MONTH, YEAR)
+    ).reduce((s, v) => s + v.valorTotal, 0),
   })).filter(c => c.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
 
-  const totalReais = data.vendas.filter(v => {
-    const d = new Date(v.dataEmissao);
-    return d.getMonth() + 1 === MONTH && d.getFullYear() === YEAR;
-  }).reduce((s, v) => s + v.valorTotal, 0);
-  const totalKg = data.vendas.filter(v => {
-    const d = new Date(v.dataEmissao);
-    return d.getMonth() + 1 === MONTH && d.getFullYear() === YEAR;
-  }).reduce((s, v) => s + v.totalKg, 0);
+  const totalReais = data.vendas
+    .filter(v => vendaDoMes(v.dataEmissao, MONTH, YEAR))
+    .reduce((s, v) => s + v.valorTotal, 0);
+  const totalKg = data.vendas
+    .filter(v => vendaDoMes(v.dataEmissao, MONTH, YEAR))
+    .reduce((s, v) => s + v.totalKg, 0);
   const metaEsc = data.metaEscritorio.find(m => m.month === MONTH && m.year === YEAR);
 
   const openNewUser = () => {

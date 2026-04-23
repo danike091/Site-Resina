@@ -3,6 +3,18 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, LeadStatus } from '@/types';
 
+// Extrai mês e ano diretamente da string "YYYY-MM-DD" sem usar new Date()
+// (new Date("YYYY-MM-DD") interpreta como UTC e pode deslocar o mês por fuso horário)
+function mesAno(dataStr: string): { mes: number; ano: number } {
+  if (!dataStr) return { mes: 0, ano: 0 };
+  const p = dataStr.split('T')[0].split('-');
+  return { ano: parseInt(p[0]), mes: parseInt(p[1]) };
+}
+function isDoMes(dataStr: string, mes: number, ano: number): boolean {
+  const { mes: m, ano: a } = mesAno(dataStr);
+  return m === mes && a === ano;
+}
+
 // ─── Dados padrão (usados no primeiro boot e como fallback) ──────────────────
 
 const defaultUsers: User[] = [
@@ -547,10 +559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const jaExiste = data.relatorios.find(r => r.mes === mes && r.ano === ano);
     if (jaExiste) return;
 
-    const vendasMes = data.vendas.filter(v => {
-      const d = new Date(v.dataEmissao);
-      return d.getMonth() + 1 === mes && d.getFullYear() === ano;
-    });
+    const vendasMes = data.vendas.filter(v => isDoMes(v.dataEmissao, mes, ano));
 
     const faturamentoTotal = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
     const kgTotal = vendasMes.reduce((s, v) => s + v.totalKg, 0);
@@ -560,14 +569,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       reais: vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.valorTotal, 0),
       kg:    vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.totalKg, 0),
       leads: data.leads.filter(l => l.responsavelId === u.id).length,
-      clientes: data.clientes.filter(c => {
-        const d = new Date(c.criadoEm);
-        return c.responsavelId === u.id && d.getMonth() + 1 === mes && d.getFullYear() === ano;
-      }).length,
-      visitas: data.visitas.filter(v => {
-        const d = new Date(v.data);
-        return v.responsavelId === u.id && d.getMonth() + 1 === mes && d.getFullYear() === ano;
-      }).length,
+      clientes: data.clientes.filter(c =>
+        c.responsavelId === u.id && isDoMes(c.criadoEm, mes, ano)
+      ).length,
+      visitas: data.visitas.filter(v =>
+        v.responsavelId === u.id && isDoMes(v.data, mes, ano)
+      ).length,
     })).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0);
 
     const clienteMap: Record<string, { empresa: string; total: number; kg: number; vendedorId: string }> = {};
@@ -600,16 +607,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     data.metas.find(m => m.userId === userId && m.month === month && m.year === year);
 
   const getTotalVendidoReais = (userId: string, month: number, year: number) =>
-    data.vendas.filter(v => {
-      const d = new Date(v.dataEmissao);
-      return v.vendedorId === userId && d.getMonth() + 1 === month && d.getFullYear() === year;
-    }).reduce((s, v) => s + v.valorTotal, 0);
+    data.vendas
+      .filter(v => v.vendedorId === userId && isDoMes(v.dataEmissao, month, year))
+      .reduce((s, v) => s + v.valorTotal, 0);
 
   const getTotalVendidoKg = (userId: string, month: number, year: number) =>
-    data.vendas.filter(v => {
-      const d = new Date(v.dataEmissao);
-      return v.vendedorId === userId && d.getMonth() + 1 === month && d.getFullYear() === year;
-    }).reduce((s, v) => s + v.totalKg, 0);
+    data.vendas
+      .filter(v => v.vendedorId === userId && isDoMes(v.dataEmissao, month, year))
+      .reduce((s, v) => s + v.totalKg, 0);
 
   return (
     <AppContext.Provider value={{
