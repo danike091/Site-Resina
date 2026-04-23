@@ -869,8 +869,11 @@ export default function Gestao() {
 
   const clienteVendas = data.clientes.map(c => ({
     nome: c.empresa,
-    total: data.vendas.filter(v => v.clienteId === c.id).reduce((s, v) => s + v.valorTotal, 0),
-  })).sort((a, b) => b.total - a.total).slice(0, 5);
+    total: data.vendas.filter(v => {
+      const d = new Date(v.dataEmissao);
+      return v.clienteId === c.id && d.getMonth() + 1 === MONTH && d.getFullYear() === YEAR;
+    }).reduce((s, v) => s + v.valorTotal, 0),
+  })).filter(c => c.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
 
   const totalReais = data.vendas.filter(v => {
     const d = new Date(v.dataEmissao);
@@ -1008,7 +1011,7 @@ export default function Gestao() {
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-primary" /> Top 5 Clientes por Faturamento
+                <Trophy className="w-4 h-4 text-primary" /> Top 5 Clientes — {MESES[MONTH - 1]}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
