@@ -572,6 +572,7 @@ export default function Gestao() {
   const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'vendedor' as User['role'] });
   const [relatorioAberto, setRelatorioAberto] = useState<Relatorio | null>(null);
   const [financeiroDesbloqueado, setFinanceiroDesbloqueado] = useState(false);
+  const [abaAtiva, setAbaAtiva] = useState('dashboard');
 
   if (currentUser?.role !== 'gestor') {
     return (
@@ -660,17 +661,19 @@ export default function Gestao() {
         <p className="text-muted-foreground text-sm mt-0.5">Visão completa do escritório</p>
       </div>
 
-      <Tabs defaultValue="dashboard">
+      <Tabs value={abaAtiva} onValueChange={v => {
+        // Ao sair da aba financeiro, travar novamente
+        if (abaAtiva === 'financeiro' && v !== 'financeiro') {
+          setFinanceiroDesbloqueado(false);
+        }
+        setAbaAtiva(v);
+      }}>
         <TabsList className="mb-4 flex-wrap h-auto gap-1">
           <TabsTrigger value="dashboard"><BarChart3 className="w-4 h-4 mr-1.5" />Dashboard</TabsTrigger>
           <TabsTrigger value="equipe"><Users className="w-4 h-4 mr-1.5" />Equipe</TabsTrigger>
           <TabsTrigger value="relatorios"><FileText className="w-4 h-4 mr-1.5" />Relatórios</TabsTrigger>
           <TabsTrigger value="usuarios"><ShieldCheck className="w-4 h-4 mr-1.5" />Usuários</TabsTrigger>
-          <TabsTrigger
-            value="financeiro"
-            onClick={() => { /* senha é pedida dentro */ }}
-            className="gap-1.5"
-          >
+          <TabsTrigger value="financeiro" className="gap-1.5">
             <DollarSign className="w-4 h-4 mr-0.5" />
             Financeiro
             {!financeiroDesbloqueado && <Lock className="w-3 h-3 text-muted-foreground ml-0.5" />}
