@@ -279,7 +279,7 @@ function saveSalarios(items: SalarioVendedor[]) {
 // ─── Componente Financeiro ─────────────────────────────────────────────────────
 function FinanceiroTab() {
   const { data } = useApp();
-  const vendedores = data.users.filter(u => u.role === 'vendedor');
+  const vendedores = data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor');
 
   const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>(getLancamentos);
   const [salarios, setSalariosState] = useState<SalarioVendedor[]>(getSalarios);
