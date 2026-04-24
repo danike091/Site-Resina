@@ -49,7 +49,8 @@ export type Material =
   | 'ALTA'
   | 'CRISTAL'
   | 'LEITOSO'
-  | 'COLORIDO';
+  | 'COLORIDO'
+  | 'EVA';
 
 export interface Lead {
   id: string;
