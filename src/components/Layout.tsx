@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   Target, Users, ShoppingCart, BarChart3,
   LogOut, Package, Menu, X, Bell, ChevronRight, MapPin,
-  Clock, AlertTriangle, Building2, CalendarClock
+  Clock, AlertTriangle, Building2, CalendarClock, BookOpen
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -150,6 +150,28 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
+
+        {/* Botão SCRIPIT */}
+        <div className="px-3 pb-3">
+          <NavLink
+            to="/scripit"
+            onClick={() => setSidebarOpen(false)}
+            className={({ isActive }) => cn(
+              "flex items-center gap-2.5 w-full px-3 py-3 rounded-xl font-bold text-sm transition-all relative overflow-hidden",
+              isActive
+                ? "bg-green-500 text-white shadow-lg shadow-green-500/40"
+                : "bg-green-500/15 text-green-400 hover:bg-green-500 hover:text-white hover:shadow-lg hover:shadow-green-500/40"
+            )}
+          >
+            {({ isActive }) => (
+              <>
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span className="flex-1 tracking-wide">SCRIPIT</span>
+                {isActive && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+              </>
+            )}
+          </NavLink>
+        </div>
 
         {/* Footer */}
         <div className="px-3 py-4 border-t border-sidebar-border">

@@ -7,6 +7,7 @@ import Leads from '@/pages/Leads';
 import Vendas from '@/pages/Vendas';
 import Gestao from '@/pages/Gestao';
 import Visitas from '@/pages/Visitas';
+import Scripit from '@/pages/Scripit';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { currentUser } = useApp();
@@ -30,9 +31,10 @@ function AppRoutes() {
       >
         <Route index element={<Metas />} />
         <Route path="leads" element={<Leads />} />
-<Route path="vendas" element={<Vendas />} />
-<Route path="visitas" element={<Visitas />} />
-<Route path="gestao" element={<Gestao />} />
+        <Route path="vendas" element={<Vendas />} />
+        <Route path="visitas" element={<Visitas />} />
+        <Route path="gestao" element={<Gestao />} />
+        <Route path="scripit" element={<Scripit />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
