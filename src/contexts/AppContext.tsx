@@ -272,6 +272,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         username: u.username,
         password: defaultUsers.find(d => d.id === u.id)?.password || 'senha123',
         role: u.role as User['role'],
+        avatar: u.avatar || undefined,
       }));
       setData(prev => ({ ...prev, users: appUsers }));
     }
@@ -310,7 +311,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return updated;
     });
-    supabase.from('users').update({ name: user.name, role: user.role }).eq('id', id);
+    supabase.from('users').update({ name: user.name, role: user.role, avatar: user.avatar ?? null }).eq('id', id);
   };
 
   const deleteUser = (id: string) => {

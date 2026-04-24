@@ -18,8 +18,11 @@ import {
   BarChart3, Target, Trophy, UserPlus, ShieldCheck,
   FileText, ChevronRight, ArrowLeft, Building2,
   DollarSign, Lock, Eye, EyeOff, TrendingDown, Wallet,
-  PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays
+  PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
+  Camera, Upload, X
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { useRef } from 'react';
 import { toast } from 'sonner';
 
 const now = new Date();
@@ -531,8 +534,12 @@ function FinanceiroTab() {
                     {/* Header do card */}
                     <div className="flex items-center justify-between mb-4">
                       <div className="flex items-center gap-2.5">
-                        <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${pago ? 'bg-green-500' : 'bg-primary'}`}>
-                          <span className="text-white font-bold text-sm">{v.name.charAt(0)}</span>
+                        <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 overflow-hidden ${pago ? 'bg-green-500' : 'bg-primary'}`}>
+                          {v.avatar ? (
+                            <img src={v.avatar} alt={v.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="text-white font-bold text-sm">{v.name.charAt(0)}</span>
+                          )}
                         </div>
                         <div>
                           <p className="font-semibold text-foreground text-sm leading-tight">{v.name}</p>
@@ -922,6 +929,60 @@ export default function Gestao() {
   const [relatoriosDesbloqueado, setRelatoriosDesbloqueado] = useState(false);
   const [abaAtiva, setAbaAtiva] = useState('dashboard');
 
+  // Gerenciamento de foto de perfil
+  const [avatarDialogUserId, setAvatarDialogUserId] = useState<string | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+
+  const openAvatarDialog = (userId: string) => {
+    const user = data.users.find(u => u.id === userId);
+    setAvatarDialogUserId(userId);
+    setAvatarPreview(user?.avatar || null);
+    setAvatarFile(null);
+  };
+
+  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAvatarFile(file);
+    const reader = new FileReader();
+    reader.onload = ev => setAvatarPreview(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  const salvarAvatar = async () => {
+    if (!avatarDialogUserId) return;
+    setAvatarUploading(true);
+    try {
+      let avatarUrl: string | undefined;
+      if (avatarFile) {
+        const ext = avatarFile.name.split('.').pop();
+        const path = `user-${avatarDialogUserId}-${Date.now()}.${ext}`;
+        const { error: upErr } = await supabase.storage.from('avatares').upload(path, avatarFile, { upsert: true });
+        if (upErr) throw upErr;
+        const { data: urlData } = supabase.storage.from('avatares').getPublicUrl(path);
+        avatarUrl = urlData.publicUrl;
+      }
+      updateUser(avatarDialogUserId, { avatar: avatarUrl });
+      toast.success('Foto de perfil atualizada!');
+      setAvatarDialogUserId(null);
+    } catch (err) {
+      console.error(err);
+      toast.error('Erro ao salvar a foto. Tente novamente.');
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const removerAvatar = async () => {
+    if (!avatarDialogUserId) return;
+    updateUser(avatarDialogUserId, { avatar: undefined });
+    toast.success('Foto removida!');
+    setAvatarDialogUserId(null);
+  };
+
   if (currentUser?.role !== 'gestor') {
     return (
       <div className="p-6 flex items-center justify-center min-h-96">
@@ -1158,8 +1219,12 @@ export default function Gestao() {
               <CardContent className="p-5">
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0">
-                      <span className="text-primary-foreground font-bold">{vs.user.name.charAt(0)}</span>
+                    <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+                      {vs.user.avatar ? (
+                        <img src={vs.user.avatar} alt={vs.user.name} className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-primary-foreground font-bold">{vs.user.name.charAt(0)}</span>
+                      )}
                     </div>
                     <div>
                       <p className="font-semibold text-foreground">{vs.user.name}</p>
@@ -1315,8 +1380,21 @@ export default function Gestao() {
                   <tr key={u.id} className="hover:bg-muted/30 transition-colors">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
-                          <span className="text-primary-foreground font-bold text-xs">{u.name.charAt(0)}</span>
+                        <div className="relative group shrink-0">
+                          {u.avatar ? (
+                            <img src={u.avatar} alt={u.name} className="w-8 h-8 rounded-full object-cover" />
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
+                              <span className="text-primary-foreground font-bold text-xs">{u.name.charAt(0)}</span>
+                            </div>
+                          )}
+                          <button
+                            onClick={() => openAvatarDialog(u.id)}
+                            className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                            title="Alterar foto"
+                          >
+                            <Camera className="w-3 h-3 text-white" />
+                          </button>
                         </div>
                         <span className="font-medium text-foreground">{u.name}</span>
                       </div>
@@ -1331,6 +1409,9 @@ export default function Gestao() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex gap-1 justify-end">
+                        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={() => openAvatarDialog(u.id)} title="Foto de perfil">
+                          <Camera className="w-3.5 h-3.5" />
+                        </Button>
                         <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditUser(u)}>
                           <Edit className="w-3.5 h-3.5" />
                         </Button>
@@ -1348,6 +1429,85 @@ export default function Gestao() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* Dialog Foto de Perfil */}
+      <Dialog open={!!avatarDialogUserId} onOpenChange={open => { if (!open) setAvatarDialogUserId(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Camera className="w-5 h-5 text-primary" />
+              Foto de Perfil — {data.users.find(u => u.id === avatarDialogUserId)?.name}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="flex flex-col items-center gap-4 py-2">
+            {/* Preview da foto */}
+            <div
+              className="w-28 h-28 rounded-full border-2 border-dashed border-border flex items-center justify-center overflow-hidden cursor-pointer hover:border-primary transition-colors relative group bg-muted/30"
+              onClick={() => avatarInputRef.current?.click()}
+            >
+              {avatarPreview ? (
+                <>
+                  <img src={avatarPreview} alt="Preview" className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    <Camera className="w-6 h-6 text-white" />
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-muted-foreground">
+                  <Upload className="w-8 h-8" />
+                  <span className="text-xs text-center">Clique para selecionar</span>
+                </div>
+              )}
+            </div>
+
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleAvatarFileChange}
+            />
+
+            <div className="flex gap-2 w-full">
+              <Button
+                variant="outline"
+                className="flex-1"
+                onClick={() => avatarInputRef.current?.click()}
+                disabled={avatarUploading}
+              >
+                <Upload className="w-4 h-4 mr-1.5" />
+                {avatarPreview ? 'Trocar foto' : 'Selecionar foto'}
+              </Button>
+              {(avatarPreview || data.users.find(u => u.id === avatarDialogUserId)?.avatar) && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-destructive"
+                  onClick={removerAvatar}
+                  disabled={avatarUploading}
+                  title="Remover foto"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              )}
+            </div>
+
+            <p className="text-xs text-muted-foreground text-center">
+              JPG, PNG ou WebP. Recomendado: imagem quadrada.
+            </p>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAvatarDialogUserId(null)} disabled={avatarUploading}>
+              Cancelar
+            </Button>
+            <Button onClick={salvarAvatar} disabled={!avatarFile || avatarUploading}>
+              {avatarUploading ? 'Salvando...' : 'Salvar foto'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* User Form Dialog */}
       <Dialog open={userFormOpen} onOpenChange={setUserFormOpen}>
