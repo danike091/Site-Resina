@@ -254,6 +254,98 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
+  // ── Reset mensal automático (todo dia 1 às 06:00 horário de Brasília) ────────
+  // Apaga: vendas do mês anterior, visitas realizadas ou passadas do mês anterior,
+  //        metas do mês anterior.
+  // Preserva: leads (NUNCA), relatórios (NUNCA), visitas com data futura.
+  useEffect(() => {
+    if (loading) return; // aguarda dados carregarem
+
+    async function verificarResetMensal() {
+      // Horário atual em Brasília (UTC-3)
+      const agora = new Date();
+      const brasiliaOffset = -3 * 60; // minutos
+      const utcMs = agora.getTime() + agora.getTimezoneOffset() * 60000;
+      const brasiliaDate = new Date(utcMs + brasiliaOffset * 60000);
+
+      const diaBR = brasiliaDate.getDate();
+      const horaBR = brasiliaDate.getHours();
+      const mesBR = brasiliaDate.getMonth() + 1;  // mês atual (o reset apaga o mês ANTERIOR)
+      const anoBR = brasiliaDate.getFullYear();
+
+      // Só executa no dia 1 a partir das 06:00
+      if (diaBR !== 1 || horaBR < 6) return;
+
+      // Mês/ano que será limpo = mês anterior
+      const mesAlvo = mesBR === 1 ? 12 : mesBR - 1;
+      const anoAlvo = mesBR === 1 ? anoBR - 1 : anoBR;
+
+      // Verifica se este reset já foi registrado
+      const { data: logRow } = await supabase
+        .from('reset_log')
+        .select('id')
+        .eq('mes', mesAlvo)
+        .eq('ano', anoAlvo)
+        .maybeSingle();
+
+      if (logRow) return; // já executado este ciclo
+
+      console.log(`[Reset Mensal] Iniciando reset de ${mesAlvo}/${anoAlvo}...`);
+
+      // 1. Apagar VENDAS do mês alvo
+      await supabase
+        .from('vendas')
+        .delete()
+        .gte('data_emissao', `${anoAlvo}-${String(mesAlvo).padStart(2, '0')}-01`)
+        .lt('data_emissao',
+          mesAlvo === 12
+            ? `${anoAlvo + 1}-01-01`
+            : `${anoAlvo}-${String(mesAlvo + 1).padStart(2, '0')}-01`
+        );
+
+      // 2. Apagar VISITAS do mês alvo que já passaram (data_visita <= hoje)
+      //    Visitas com data futura são mantidas mesmo que sejam do mês anterior
+      const hojeISO = agora.toISOString().split('T')[0];
+      await supabase
+        .from('visitas')
+        .delete()
+        .lte('data_visita', hojeISO)
+        .gte('data_visita', `${anoAlvo}-${String(mesAlvo).padStart(2, '0')}-01`)
+        .lt('data_visita',
+          mesAlvo === 12
+            ? `${anoAlvo + 1}-01-01`
+            : `${anoAlvo}-${String(mesAlvo + 1).padStart(2, '0')}-01`
+        );
+
+      // 3. Apagar METAS individuais do mês alvo
+      await supabase
+        .from('metas')
+        .delete()
+        .eq('mes', mesAlvo)
+        .eq('ano', anoAlvo);
+
+      // 4. Apagar META DO ESCRITÓRIO do mês alvo
+      await supabase
+        .from('meta_escritorio')
+        .delete()
+        .eq('mes', mesAlvo)
+        .eq('ano', anoAlvo);
+
+      // 5. Registrar no log (idempotência — UNIQUE impede duplicatas)
+      await supabase
+        .from('reset_log')
+        .insert({ mes: mesAlvo, ano: anoAlvo });
+
+      console.log(`[Reset Mensal] Reset de ${mesAlvo}/${anoAlvo} concluído.`);
+      toast.success(`Reset mensal concluído! Dados de ${mesAlvo}/${anoAlvo} foram limpos para o novo mês.`);
+
+      // Recarrega todos os dados após o reset
+      await loadAll();
+    }
+
+    verificarResetMensal();
+  }, [loading, loadAll]);
+
   // ── Sync usuários padrão ─────────────────────────────────────────────────
   async function syncDefaultUsers() {
     // Garante que os usuários padrão existam no banco
