@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
-  Filter, X, CalendarCheck, Target
+  Filter, X, CalendarCheck, Target, Search
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -74,6 +74,8 @@ export default function Leads() {
   const [form, setForm] = useState<Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>>(emptyLead);
   const [dragId, setDragId] = useState<string | null>(null);
   const [filterVendedor, setFilterVendedor] = useState('');
+  const [searchEmpresa, setSearchEmpresa] = useState('');
+  const [filterMaterial, setFilterMaterial] = useState('');
 
   // Modal de visita
   const [visitaModalOpen, setVisitaModalOpen] = useState(false);
@@ -89,8 +91,14 @@ export default function Leads() {
   const isAdmin = currentUser?.role === 'gestor';
 
   const myLeads = data.leads.filter(l => {
-    if (isAdmin) return filterVendedor ? l.responsavelId === filterVendedor : true;
-    return l.responsavelId === currentUser?.id;
+    if (isAdmin) {
+      if (filterVendedor && l.responsavelId !== filterVendedor) return false;
+    } else {
+      if (l.responsavelId !== currentUser?.id) return false;
+    }
+    if (searchEmpresa.trim() && !l.empresa.toLowerCase().includes(searchEmpresa.toLowerCase())) return false;
+    if (filterMaterial && !l.materiais.includes(filterMaterial as Material)) return false;
+    return true;
   });
 
   // Barra de progresso semanal de leads (reinicia toda segunda às 05:00)
@@ -249,25 +257,71 @@ export default function Leads() {
             <h1 className="text-xl font-bold text-foreground">Leads</h1>
             <p className="text-muted-foreground text-xs mt-0.5">{myLeads.length} leads no pipeline</p>
           </div>
-          <div className="flex items-center gap-2">
-            {isAdmin && (
-              <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
-                <SelectTrigger className="h-8 w-48 text-xs">
-                  <Filter className="w-3 h-3 mr-1" />
-                  <SelectValue placeholder="Todos os vendedores" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos os vendedores</SelectItem>
-                  {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor').map(u => (
-                    <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          <Button size="sm" onClick={openNew}>
+            <Plus className="w-4 h-4 mr-1.5" /> Novo Lead
+          </Button>
+        </div>
+
+        {/* Filtros */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Pesquisa por empresa */}
+          <div className="relative flex-1 min-w-40 max-w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+            <Input
+              placeholder="Pesquisar empresa..."
+              value={searchEmpresa}
+              onChange={e => setSearchEmpresa(e.target.value)}
+              className="h-8 pl-8 text-xs"
+            />
+            {searchEmpresa && (
+              <button
+                onClick={() => setSearchEmpresa('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-3 h-3" />
+              </button>
             )}
-            <Button size="sm" onClick={openNew}>
-              <Plus className="w-4 h-4 mr-1.5" /> Novo Lead
-            </Button>
           </div>
+
+          {/* Filtro por material */}
+          <Select value={filterMaterial || 'all'} onValueChange={v => setFilterMaterial(v === 'all' ? '' : v)}>
+            <SelectTrigger className="h-8 w-44 text-xs">
+              <Filter className="w-3 h-3 mr-1 shrink-0" />
+              <SelectValue placeholder="Todos os materiais" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todos os materiais</SelectItem>
+              {MATERIAIS.map(m => (
+                <SelectItem key={m} value={m}>{m}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Filtro por vendedor (só gestor) */}
+          {isAdmin && (
+            <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
+              <SelectTrigger className="h-8 w-48 text-xs">
+                <User className="w-3 h-3 mr-1 shrink-0" />
+                <SelectValue placeholder="Todos os vendedores" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos os vendedores</SelectItem>
+                {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor').map(u => (
+                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
+          {/* Botão limpar filtros */}
+          {(searchEmpresa || filterMaterial || filterVendedor) && (
+            <button
+              onClick={() => { setSearchEmpresa(''); setFilterMaterial(''); setFilterVendedor(''); }}
+              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-lg border border-border hover:bg-muted"
+            >
+              <X className="w-3 h-3" /> Limpar filtros
+            </button>
+          )}
         </div>
 
         {/* Barra de progresso semanal */}
