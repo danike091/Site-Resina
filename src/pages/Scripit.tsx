@@ -23,6 +23,7 @@ interface MindNode {
   fontSize: number;
   bold: boolean;
   width: number;
+  height: number;
 }
 
 interface MindEdge {
@@ -57,6 +58,7 @@ const DEFAULT_NODE: Omit<MindNode, 'id' | 'x' | 'y'> = {
   fontSize: 14,
   bold: false,
   width: 140,
+  height: 44,
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -66,11 +68,12 @@ function uid() {
 }
 
 function getNodeCenter(n: MindNode) {
-  return { x: n.x + n.width / 2, y: n.y + 44 / 2 };
+  const h = n.height ?? 44;
+  return { x: n.x + n.width / 2, y: n.y + h / 2 };
 }
 
 function getNodeRect(n: MindNode) {
-  return { x: n.x, y: n.y, w: n.width, h: 44 };
+  return { x: n.x, y: n.y, w: n.width, h: n.height ?? 44 };
 }
 
 // Ponto de interseção da aresta com a borda do nó
@@ -358,7 +361,7 @@ export default function Scripit() {
   function renderNode(node: MindNode) {
     const isSelected = selectedNodeId === node.id;
     const isConnectSource = connectFrom === node.id;
-    const h = 44;
+    const h = node.height ?? 44;
 
     let shapeClass = 'rounded-xl';
     if (node.shape === 'circle') shapeClass = 'rounded-full';
@@ -681,17 +684,31 @@ export default function Scripit() {
                   </div>
                 </div>
 
-                {/* Largura */}
-                <div className="space-y-1">
-                  <label className="text-xs text-muted-foreground">Largura</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="range" min={80} max={280} step={10}
-                      value={editNode.width}
-                      onChange={e => updateNode(editNode.id, { width: Number(e.target.value) })}
-                      className="flex-1 accent-primary"
-                    />
-                    <span className="text-xs text-muted-foreground w-8">{editNode.width}</span>
+                {/* Largura e Altura */}
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label className="text-xs text-muted-foreground">Largura</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range" min={80} max={400} step={10}
+                        value={editNode.width}
+                        onChange={e => updateNode(editNode.id, { width: Number(e.target.value) })}
+                        className="flex-1 accent-primary"
+                      />
+                      <span className="text-xs text-muted-foreground w-8">{editNode.width}</span>
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs text-muted-foreground">Altura</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range" min={32} max={200} step={4}
+                        value={editNode.height ?? 44}
+                        onChange={e => updateNode(editNode.id, { height: Number(e.target.value) })}
+                        className="flex-1 accent-primary"
+                      />
+                      <span className="text-xs text-muted-foreground w-8">{editNode.height ?? 44}</span>
+                    </div>
                   </div>
                 </div>
 
