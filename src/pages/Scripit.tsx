@@ -6,8 +6,8 @@ import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import {
   Plus, Trash2, Save, Globe, Eye, Edit3, ZoomIn, ZoomOut,
-  Maximize2, BookOpen, X, Check, Move, Minus, RotateCcw,
-  Palette, AlignLeft, AlignCenter
+  Maximize2, BookOpen, X, Minus, RotateCcw,
+  Palette
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -36,11 +36,6 @@ interface MindEdge {
   arrow: 'end' | 'both' | 'none';
 }
 
-interface ScripitData {
-  nodes: MindNode[];
-  edges: MindEdge[];
-  publicado: boolean;
-}
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
