@@ -19,7 +19,7 @@ import {
   FileText, ChevronRight, ArrowLeft, Building2,
   DollarSign, Lock, Eye, EyeOff, TrendingDown, Wallet,
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
-  Camera, Upload, X
+  Camera, Upload, X, RefreshCw
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useRef } from 'react';
@@ -920,7 +920,7 @@ function FinanceiroSenha({ onSuccess }: { onSuccess: () => void }) {
 
 // ─── Página principal ─────────────────────────────────────────────────────────
 export default function Gestao() {
-  const { currentUser, data, addUser, updateUser, deleteUser, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio } = useApp();
+  const { currentUser, data, addUser, updateUser, deleteUser, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio, forcarResetMes } = useApp();
   const [userFormOpen, setUserFormOpen] = useState(false);
   const [editUserId, setEditUserId] = useState('');
   const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'vendedor' as User['role'] });
@@ -1281,19 +1281,33 @@ export default function Gestao() {
             <RelatorioViewer rel={relatorioAberto} onBack={() => setRelatorioAberto(null)} />
           ) : (
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
                 <p className="text-sm text-muted-foreground">
                   {relatorios.length} {relatorios.length === 1 ? 'relatório disponível' : 'relatórios disponíveis'}
                 </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => gerarRelatorio(MONTH, YEAR)}
-                  disabled={(data.relatorios || []).some(r => r.mes === MONTH && r.ano === YEAR)}
-                >
-                  <FileText className="w-4 h-4 mr-1.5" />
-                  Gerar Relatório do Mês Atual
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const mesPrev = MONTH === 1 ? 12 : MONTH - 1;
+                      const anoPrev = MONTH === 1 ? YEAR - 1 : YEAR;
+                      forcarResetMes(mesPrev, anoPrev);
+                    }}
+                  >
+                    <RefreshCw className="w-4 h-4 mr-1.5" />
+                    Limpar Mês Anterior
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => gerarRelatorio(MONTH, YEAR)}
+                    disabled={(data.relatorios || []).some(r => r.mes === MONTH && r.ano === YEAR)}
+                  >
+                    <FileText className="w-4 h-4 mr-1.5" />
+                    Gerar Relatório do Mês Atual
+                  </Button>
+                </div>
               </div>
 
               {relatorios.length === 0 ? (

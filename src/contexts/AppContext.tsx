@@ -185,6 +185,7 @@ interface AppContextType {
   updateVisita: (id: string, visita: Partial<Visita>) => Promise<void>;
   deleteVisita: (id: string) => Promise<void>;
   gerarRelatorio: (mes: number, ano: number) => Promise<void>;
+  forcarResetMes: (mes: number, ano: number) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -728,6 +729,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toast.success('Relatório gerado com sucesso!');
   };
 
+  // ─── Forçar reset de um mês específico (apaga log e re-executa) ─────────────
+  const forcarResetMes = async (mes: number, ano: number) => {
+    const agora = new Date();
+    const hojeISO = agora.toISOString().split('T')[0];
+
+    toast.loading('Executando limpeza do mês...');
+
+    // Remove o registro do log para permitir re-execução
+    await supabase.from('reset_log').delete().eq('mes', mes).eq('ano', ano);
+
+    // 1. Apagar VENDAS
+    await supabase
+      .from('vendas')
+      .delete()
+      .gte('data_emissao', `${ano}-${String(mes).padStart(2, '0')}-01`)
+      .lt('data_emissao',
+        mes === 12
+          ? `${ano + 1}-01-01`
+          : `${ano}-${String(mes + 1).padStart(2, '0')}-01`
+      );
+
+    // 2. Apagar VISITAS passadas do mês
+    await supabase
+      .from('visitas')
+      .delete()
+      .lte('data_visita', hojeISO)
+      .gte('data_visita', `${ano}-${String(mes).padStart(2, '0')}-01`)
+      .lt('data_visita',
+        mes === 12
+          ? `${ano + 1}-01-01`
+          : `${ano}-${String(mes + 1).padStart(2, '0')}-01`
+      );
+
+    // 3. Apagar METAS individuais
+    await supabase.from('metas').delete().eq('mes', mes).eq('ano', ano);
+
+    // 4. Apagar META DO ESCRITÓRIO
+    await supabase.from('meta_escritorio').delete().eq('mes', mes).eq('ano', ano);
+
+    // 5. Re-registrar no log
+    await supabase.from('reset_log').insert({ mes, ano });
+
+    toast.dismiss();
+    toast.success(`Limpeza de ${mes}/${ano} concluída! Metas e visitas removidas.`);
+    await loadAll();
+  };
+
   // ─── Helpers ──────────────────────────────────────────────────────────────
   const getVendasByUser = (userId: string) => {
     const user = data.users.find(u => u.id === userId);
@@ -761,6 +809,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       getTotalVendidoReais, getTotalVendidoKg,
       addVisita, updateVisita, deleteVisita,
       gerarRelatorio,
+      forcarResetMes,
     }}>
       {children}
     </AppContext.Provider>
