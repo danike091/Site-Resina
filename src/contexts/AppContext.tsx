@@ -254,43 +254,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
-  // ── Reset mensal automático (todo dia 1 às 06:00 horário de Brasília) ────────
+  // ── Reset mensal automático (executa para qualquer mês anterior sem reset registrado) ──
   // Apaga: vendas do mês anterior, visitas realizadas ou passadas do mês anterior,
   //        metas do mês anterior.
   // Preserva: leads (NUNCA), relatórios (NUNCA), visitas com data futura.
+  // Gera relatório automaticamente antes de limpar os dados, se ainda não foi gerado.
   useEffect(() => {
     if (loading) return; // aguarda dados carregarem
 
-    async function verificarResetMensal() {
-      // Horário atual em Brasília (UTC-3)
+    async function executarReset(mesAlvo: number, anoAlvo: number) {
       const agora = new Date();
-      const brasiliaOffset = -3 * 60; // minutos
-      const utcMs = agora.getTime() + agora.getTimezoneOffset() * 60000;
-      const brasiliaDate = new Date(utcMs + brasiliaOffset * 60000);
-
-      const diaBR = brasiliaDate.getDate();
-      const horaBR = brasiliaDate.getHours();
-      const mesBR = brasiliaDate.getMonth() + 1;  // mês atual (o reset apaga o mês ANTERIOR)
-      const anoBR = brasiliaDate.getFullYear();
-
-      // Só executa no dia 1 a partir das 06:00
-      if (diaBR !== 1 || horaBR < 6) return;
-
-      // Mês/ano que será limpo = mês anterior
-      const mesAlvo = mesBR === 1 ? 12 : mesBR - 1;
-      const anoAlvo = mesBR === 1 ? anoBR - 1 : anoBR;
-
-      // Verifica se este reset já foi registrado
-      const { data: logRow } = await supabase
-        .from('reset_log')
-        .select('id')
-        .eq('mes', mesAlvo)
-        .eq('ano', anoAlvo)
-        .maybeSingle();
-
-      if (logRow) return; // já executado este ciclo
+      const hojeISO = agora.toISOString().split('T')[0];
 
       console.log(`[Reset Mensal] Iniciando reset de ${mesAlvo}/${anoAlvo}...`);
+
+      // 0. Gerar relatório do mês alvo ANTES de limpar, se ainda não existir
+      const jaTemRelatorio = data.relatorios.find(r => r.mes === mesAlvo && r.ano === anoAlvo);
+      if (!jaTemRelatorio) {
+        const vendasMes = data.vendas.filter(v => isDoMes(v.dataEmissao, mesAlvo, anoAlvo));
+        const faturamentoTotal = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
+        const kgTotal = vendasMes.reduce((s, v) => s + v.totalKg, 0);
+
+        const vendedores = data.users.map(u => ({
+          userId: u.id, nome: u.name,
+          reais: vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.valorTotal, 0),
+          kg:    vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.totalKg, 0),
+          leads: data.leads.filter(l => l.responsavelId === u.id).length,
+          clientes: data.clientes.filter(c => c.responsavelId === u.id && isDoMes(c.criadoEm, mesAlvo, anoAlvo)).length,
+          visitas: data.visitas.filter(v => v.responsavelId === u.id && isDoMes(v.data, mesAlvo, anoAlvo)).length,
+        })).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0);
+
+        const clienteMap: Record<string, { empresa: string; total: number; kg: number; vendedorId: string }> = {};
+        vendasMes.forEach(v => {
+          if (!clienteMap[v.clienteNome]) clienteMap[v.clienteNome] = { empresa: v.clienteNome, total: 0, kg: 0, vendedorId: v.vendedorId };
+          clienteMap[v.clienteNome].total += v.valorTotal;
+          clienteMap[v.clienteNome].kg    += v.totalKg;
+        });
+        const topClientes = Object.values(clienteMap).sort((a, b) => b.total - a.total).slice(0, 3)
+          .map(c => ({ empresa: c.empresa, total: c.total, kg: c.kg, vendedorNome: data.users.find(u => u.id === c.vendedorId)?.name || '—' }));
+
+        const { data: row } = await supabase.from('relatorios').insert({
+          mes: mesAlvo, ano: anoAlvo,
+          faturamento_total: faturamentoTotal, kg_total: kgTotal,
+          vendedores, top_clientes: topClientes,
+        }).select().single();
+
+        if (row) {
+          setData(d => ({ ...d, relatorios: [dbRelatorioToApp(row as Record<string, unknown>), ...d.relatorios] }));
+          console.log(`[Reset Mensal] Relatório de ${mesAlvo}/${anoAlvo} gerado automaticamente.`);
+        }
+      }
 
       // 1. Apagar VENDAS do mês alvo
       await supabase
@@ -304,8 +317,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         );
 
       // 2. Apagar VISITAS do mês alvo que já passaram (data_visita <= hoje)
-      //    Visitas com data futura são mantidas mesmo que sejam do mês anterior
-      const hojeISO = agora.toISOString().split('T')[0];
       await supabase
         .from('visitas')
         .delete()
@@ -337,10 +348,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .insert({ mes: mesAlvo, ano: anoAlvo });
 
       console.log(`[Reset Mensal] Reset de ${mesAlvo}/${anoAlvo} concluído.`);
-      toast.success(`Reset mensal concluído! Dados de ${mesAlvo}/${anoAlvo} foram limpos para o novo mês.`);
+      toast.success(`Dados de ${mesAlvo}/${anoAlvo} foram limpos e relatório gerado para o novo mês.`);
 
       // Recarrega todos os dados após o reset
       await loadAll();
+    }
+
+    async function verificarResetMensal() {
+      // Horário atual em Brasília (UTC-3)
+      const agora = new Date();
+      const brasiliaOffset = -3 * 60;
+      const utcMs = agora.getTime() + agora.getTimezoneOffset() * 60000;
+      const brasiliaDate = new Date(utcMs + brasiliaOffset * 60000);
+
+      const mesBR = brasiliaDate.getMonth() + 1;
+      const anoBR = brasiliaDate.getFullYear();
+
+      // Sempre verifica se o mês imediatamente anterior ao atual ainda não teve reset
+      // (cobre o caso em que o app ficou fechado no dia 1)
+      const mesAlvo = mesBR === 1 ? 12 : mesBR - 1;
+      const anoAlvo = mesBR === 1 ? anoBR - 1 : anoBR;
+
+      // Verifica se este reset já foi registrado
+      const { data: logRow } = await supabase
+        .from('reset_log')
+        .select('id')
+        .eq('mes', mesAlvo)
+        .eq('ano', anoAlvo)
+        .maybeSingle();
+
+      if (logRow) return; // já executado este ciclo
+
+      await executarReset(mesAlvo, anoAlvo);
     }
 
     verificarResetMensal();
