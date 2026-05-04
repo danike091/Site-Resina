@@ -356,6 +356,8 @@ export default function Leads() {
         <div className="flex gap-3 p-4" style={{ minWidth: `${COLUMNS.length * 224}px`, minHeight: '100%' }}>
           {COLUMNS.map(col => {
             const colLeads = myLeads.filter(l => l.status === col.id);
+            const totalKgColuna = colLeads.reduce((s, l) => s + (l.volumeEstimado || 0), 0);
+            const totalToneladas = (totalKgColuna / 1000).toFixed(1);
             return (
               <div
                 key={col.id}
@@ -366,8 +368,13 @@ export default function Leads() {
                 {/* Column header */}
                 <div className={cn("px-3 py-2 rounded-t-lg", col.color)}>
                   <div className="flex items-center justify-between">
-                    <p className="text-xs font-semibold text-foreground">{col.label}</p>
-                    <span className="text-xs bg-background/60 rounded-full px-1.5 py-0.5 font-bold">{colLeads.length}</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <p className="text-xs font-semibold text-foreground truncate">{col.label}</p>
+                      {totalKgColuna > 0 && (
+                        <span className="text-xs text-primary font-bold shrink-0">{totalToneladas}t</span>
+                      )}
+                    </div>
+                    <span className="text-xs bg-background/60 rounded-full px-1.5 py-0.5 font-bold shrink-0 ml-1">{colLeads.length}</span>
                   </div>
                 </div>
 
