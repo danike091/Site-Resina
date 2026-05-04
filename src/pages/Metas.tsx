@@ -86,9 +86,9 @@ export default function Metas() {
   const myMeta = data.metas.find(m => m.userId === userId && m.month === MONTH && m.year === YEAR);
   const myVendasReais = getTotalVendidoReais(userId, MONTH, YEAR);
   const myVendasKg = getTotalVendidoKg(userId, MONTH, YEAR);
-  const myLeads = data.leads.filter(l => l.responsavelId === userId).length;
+  const myLeads = data.leads.filter(l => l.responsavelId === userId && (() => { const p = l.criadoEm?.split('T')[0]?.split('-'); return p && Number(p[1]) === MONTH && Number(p[0]) === YEAR; })()).length;
   const myClientes = data.clientes.filter(c => c.responsavelId === userId && new Date(c.criadoEm).getMonth() + 1 === MONTH).length;
-  const myVisitas = data.leads.filter(l => l.responsavelId === userId && l.status === 'visita_marcada').length;
+  const myVisitas = data.visitas.filter(v => v.responsavelId === userId && v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length;
   const myCotacoes = data.leads.filter(l => l.responsavelId === userId && l.status === 'cotacao_enviada').length;
 
   // Escritório
@@ -197,8 +197,8 @@ export default function Metas() {
             <MetricCard label="Faturamento Total" atual={totalReais} meta={metaEsc.metaReais} icon={<TrendingUp className="w-4 h-4" />} format="currency" color="bg-primary" />
             <MetricCard label="Volume Total (KG)" atual={totalKg} meta={metaEsc.metaKg} icon={<Package className="w-4 h-4" />} format="kg" color="bg-chart-2" />
             <MetricCard label="Novos Clientes" atual={data.clientes.filter(c => new Date(c.criadoEm).getMonth() + 1 === MONTH).length} meta={metaEsc.metaClientes} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
-            <MetricCard label="Leads" atual={data.leads.length} meta={metaEsc.metaLeads} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
-            <MetricCard label="Visitas" atual={data.leads.filter(l => l.status === 'visita_marcada').length} meta={metaEsc.metaVisitas} icon={<Eye className="w-4 h-4" />} color="bg-chart-5" />
+            <MetricCard label="Novos Leads" atual={data.leads.filter(l => { const p = l.criadoEm?.split('T')[0]?.split('-'); return p && Number(p[1]) === MONTH && Number(p[0]) === YEAR; }).length} meta={metaEsc.metaLeads} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
+            <MetricCard label="Visitas Realizadas" atual={data.visitas.filter(v => v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length} meta={metaEsc.metaVisitas} icon={<Eye className="w-4 h-4" />} color="bg-chart-5" />
           </div>
         </section>
       )}
