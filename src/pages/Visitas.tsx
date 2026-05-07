@@ -24,6 +24,13 @@ export default function Visitas() {
 
   const isGestor = currentUser?.role === 'gestor';
 
+  // Retorna true se a visita já aconteceu (data anterior a hoje) ou foi marcada como realizada
+  const foiRealizada = (v: Visita): boolean => {
+    if (v.realizada) return true;
+    const dataVisita = new Date(v.data + 'T23:59:59');
+    return dataVisita < today;
+  };
+
   const visitas = (data.visitas || []).filter(v => {
     const d = new Date(v.data + 'T12:00:00');
     return d.getMonth() + 1 === month && d.getFullYear() === year;
@@ -106,7 +113,7 @@ export default function Visitas() {
           <CardContent className="pt-4 pb-4">
             <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Pendentes</p>
             <p className="text-2xl font-bold text-foreground mt-1">
-              {visitas.filter(v => !v.realizada).length}
+              {visitas.filter(v => !foiRealizada(v)).length}
             </p>
             <p className="text-xs text-muted-foreground">a realizar</p>
           </CardContent>
@@ -115,7 +122,7 @@ export default function Visitas() {
           <CardContent className="pt-4 pb-4">
             <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium">Realizadas</p>
             <p className="text-2xl font-bold text-foreground mt-1">
-              {visitas.filter(v => v.realizada).length}
+              {visitas.filter(v => foiRealizada(v)).length}
             </p>
             <p className="text-xs text-muted-foreground">concluídas</p>
           </CardContent>
@@ -181,8 +188,8 @@ export default function Visitas() {
                       <td className="px-5 py-4">
                         <div className="flex items-center justify-center">
                           <span
-                            className={`w-3 h-3 rounded-full inline-block ${visita.realizada ? 'bg-purple-500' : 'bg-green-500'}`}
-                            title={visita.realizada ? 'Visita realizada' : 'Visita pendente'}
+                            className={`w-3 h-3 rounded-full inline-block ${foiRealizada(visita) ? 'bg-purple-500' : 'bg-green-500'}`}
+                            title={foiRealizada(visita) ? 'Visita realizada' : 'Visita pendente'}
                           />
                         </div>
                       </td>
