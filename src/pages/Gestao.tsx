@@ -62,6 +62,28 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
     faturamento: v.reais,
   }));
 
+  // Carrega dados financeiros do mês deste relatório do localStorage
+  const mesChave = `${rel.ano}-${String(rel.mes).padStart(2, '0')}`;
+  const lancamentosMes: LancamentoFinanceiro[] = (() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const todos: LancamentoFinanceiro[] = raw ? JSON.parse(raw) : [];
+      return todos.filter(l => l.data.startsWith(mesChave));
+    } catch { return []; }
+  })();
+  const salariosMes: SalarioVendedor[] = (() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_SALARIOS_KEY);
+      const todos: SalarioVendedor[] = raw ? JSON.parse(raw) : [];
+      return todos.filter(s => s.mesComissao === mesChave);
+    } catch { return []; }
+  })();
+
+  const totalReceitas = lancamentosMes.filter(l => l.tipo === 'receita').reduce((s, l) => s + l.valor, 0);
+  const totalDespesas = lancamentosMes.filter(l => l.tipo === 'despesa').reduce((s, l) => s + l.valor, 0);
+  const saldoMes = totalReceitas - totalDespesas;
+  const temFinanceiro = lancamentosMes.length > 0 || salariosMes.length > 0;
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -104,6 +126,126 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           </CardContent>
         </Card>
       </div>
+
+      {/* ─── Resumo Financeiro do Mês ─── */}
+      {temFinanceiro && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <DollarSign className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Resumo Financeiro do Mês</h3>
+          </div>
+
+          {/* KPIs financeiros */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Card>
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-1.5">
+                  <div className="p-1.5 rounded-lg bg-green-500/10">
+                    <TrendingUp className="w-3.5 h-3.5 text-green-600" />
+                  </div>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Receitas</p>
+                </div>
+                <p className="text-xl font-bold text-green-700">{formatCurrency(totalReceitas)}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-1.5">
+                  <div className="p-1.5 rounded-lg bg-red-500/10">
+                    <TrendingDown className="w-3.5 h-3.5 text-red-500" />
+                  </div>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Gastos</p>
+                </div>
+                <p className="text-xl font-bold text-red-500">{formatCurrency(totalDespesas)}</p>
+              </CardContent>
+            </Card>
+            <Card className={`border-2 ${saldoMes >= 0 ? 'border-green-500/40' : 'border-red-500/40'}`}>
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-1.5">
+                  <div className={`p-1.5 rounded-lg ${saldoMes >= 0 ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+                    <Wallet className={`w-3.5 h-3.5 ${saldoMes >= 0 ? 'text-green-600' : 'text-red-500'}`} />
+                  </div>
+                  <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">
+                    {saldoMes >= 0 ? 'Lucro' : 'Prejuízo'}
+                  </p>
+                </div>
+                <p className={`text-xl font-bold ${saldoMes >= 0 ? 'text-green-700' : 'text-red-500'}`}>
+                  {saldoMes >= 0 ? '+' : ''}{formatCurrency(saldoMes)}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Gastos detalhados */}
+          {lancamentosMes.filter(l => l.tipo === 'despesa').length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <TrendingDown className="w-4 h-4 text-red-500" /> Gastos do Mês
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="divide-y divide-border">
+                  {lancamentosMes
+                    .filter(l => l.tipo === 'despesa')
+                    .sort((a, b) => b.valor - a.valor)
+                    .map(l => (
+                      <div key={l.id} className="flex items-center justify-between px-5 py-3">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">{l.descricao}</p>
+                          <p className="text-xs text-muted-foreground">{l.categoria} · {new Date(l.data + 'T12:00:00').toLocaleDateString('pt-BR')}</p>
+                        </div>
+                        <p className="text-sm font-bold text-red-500">- {formatCurrency(l.valor)}</p>
+                      </div>
+                    ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Quanto cada um ganhou */}
+          {salariosMes.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Users className="w-4 h-4 text-primary" /> Remuneração dos Vendedores
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="divide-y divide-border">
+                  {salariosMes.map(s => {
+                    const vendedor = rel.vendedores.find(v => v.userId === s.userId);
+                    const nome = vendedor?.nome ?? `Usuário ${s.userId}`;
+                    const total = s.fixo + s.comissao;
+                    return (
+                      <div key={s.userId} className="flex items-center gap-3 px-5 py-3.5">
+                        <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
+                          <span className="text-primary-foreground font-bold text-xs">{nome.charAt(0)}</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-semibold text-foreground">{nome}</p>
+                          <div className="flex items-center gap-3 mt-0.5">
+                            {s.fixo > 0 && (
+                              <span className="text-xs text-muted-foreground">Fixo: {formatCurrency(s.fixo)}</span>
+                            )}
+                            {s.comissao > 0 && (
+                              <span className="text-xs text-green-700">Comissão: {formatCurrency(s.comissao)}</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-bold text-foreground">{formatCurrency(total)}</p>
+                          <p className="text-xs text-muted-foreground">total</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
 
       {/* Gráfico faturamento por vendedor */}
       {faturamentoData.length > 0 && (
