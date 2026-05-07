@@ -57,6 +57,8 @@ const CHART_COLORS = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--col
 
 // ─── Componente do relatório aberto ───────────────────────────────────────────
 function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }) {
+  const { data } = useApp();
+
   const faturamentoData = rel.vendedores.map(v => ({
     name: v.nome.split(' ')[0],
     faturamento: v.reais,
@@ -79,9 +81,18 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
     } catch { return []; }
   })();
 
+  // Busca o nome de qualquer usuário (vendedor ou gestor) pelo ID
+  const getNomeUsuario = (userId: string): string => {
+    const user = data.users.find(u => u.id === userId);
+    if (user) return user.name;
+    const doRel = rel.vendedores.find(v => v.userId === userId);
+    return doRel?.nome ?? `Usuário ${userId}`;
+  };
+
   const totalReceitas = lancamentosMes.filter(l => l.tipo === 'receita').reduce((s, l) => s + l.valor, 0);
   const totalDespesas = lancamentosMes.filter(l => l.tipo === 'despesa').reduce((s, l) => s + l.valor, 0);
   const saldoMes = totalReceitas - totalDespesas;
+  const despesasMes = lancamentosMes.filter(l => l.tipo === 'despesa').sort((a, b) => b.valor - a.valor);
   const temFinanceiro = lancamentosMes.length > 0 || salariosMes.length > 0;
 
   return (
@@ -177,69 +188,84 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           </div>
 
           {/* Gastos detalhados */}
-          {lancamentosMes.filter(l => l.tipo === 'despesa').length > 0 && (
+          {despesasMes.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <TrendingDown className="w-4 h-4 text-red-500" /> Gastos do Mês
+                  <span className="ml-auto text-xs font-bold text-red-500 normal-case">
+                    Total: {formatCurrency(totalDespesas)}
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="divide-y divide-border">
-                  {lancamentosMes
-                    .filter(l => l.tipo === 'despesa')
-                    .sort((a, b) => b.valor - a.valor)
-                    .map(l => (
-                      <div key={l.id} className="flex items-center justify-between px-5 py-3">
-                        <div>
-                          <p className="text-sm font-medium text-foreground">{l.descricao}</p>
-                          <p className="text-xs text-muted-foreground">{l.categoria} · {new Date(l.data + 'T12:00:00').toLocaleDateString('pt-BR')}</p>
-                        </div>
-                        <p className="text-sm font-bold text-red-500">- {formatCurrency(l.valor)}</p>
+                  {despesasMes.map(l => (
+                    <div key={l.id} className="flex items-center justify-between px-5 py-3">
+                      <div>
+                        <p className="text-sm font-medium text-foreground">{l.descricao}</p>
+                        <p className="text-xs text-muted-foreground">{l.categoria} · {new Date(l.data + 'T12:00:00').toLocaleDateString('pt-BR')}</p>
                       </div>
-                    ))}
+                      <p className="text-sm font-bold text-red-500 shrink-0 ml-4">- {formatCurrency(l.valor)}</p>
+                    </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>
           )}
 
-          {/* Quanto cada um ganhou */}
+          {/* Quanto cada um ganhou — vendedores e gestores */}
           {salariosMes.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                  <Users className="w-4 h-4 text-primary" /> Remuneração dos Vendedores
+                  <Users className="w-4 h-4 text-primary" /> Remuneração da Equipe
+                  <span className="ml-auto text-xs font-bold text-foreground normal-case">
+                    Total: {formatCurrency(salariosMes.reduce((s, v) => s + v.fixo + v.comissao, 0))}
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="divide-y divide-border">
-                  {salariosMes.map(s => {
-                    const vendedor = rel.vendedores.find(v => v.userId === s.userId);
-                    const nome = vendedor?.nome ?? `Usuário ${s.userId}`;
-                    const total = s.fixo + s.comissao;
-                    return (
-                      <div key={s.userId} className="flex items-center gap-3 px-5 py-3.5">
-                        <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
-                          <span className="text-primary-foreground font-bold text-xs">{nome.charAt(0)}</span>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-semibold text-foreground">{nome}</p>
-                          <div className="flex items-center gap-3 mt-0.5">
-                            {s.fixo > 0 && (
-                              <span className="text-xs text-muted-foreground">Fixo: {formatCurrency(s.fixo)}</span>
-                            )}
-                            {s.comissao > 0 && (
-                              <span className="text-xs text-green-700">Comissão: {formatCurrency(s.comissao)}</span>
+                  {salariosMes
+                    .sort((a, b) => (b.fixo + b.comissao) - (a.fixo + a.comissao))
+                    .map(s => {
+                      const nome = getNomeUsuario(s.userId);
+                      const user = data.users.find(u => u.id === s.userId);
+                      const isGestor = user?.role === 'gestor';
+                      const total = s.fixo + s.comissao;
+                      return (
+                        <div key={s.userId} className="flex items-center gap-3 px-5 py-3.5">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${isGestor ? 'bg-chart-2' : 'bg-primary'}`}>
+                            {user?.avatar ? (
+                              <img src={user.avatar} alt={nome} className="w-full h-full object-cover rounded-full" />
+                            ) : (
+                              <span className="text-white font-bold text-xs">{nome.charAt(0)}</span>
                             )}
                           </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-sm font-semibold text-foreground">{nome}</p>
+                              {isGestor && (
+                                <span className="text-xs px-1.5 py-0.5 rounded bg-chart-2/15 text-chart-2 font-medium">Gestor</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3 mt-0.5">
+                              {s.fixo > 0 && (
+                                <span className="text-xs text-muted-foreground">Fixo: {formatCurrency(s.fixo)}</span>
+                              )}
+                              {s.comissao > 0 && (
+                                <span className="text-xs text-green-700">Comissão: {formatCurrency(s.comissao)}</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <p className="text-sm font-bold text-foreground">{formatCurrency(total)}</p>
+                            <p className="text-xs text-muted-foreground">total</p>
+                          </div>
                         </div>
-                        <div className="text-right shrink-0">
-                          <p className="text-sm font-bold text-foreground">{formatCurrency(total)}</p>
-                          <p className="text-xs text-muted-foreground">total</p>
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               </CardContent>
             </Card>
