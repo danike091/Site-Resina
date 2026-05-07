@@ -73,13 +73,6 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
       return todos.filter(l => l.data.startsWith(mesChave));
     } catch { return []; }
   })();
-  const salariosMes: SalarioVendedor[] = (() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_SALARIOS_KEY);
-      const todos: SalarioVendedor[] = raw ? JSON.parse(raw) : [];
-      return todos.filter(s => s.mesComissao === mesChave);
-    } catch { return []; }
-  })();
 
   // Busca o nome de qualquer usuário (vendedor ou gestor) pelo ID
   const getNomeUsuario = (userId: string): string => {
@@ -89,11 +82,57 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
     return doRel?.nome ?? `Usuário ${userId}`;
   };
 
+  // Monta remuneração combinando duas fontes:
+  // 1) STORAGE_SALARIOS_KEY — salários configurados manualmente para o mês
+  // 2) lançamentos [AUTO] — gerados ao marcar "Pago" (garante que gestores apareçam mesmo sem entrada manual)
+  const remuneracaoEquipe: { userId: string; nome: string; fixo: number; comissao: number }[] = (() => {
+    // Fonte 1: entradas salvas em STORAGE_SALARIOS_KEY para este mês
+    const salariosSalvos: SalarioVendedor[] = (() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_SALARIOS_KEY);
+        const todos: SalarioVendedor[] = raw ? JSON.parse(raw) : [];
+        return todos.filter(s => s.mesComissao === mesChave && (s.fixo > 0 || s.comissao > 0));
+      } catch { return []; }
+    })();
+
+    // Fonte 2: lançamentos automáticos "[AUTO] Salário/Comissão — Nome" deste mês
+    // Usamos para garantir que qualquer pessoa marcada como paga apareça
+    const idsJaAdicionados = new Set(salariosSalvos.map(s => s.userId));
+    const remuAll = [...salariosSalvos.map(s => ({
+      userId: s.userId,
+      nome: getNomeUsuario(s.userId),
+      fixo: s.fixo,
+      comissao: s.comissao,
+    }))];
+
+    // Verifica lançamentos auto para pegar quem está pago mas sem entrada no salarios storage
+    lancamentosMes
+      .filter(l => l.tipo === 'despesa' && l.descricao.startsWith('[AUTO] Salário/Comissão — ') && l.id.startsWith('sal-'))
+      .forEach(l => {
+        // ID formato: sal-{userId}-{mesChave}
+        const partes = l.id.split('-');
+        // userId pode ter hífens, então pega tudo entre "sal-" e "-{mesChave}"
+        const semPrefix = l.id.replace(/^sal-/, '');
+        const userId = semPrefix.replace(/-\d{4}-\d{2}$/, '');
+        if (!idsJaAdicionados.has(userId)) {
+          idsJaAdicionados.add(userId);
+          remuAll.push({
+            userId,
+            nome: getNomeUsuario(userId),
+            fixo: 0,
+            comissao: l.valor, // valor total pago registrado como despesa
+          });
+        }
+      });
+
+    return remuAll.sort((a, b) => (b.fixo + b.comissao) - (a.fixo + a.comissao));
+  })();
+
   const totalReceitas = lancamentosMes.filter(l => l.tipo === 'receita').reduce((s, l) => s + l.valor, 0);
   const totalDespesas = lancamentosMes.filter(l => l.tipo === 'despesa').reduce((s, l) => s + l.valor, 0);
   const saldoMes = totalReceitas - totalDespesas;
   const despesasMes = lancamentosMes.filter(l => l.tipo === 'despesa').sort((a, b) => b.valor - a.valor);
-  const temFinanceiro = lancamentosMes.length > 0 || salariosMes.length > 0;
+  const temFinanceiro = lancamentosMes.length > 0 || remuneracaoEquipe.length > 0;
 
   return (
     <div className="space-y-6">
@@ -215,57 +254,54 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           )}
 
           {/* Quanto cada um ganhou — vendedores e gestores */}
-          {salariosMes.length > 0 && (
+          {remuneracaoEquipe.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <Users className="w-4 h-4 text-primary" /> Remuneração da Equipe
                   <span className="ml-auto text-xs font-bold text-foreground normal-case">
-                    Total: {formatCurrency(salariosMes.reduce((s, v) => s + v.fixo + v.comissao, 0))}
+                    Total: {formatCurrency(remuneracaoEquipe.reduce((s, v) => s + v.fixo + v.comissao, 0))}
                   </span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="divide-y divide-border">
-                  {salariosMes
-                    .sort((a, b) => (b.fixo + b.comissao) - (a.fixo + a.comissao))
-                    .map(s => {
-                      const nome = getNomeUsuario(s.userId);
-                      const user = data.users.find(u => u.id === s.userId);
-                      const isGestor = user?.role === 'gestor';
-                      const total = s.fixo + s.comissao;
-                      return (
-                        <div key={s.userId} className="flex items-center gap-3 px-5 py-3.5">
-                          <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${isGestor ? 'bg-chart-2' : 'bg-primary'}`}>
-                            {user?.avatar ? (
-                              <img src={user.avatar} alt={nome} className="w-full h-full object-cover rounded-full" />
-                            ) : (
-                              <span className="text-white font-bold text-xs">{nome.charAt(0)}</span>
+                  {remuneracaoEquipe.map(s => {
+                    const user = data.users.find(u => u.id === s.userId);
+                    const isGestor = user?.role === 'gestor';
+                    const total = s.fixo + s.comissao;
+                    return (
+                      <div key={s.userId} className="flex items-center gap-3 px-5 py-3.5">
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 overflow-hidden ${isGestor ? 'bg-chart-2' : 'bg-primary'}`}>
+                          {user?.avatar ? (
+                            <img src={user.avatar} alt={s.nome} className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="text-white font-bold text-xs">{s.nome.charAt(0)}</span>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-semibold text-foreground">{s.nome}</p>
+                            {isGestor && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-chart-2/15 text-chart-2 font-medium">Gestor</span>
                             )}
                           </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              <p className="text-sm font-semibold text-foreground">{nome}</p>
-                              {isGestor && (
-                                <span className="text-xs px-1.5 py-0.5 rounded bg-chart-2/15 text-chart-2 font-medium">Gestor</span>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-3 mt-0.5">
-                              {s.fixo > 0 && (
-                                <span className="text-xs text-muted-foreground">Fixo: {formatCurrency(s.fixo)}</span>
-                              )}
-                              {s.comissao > 0 && (
-                                <span className="text-xs text-green-700">Comissão: {formatCurrency(s.comissao)}</span>
-                              )}
-                            </div>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <p className="text-sm font-bold text-foreground">{formatCurrency(total)}</p>
-                            <p className="text-xs text-muted-foreground">total</p>
+                          <div className="flex items-center gap-3 mt-0.5">
+                            {s.fixo > 0 && (
+                              <span className="text-xs text-muted-foreground">Fixo: {formatCurrency(s.fixo)}</span>
+                            )}
+                            {s.comissao > 0 && (
+                              <span className="text-xs text-green-700">Comissão: {formatCurrency(s.comissao)}</span>
+                            )}
                           </div>
                         </div>
-                      );
-                    })}
+                        <div className="text-right shrink-0">
+                          <p className="text-sm font-bold text-foreground">{formatCurrency(total)}</p>
+                          <p className="text-xs text-muted-foreground">total</p>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </CardContent>
             </Card>
