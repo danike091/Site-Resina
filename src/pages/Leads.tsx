@@ -33,14 +33,14 @@ function getInicioSemana(): Date {
 }
 
 const COLUMNS: { id: LeadStatus; label: string; color: string }[] = [
-  { id: 'novo_lead', label: 'Novo Lead', color: 'bg-muted' },
-  { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-400/10' },
-  { id: 'em_contato_comprador', label: 'Qualificado', color: 'bg-primary/10' },
-  { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-chart-2/10' },
-  { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-accent' },
-  { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-chart-3/15' },
-  { id: 'cliente_inativo', label: 'Clientes Inativos', color: 'bg-chart-4/15' },
-  { id: 'perdido', label: 'Perdido', color: 'bg-destructive/10' },
+  { id: 'novo_lead', label: 'Novo Lead', color: 'bg-slate-200 dark:bg-slate-700' },
+  { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-200 dark:bg-blue-900' },
+  { id: 'em_contato_comprador', label: 'Qualificado', color: 'bg-indigo-200 dark:bg-indigo-900' },
+  { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-cyan-200 dark:bg-cyan-900' },
+  { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-violet-200 dark:bg-violet-900' },
+  { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-emerald-200 dark:bg-emerald-900' },
+  { id: 'cliente_inativo', label: 'Clientes Inativos', color: 'bg-amber-200 dark:bg-amber-900' },
+  { id: 'perdido', label: 'Perdido', color: 'bg-red-200 dark:bg-red-900' },
 ];
 
 const DIAS_INATIVIDADE = 40;
