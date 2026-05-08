@@ -32,15 +32,15 @@ function getInicioSemana(): Date {
   return segundaFeira;
 }
 
-const COLUMNS: { id: LeadStatus; label: string; color: string }[] = [
-  { id: 'novo_lead', label: 'Novo Lead', color: 'bg-slate-200 dark:bg-slate-700' },
-  { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-200 dark:bg-blue-900' },
-  { id: 'em_contato_comprador', label: 'Qualificado', color: 'bg-indigo-200 dark:bg-indigo-900' },
-  { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-cyan-200 dark:bg-cyan-900' },
-  { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-violet-200 dark:bg-violet-900' },
-  { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-emerald-200 dark:bg-emerald-900' },
-  { id: 'cliente_inativo', label: 'Clientes Inativos', color: 'bg-amber-200 dark:bg-amber-900' },
-  { id: 'perdido', label: 'Perdido', color: 'bg-red-200 dark:bg-red-900' },
+const COLUMNS: { id: LeadStatus; label: string; color: string; bodyColor: string }[] = [
+  { id: 'novo_lead', label: 'Novo Lead', color: 'bg-slate-200 dark:bg-slate-700', bodyColor: 'bg-slate-100 dark:bg-slate-800' },
+  { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-200 dark:bg-blue-900', bodyColor: 'bg-blue-50 dark:bg-blue-950' },
+  { id: 'em_contato_comprador', label: 'Qualificado', color: 'bg-indigo-200 dark:bg-indigo-900', bodyColor: 'bg-indigo-50 dark:bg-indigo-950' },
+  { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-cyan-200 dark:bg-cyan-900', bodyColor: 'bg-cyan-50 dark:bg-cyan-950' },
+  { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-violet-200 dark:bg-violet-900', bodyColor: 'bg-violet-50 dark:bg-violet-950' },
+  { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-emerald-200 dark:bg-emerald-900', bodyColor: 'bg-emerald-50 dark:bg-emerald-950' },
+  { id: 'cliente_inativo', label: 'Clientes Inativos', color: 'bg-amber-200 dark:bg-amber-900', bodyColor: 'bg-amber-50 dark:bg-amber-950' },
+  { id: 'perdido', label: 'Perdido', color: 'bg-red-200 dark:bg-red-900', bodyColor: 'bg-red-50 dark:bg-red-950' },
 ];
 
 const DIAS_INATIVIDADE = 40;
@@ -379,7 +379,7 @@ export default function Leads() {
                 </div>
 
                 {/* Cards */}
-                <div className="flex-1 rounded-b-lg bg-muted/30 p-2 space-y-2 min-h-24">
+                <div className={cn("flex-1 rounded-b-lg p-2 space-y-2 min-h-24", col.bodyColor)}>
                   {colLeads.map(lead => (
                     <div
                       key={lead.id}
