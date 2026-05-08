@@ -110,7 +110,6 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
       .filter(l => l.tipo === 'despesa' && l.descricao.startsWith('[AUTO] Salário/Comissão — ') && l.id.startsWith('sal-'))
       .forEach(l => {
         // ID formato: sal-{userId}-{mesChave}
-        const partes = l.id.split('-');
         // userId pode ter hífens, então pega tudo entre "sal-" e "-{mesChave}"
         const semPrefix = l.id.replace(/^sal-/, '');
         const userId = semPrefix.replace(/-\d{4}-\d{2}$/, '');
