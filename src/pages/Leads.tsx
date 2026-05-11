@@ -103,14 +103,16 @@ export default function Leads() {
 
   // Barra de progresso semanal de leads (reinicia toda segunda às 05:00)
   const inicioSemana = getInicioSemana();
-  const progressUserId = isAdmin
-    ? (filterVendedor || currentUser?.id || '')
-    : (currentUser?.id || '');
+  // Para gestor sem filtro: conta todos os leads do escritório
+  // Para gestor com filtro: conta só do vendedor filtrado
+  // Para vendedor: conta só os próprios leads
+  const progressUserId = filterVendedor || (!isAdmin ? currentUser?.id || '' : '');
   const progressUserName = filterVendedor
     ? data.users.find(u => u.id === filterVendedor)?.name.split(' ')[0] || ''
-    : currentUser?.name?.split(' ')[0] || '';
+    : (!isAdmin ? currentUser?.name?.split(' ')[0] || '' : '');
   const leadsSemana = data.leads.filter(l => {
-    if (l.responsavelId !== progressUserId) return false;
+    // Se há userId específico, filtra por ele; senão (gestor sem filtro) conta todos
+    if (progressUserId && l.responsavelId !== progressUserId) return false;
     if (!l.criadoEm) return false;
     // Parseia "YYYY-MM-DD" como data local (sem converter UTC) para evitar
     // deslocamento de fuso horário que faria leads válidos ficarem de fora
@@ -335,7 +337,7 @@ export default function Leads() {
               <Target className="w-3.5 h-3.5 text-primary" />
               <span>
                 Meta semanal de leads
-                {progressUserName ? ` — ${progressUserName}` : ''}
+                {progressUserName ? ` — ${progressUserName}` : (isAdmin && !filterVendedor ? ' — Escritório' : '')}
               </span>
             </div>
             <span className={cn(
