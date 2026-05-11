@@ -71,6 +71,7 @@ export interface Lead {
   dataRetorno: string;
   responsavelId: string;
   status: LeadStatus;
+  emailEnviado: boolean;
   criadoEm: string;
   atualizadoEm: string;
 }

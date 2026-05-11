@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
-  Filter, X, CalendarCheck, Target, Search
+  Filter, X, CalendarCheck, Target, Search, Mail
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -50,7 +50,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   empresa: '', cidade: '', estado: 'SP', comprador: '', telefone: '', email: '',
   condicaoPagamento: '30 DDL', materiais: [], volumeEstimado: 0, clienteNovo: true,
   analiseCredito: 'nao', observacoes: '', ultimoContato: '', proximaAcao: '',
-  dataRetorno: '', responsavelId: '', status: 'novo_lead',
+  dataRetorno: '', responsavelId: '', status: 'novo_lead', emailEnviado: false,
 };
 
 
@@ -387,7 +387,12 @@ export default function Leads() {
                       key={lead.id}
                       draggable
                       onDragStart={() => handleDragStart(lead.id)}
-                      className="bg-card rounded-lg p-3 cursor-pointer hover:shadow-md transition-shadow border border-border"
+                      className={cn(
+                        "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border",
+                        col.id === 'cotacao_enviada' && lead.emailEnviado
+                          ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700"
+                          : "bg-card border-border"
+                      )}
                       onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
                     >
                       <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
@@ -413,6 +418,35 @@ export default function Leads() {
                           <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
                         )}
                       </div>
+                      {col.id === 'cotacao_enviada' && (
+                        <button
+                          onClick={e => {
+                            e.stopPropagation();
+                            updateLead(lead.id, { emailEnviado: !lead.emailEnviado });
+                          }}
+                          className={cn(
+                            "mt-2 w-full flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium border transition-all",
+                            lead.emailEnviado
+                              ? "bg-emerald-100 dark:bg-emerald-900 border-emerald-400 dark:border-emerald-600 text-emerald-700 dark:text-emerald-300"
+                              : "bg-muted border-border text-muted-foreground hover:border-emerald-400 hover:text-emerald-700"
+                          )}
+                        >
+                          <div className={cn(
+                            "w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0",
+                            lead.emailEnviado
+                              ? "bg-emerald-500 border-emerald-500"
+                              : "border-muted-foreground bg-background"
+                          )}>
+                            {lead.emailEnviado && (
+                              <svg viewBox="0 0 10 8" className="w-2.5 h-2.5 text-white fill-current">
+                                <path d="M1 4l2.5 2.5L9 1" stroke="white" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+                              </svg>
+                            )}
+                          </div>
+                          <Mail className="w-3 h-3 shrink-0" />
+                          Mandar email
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
