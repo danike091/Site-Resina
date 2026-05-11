@@ -111,8 +111,12 @@ export default function Leads() {
     : currentUser?.name?.split(' ')[0] || '';
   const leadsSemana = data.leads.filter(l => {
     if (l.responsavelId !== progressUserId) return false;
-    const criadoEm = l.criadoEm ? new Date(l.criadoEm) : null;
-    return criadoEm !== null && criadoEm >= inicioSemana;
+    if (!l.criadoEm) return false;
+    // Parseia "YYYY-MM-DD" como data local (sem converter UTC) para evitar
+    // deslocamento de fuso horário que faria leads válidos ficarem de fora
+    const partes = l.criadoEm.split('T')[0].split('-').map(Number);
+    const criadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
+    return criadoEm >= inicioSemana;
   }).length;
   const progressPct = Math.min(100, Math.round((leadsSemana / META_LEADS_SEMANA) * 100));
 
