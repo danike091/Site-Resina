@@ -31,9 +31,9 @@ function getInicioSemana(): Date {
 const COLUMNS: { id: LeadStatus; label: string; color: string; bodyColor: string }[] = [
   { id: 'novo_lead', label: 'Novo Lead', color: 'bg-slate-200 dark:bg-slate-700', bodyColor: 'bg-slate-100 dark:bg-slate-800' },
   { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-200 dark:bg-blue-900', bodyColor: 'bg-blue-50 dark:bg-blue-950' },
+  { id: 'enviar_email', label: 'Enviar Email', color: 'bg-orange-200 dark:bg-orange-900', bodyColor: 'bg-orange-50 dark:bg-orange-950' },
   { id: 'em_contato_comprador', label: 'Qualificado', color: 'bg-indigo-200 dark:bg-indigo-900', bodyColor: 'bg-indigo-50 dark:bg-indigo-950' },
   { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-cyan-200 dark:bg-cyan-900', bodyColor: 'bg-cyan-50 dark:bg-cyan-950' },
-  { id: 'enviar_email', label: 'Enviar Email', color: 'bg-orange-200 dark:bg-orange-900', bodyColor: 'bg-orange-50 dark:bg-orange-950' },
   { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-violet-200 dark:bg-violet-900', bodyColor: 'bg-violet-50 dark:bg-violet-950' },
   { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-emerald-200 dark:bg-emerald-900', bodyColor: 'bg-emerald-50 dark:bg-emerald-950' },
   { id: 'cliente_inativo', label: 'Clientes Inativos', color: 'bg-amber-200 dark:bg-amber-900', bodyColor: 'bg-amber-50 dark:bg-amber-950' },
