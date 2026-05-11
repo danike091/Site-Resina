@@ -36,6 +36,7 @@ export type LeadStatus =
   | 'ligar_novamente'
   | 'em_contato_comprador'
   | 'cotacao_enviada'
+  | 'enviar_email'
   | 'visita_marcada'
   | 'cliente_ativo'
   | 'cliente_inativo'

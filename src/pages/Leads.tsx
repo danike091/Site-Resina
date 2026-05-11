@@ -33,6 +33,7 @@ const COLUMNS: { id: LeadStatus; label: string; color: string; bodyColor: string
   { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-200 dark:bg-blue-900', bodyColor: 'bg-blue-50 dark:bg-blue-950' },
   { id: 'em_contato_comprador', label: 'Qualificado', color: 'bg-indigo-200 dark:bg-indigo-900', bodyColor: 'bg-indigo-50 dark:bg-indigo-950' },
   { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-cyan-200 dark:bg-cyan-900', bodyColor: 'bg-cyan-50 dark:bg-cyan-950' },
+  { id: 'enviar_email', label: 'Enviar Email', color: 'bg-orange-200 dark:bg-orange-900', bodyColor: 'bg-orange-50 dark:bg-orange-950' },
   { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-violet-200 dark:bg-violet-900', bodyColor: 'bg-violet-50 dark:bg-violet-950' },
   { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-emerald-200 dark:bg-emerald-900', bodyColor: 'bg-emerald-50 dark:bg-emerald-950' },
   { id: 'cliente_inativo', label: 'Clientes Inativos', color: 'bg-amber-200 dark:bg-amber-900', bodyColor: 'bg-amber-50 dark:bg-amber-950' },
@@ -215,6 +216,7 @@ export default function Leads() {
     ligar_novamente: 'bg-primary/10 text-primary',
     em_contato_comprador: 'bg-primary/15 text-primary',
     cotacao_enviada: 'bg-chart-2/20 text-chart-2',
+    enviar_email: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
     visita_marcada: 'bg-accent text-accent-foreground',
     cliente_ativo: 'bg-chart-3/30 text-chart-3',
     cliente_inativo: 'bg-chart-4/20 text-chart-4',
@@ -389,7 +391,7 @@ export default function Leads() {
                       onDragStart={() => handleDragStart(lead.id)}
                       className={cn(
                         "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border",
-                        col.id === 'cotacao_enviada' && lead.emailEnviado
+                        col.id === 'enviar_email' && lead.emailEnviado
                           ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700"
                           : "bg-card border-border"
                       )}
@@ -418,7 +420,7 @@ export default function Leads() {
                           <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
                         )}
                       </div>
-                      {col.id === 'cotacao_enviada' && (
+                      {col.id === 'enviar_email' && (
                         <button
                           onClick={e => {
                             e.stopPropagation();
@@ -444,7 +446,7 @@ export default function Leads() {
                             )}
                           </div>
                           <Mail className="w-3 h-3 shrink-0" />
-                          Mandar email
+                          Email enviado
                         </button>
                       )}
                     </div>
