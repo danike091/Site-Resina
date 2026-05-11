@@ -17,18 +17,14 @@ import { cn } from '@/lib/utils';
 
 const META_LEADS_SEMANA = 65;
 
-// Retorna a data da segunda-feira da semana atual (reinício às 05:00)
+// Retorna a data da segunda-feira da semana atual (início do dia, 00:00)
 function getInicioSemana(): Date {
   const agora = new Date();
   const diaSemana = agora.getDay(); // 0=Dom, 1=Seg, ..., 6=Sab
-  const diff = diaSemana === 0 ? -6 : 1 - diaSemana; // quantos dias até a última segunda
+  const diff = diaSemana === 0 ? -6 : 1 - diaSemana; // dias até a última segunda
   const segundaFeira = new Date(agora);
   segundaFeira.setDate(agora.getDate() + diff);
-  segundaFeira.setHours(5, 0, 0, 0); // segunda às 05:00
-  // Se hoje é segunda, mas ainda não passou das 05:00, usa a segunda anterior
-  if (diaSemana === 1 && agora.getHours() < 5) {
-    segundaFeira.setDate(segundaFeira.getDate() - 7);
-  }
+  segundaFeira.setHours(0, 0, 0, 0); // início do dia — compatível com datas parseadas como 00:00
   return segundaFeira;
 }
 
