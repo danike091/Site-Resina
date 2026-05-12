@@ -9,9 +9,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent } from '@/components/ui/card';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
-  Paperclip, FileText, Image, Eye, ExternalLink, Upload
+  Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check
 } from 'lucide-react';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA'];
@@ -44,6 +46,7 @@ export default function Vendas() {
   const [previewVenda, setPreviewVenda] = useState<Venda | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [empresaPopoverOpen, setEmpresaPopoverOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState({
@@ -348,17 +351,46 @@ export default function Vendas() {
               {/* Cliente */}
               <div className="space-y-1">
                 <Label className="text-xs">Empresa *</Label>
-                <Select value={form.leadId} onValueChange={handleClienteChange}>
-                  <SelectTrigger><SelectValue placeholder="Selecionar empresa..." /></SelectTrigger>
-                  <SelectContent>
-                    {leadsDisponiveis.length === 0 && (
-                      <SelectItem value="__none__" disabled>Nenhuma empresa disponível</SelectItem>
-                    )}
-                    {leadsDisponiveis.map(l => (
-                      <SelectItem key={l.id} value={l.id}>{l.empresa}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Popover open={empresaPopoverOpen} onOpenChange={setEmpresaPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={empresaPopoverOpen}
+                      className="w-full justify-between font-normal"
+                    >
+                      <span className={form.clienteNome ? 'text-foreground' : 'text-muted-foreground'}>
+                        {form.clienteNome || 'Pesquisar empresa...'}
+                      </span>
+                      <ChevronsUpDown className="w-4 h-4 shrink-0 text-muted-foreground" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-full p-0" align="start" style={{ width: 'var(--radix-popover-trigger-width)' }}>
+                    <Command>
+                      <CommandInput placeholder="Digite para pesquisar..." />
+                      <CommandList>
+                        <CommandEmpty>Nenhuma empresa encontrada.</CommandEmpty>
+                        <CommandGroup>
+                          {leadsDisponiveis.map(l => (
+                            <CommandItem
+                              key={l.id}
+                              value={l.empresa}
+                              onSelect={() => {
+                                handleClienteChange(l.id);
+                                setEmpresaPopoverOpen(false);
+                              }}
+                            >
+                              <Check
+                                className={`mr-2 h-4 w-4 ${form.leadId === l.id ? 'opacity-100' : 'opacity-0'}`}
+                              />
+                              {l.empresa}
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
               </div>
 
               {/* Datas e pagamento */}
