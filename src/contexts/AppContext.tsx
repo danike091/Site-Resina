@@ -576,7 +576,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       arquivoUrl = urlData.publicUrl;
     }
 
-    // 2. Inserir venda
+    // 2. Promover lead para cliente automaticamente (se ainda não for cliente)
+    const jaECliente = data.clientes.some(
+      c => c.empresa.toLowerCase().trim() === venda.clienteNome.toLowerCase().trim()
+    );
+    if (!jaECliente && venda.clienteNome) {
+      const lead = data.leads.find(l => l.empresa.toLowerCase().trim() === venda.clienteNome.toLowerCase().trim());
+      const { data: novoCliente, error: errCliente } = await supabase.from('clientes').insert({
+        nome_empresa: venda.clienteNome,
+        cidade: lead?.cidade || '',
+        estado: lead?.estado || '',
+        nome_comprador: lead?.comprador || '',
+        telefone: lead?.telefone || '',
+        email: lead?.email || '',
+        materiais: venda.materiais.map(m => m.material),
+        condicao_pagamento: venda.prazoPagamento || '',
+        volume_mensal: 0,
+        ultimo_pedido: venda.dataEmissao || null,
+        ultimo_contato: null,
+        status: 'ativo',
+        analise_credito: 'nao',
+        observacoes: '',
+        vendedor_responsavel: venda.vendedorId || null,
+      }).select().single();
+      if (!errCliente && novoCliente) {
+        setData(d => ({ ...d, clientes: [dbClienteToApp(novoCliente as Record<string, unknown>), ...d.clientes] }));
+      }
+    }
+
+    // 3. Inserir venda
     const { data: row, error } = await supabase.from('vendas').insert({
       empresa: venda.clienteNome,
       cliente_id: venda.clienteId || null,
