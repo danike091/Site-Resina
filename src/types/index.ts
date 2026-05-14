@@ -68,7 +68,7 @@ export interface Lead {
   materiais: Material[];
   volumeEstimado: number;
   clienteNovo: boolean;
-  analiseCredito: 'sim' | 'nao' | 'em_andamento';
+  analiseCredito: 'sim' | 'nao' | 'em_andamento' | 'informacoes_solicitadas' | 'reprovada';
   observacoes: string;
   ultimoContato: string;
   proximaAcao: string;
@@ -94,7 +94,7 @@ export interface Cliente {
   ultimoPedido: string;
   ultimoContato: string;
   status: 'ativo' | 'inativo' | 'em_risco';
-  analiseCredito: 'sim' | 'nao' | 'em_andamento';
+  analiseCredito: 'sim' | 'nao' | 'em_andamento' | 'informacoes_solicitadas' | 'reprovada';
   observacoes: string;
   responsavelId: string;
   criadoEm: string;

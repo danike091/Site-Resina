@@ -481,7 +481,7 @@ export default function Leads() {
                   <div><p className="text-xs text-muted-foreground">Email</p><p className="font-medium truncate">{selectedLead.email || '—'}</p></div>
                   <div><p className="text-xs text-muted-foreground">Pagamento</p><p className="font-medium">{selectedLead.condicaoPagamento}</p></div>
                   <div><p className="text-xs text-muted-foreground">Volume Est.</p><p className="font-medium">{selectedLead.volumeEstimado.toLocaleString()} kg/mês</p></div>
-                  <div><p className="text-xs text-muted-foreground">Análise Crédito</p><p className="font-medium capitalize">{selectedLead.analiseCredito.replace('_', ' ')}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Análise Crédito</p><p className="font-medium capitalize">{selectedLead.analiseCredito.replace(/_/g, ' ')}</p></div>
                   <div><p className="text-xs text-muted-foreground">Tipo</p><p className="font-medium">{selectedLead.clienteNovo ? 'Novo' : 'Base'}</p></div>
                 </div>
 
@@ -676,6 +676,8 @@ export default function Leads() {
                     <SelectItem value="sim">Aprovada</SelectItem>
                     <SelectItem value="nao">Não solicitada</SelectItem>
                     <SelectItem value="em_andamento">Em andamento</SelectItem>
+                    <SelectItem value="informacoes_solicitadas">Informações solicitadas</SelectItem>
+                    <SelectItem value="reprovada">Reprovada</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

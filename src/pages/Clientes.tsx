@@ -271,6 +271,8 @@ export default function Clientes() {
                     <SelectItem value="sim">Aprovada</SelectItem>
                     <SelectItem value="nao">Não solicitada</SelectItem>
                     <SelectItem value="em_andamento">Em andamento</SelectItem>
+                    <SelectItem value="informacoes_solicitadas">Informações solicitadas</SelectItem>
+                    <SelectItem value="reprovada">Reprovada</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
