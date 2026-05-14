@@ -13,7 +13,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
-  Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check
+  Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check, Pencil
 } from 'lucide-react';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO'];
@@ -28,7 +28,7 @@ function isImage(url: string) {
 
 type MatItem = { material: Material; quantidade: number; valorKg: number };
 
-const IPI = 0.05; // 5% de IPI sobre o valor do pedido
+const IPI = 0.05;
 
 function calcTotal(mats: MatItem[]) {
   return mats.reduce((s, m) => s + m.quantidade * m.valorKg, 0);
@@ -37,10 +37,23 @@ function calcKg(mats: MatItem[]) {
   return mats.reduce((s, m) => s + m.quantidade, 0);
 }
 
+type FormState = {
+  leadId: string;
+  clienteId: string;
+  clienteNome: string;
+  dataEmissao: string;
+  dataEntrega: string;
+  prazoPagamento: string;
+  materiais: MatItem[];
+  observacoes: string;
+  vendedorId: string;
+};
+
 export default function Vendas() {
-  const { currentUser, data, addVenda, deleteVenda } = useApp();
+  const { currentUser, data, addVenda, deleteVenda, updateVenda } = useApp();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [editingVenda, setEditingVenda] = useState<Venda | null>(null);
   const [search, setSearch] = useState('');
   const [filterVendedor, setFilterVendedor] = useState('');
   const [previewVenda, setPreviewVenda] = useState<Venda | null>(null);
@@ -49,17 +62,19 @@ export default function Vendas() {
   const [empresaPopoverOpen, setEmpresaPopoverOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [form, setForm] = useState({
-    leadId: '',       // ID do lead selecionado (não vai ao banco como FK)
-    clienteId: '',    // sempre vazio — evita FK inválida na tabela clientes
+  const emptyForm = (): FormState => ({
+    leadId: '',
+    clienteId: '',
     clienteNome: '',
     dataEmissao: new Date().toISOString().split('T')[0],
     dataEntrega: '',
     prazoPagamento: '30 DDL',
-    materiais: [] as MatItem[],
+    materiais: [],
     observacoes: '',
     vendedorId: currentUser?.id || '',
   });
+
+  const [form, setForm] = useState<FormState>(emptyForm());
 
   const valorBase = calcTotal(form.materiais);
   const valorIPI = valorBase * IPI;
@@ -109,7 +124,7 @@ export default function Vendas() {
     setForm(f => ({
       ...f,
       leadId,
-      clienteId: '',  // não passa FK inválida ao banco
+      clienteId: '',
       clienteNome: lead?.empresa || '',
       prazoPagamento: lead?.condicaoPagamento || f.prazoPagamento,
     }));
@@ -147,18 +162,279 @@ export default function Vendas() {
     resetForm();
   };
 
+  const handleEditSave = async () => {
+    if (!editingVenda) return;
+    setUploading(true);
+    await updateVenda(
+      editingVenda.id,
+      {
+        clienteNome: form.clienteNome,
+        dataEmissao: form.dataEmissao,
+        dataEntrega: form.dataEntrega,
+        prazoPagamento: form.prazoPagamento,
+        materiais: form.materiais,
+        observacoes: form.observacoes,
+        valorTotal,
+        totalKg,
+        vendedorId: isAdmin ? (form.vendedorId || currentUser?.id || '') : (currentUser?.id || ''),
+      },
+      selectedFile || undefined
+    );
+    setUploading(false);
+    setEditingVenda(null);
+    resetForm();
+  };
+
+  const openEditDialog = (v: Venda) => {
+    setEditingVenda(v);
+    setForm({
+      leadId: '',
+      clienteId: v.clienteId || '',
+      clienteNome: v.clienteNome,
+      dataEmissao: v.dataEmissao,
+      dataEntrega: v.dataEntrega || '',
+      prazoPagamento: v.prazoPagamento,
+      materiais: v.materiais.map(m => ({
+        material: m.material,
+        quantidade: m.quantidade,
+        valorKg: m.valorKg ?? 0,
+      })),
+      observacoes: v.observacoes || '',
+      vendedorId: v.vendedorId,
+    });
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
   const resetForm = () => {
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
-    setForm({
-      leadId: '', clienteId: '', clienteNome: '',
-      dataEmissao: new Date().toISOString().split('T')[0],
-      dataEntrega: '', prazoPagamento: '30 DDL',
-      materiais: [], observacoes: '', vendedorId: currentUser?.id || '',
-    });
+    setForm(emptyForm());
   };
 
   const getVendedorName = (id: string) => data.users.find(u => u.id === id)?.name.split(' ')[0] || id;
+
+  // Shared form content used in both create and edit dialogs
+  const renderFormContent = (isEdit = false) => (
+    <ScrollArea className="max-h-[75vh]">
+      <div className="space-y-5 pr-4">
+
+        {/* Cliente */}
+        <div className="space-y-1">
+          <Label className="text-xs">Empresa *</Label>
+          {isEdit ? (
+            <Input
+              value={form.clienteNome}
+              onChange={e => setForm(f => ({ ...f, clienteNome: e.target.value }))}
+              placeholder="Nome da empresa"
+            />
+          ) : (
+            <Popover open={empresaPopoverOpen} onOpenChange={setEmpresaPopoverOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={empresaPopoverOpen}
+                  className="w-full justify-between font-normal"
+                >
+                  <span className={form.clienteNome ? 'text-foreground' : 'text-muted-foreground'}>
+                    {form.clienteNome || 'Pesquisar empresa...'}
+                  </span>
+                  <ChevronsUpDown className="w-4 h-4 shrink-0 text-muted-foreground" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-full p-0" align="start" style={{ width: 'var(--radix-popover-trigger-width)' }}>
+                <Command>
+                  <CommandInput placeholder="Digite para pesquisar..." />
+                  <CommandList>
+                    <CommandEmpty>Nenhuma empresa encontrada.</CommandEmpty>
+                    <CommandGroup>
+                      {leadsDisponiveis.map(l => (
+                        <CommandItem
+                          key={l.id}
+                          value={l.empresa}
+                          onSelect={() => {
+                            handleClienteChange(l.id);
+                            setEmpresaPopoverOpen(false);
+                          }}
+                        >
+                          <Check className={`mr-2 h-4 w-4 ${form.leadId === l.id ? 'opacity-100' : 'opacity-0'}`} />
+                          {l.empresa}
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
+
+        {/* Datas e pagamento */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="space-y-1">
+            <Label className="text-xs">Data de Emissão</Label>
+            <Input type="date" value={form.dataEmissao} onChange={e => setForm(f => ({ ...f, dataEmissao: e.target.value }))} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Data de Entrega</Label>
+            <Input type="date" value={form.dataEntrega} onChange={e => setForm(f => ({ ...f, dataEntrega: e.target.value }))} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Prazo de Pagamento</Label>
+            <Input placeholder="30 DDL, À vista..." value={form.prazoPagamento} onChange={e => setForm(f => ({ ...f, prazoPagamento: e.target.value }))} />
+          </div>
+        </div>
+
+        {isAdmin && (
+          <div className="space-y-1">
+            <Label className="text-xs">Vendedor</Label>
+            <Select value={form.vendedorId} onValueChange={v => setForm(f => ({ ...f, vendedorId: v }))}>
+              <SelectTrigger><SelectValue placeholder="Selecionar..." /></SelectTrigger>
+              <SelectContent>
+                {data.users.map(u => (
+                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {/* Materiais com valor/KG */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label className="text-xs">Materiais, Quantidades e Valor por KG</Label>
+            <Button type="button" variant="outline" size="sm" onClick={addMaterial}>
+              <Plus className="w-3.5 h-3.5 mr-1" /> Adicionar
+            </Button>
+          </div>
+
+          {form.materiais.length > 0 && (
+            <div className="grid grid-cols-[1fr_100px_110px_28px] gap-2 px-1">
+              <span className="text-[11px] text-muted-foreground font-medium">Material</span>
+              <span className="text-[11px] text-muted-foreground font-medium">Quantidade (KG)</span>
+              <span className="text-[11px] text-muted-foreground font-medium">Valor por KG (R$)</span>
+              <span />
+            </div>
+          )}
+
+          {form.materiais.map((m, idx) => (
+            <div key={idx} className="grid grid-cols-[1fr_100px_110px_28px] gap-2 items-center">
+              <Select value={m.material} onValueChange={v => updateMaterial(idx, 'material', v)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {MATERIAIS.map(mat => <SelectItem key={mat} value={mat}>{mat}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Input
+                type="number"
+                placeholder="0"
+                value={m.quantidade || ''}
+                onChange={e => updateMaterial(idx, 'quantidade', e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="0,00"
+                step="0.01"
+                value={m.valorKg || ''}
+                onChange={e => updateMaterial(idx, 'valorKg', e.target.value)}
+              />
+              <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeMaterial(idx)}>
+                <X className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          ))}
+
+          {form.materiais.length > 0 && (
+            <div className="bg-muted rounded-lg px-4 py-3 space-y-2 mt-1">
+              <div className="flex items-center justify-between">
+                <div className="flex gap-6">
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Total KG</p>
+                    <p className="text-sm font-bold text-foreground">{totalKg.toLocaleString()} kg</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Subtotal</p>
+                    <p className="text-sm font-medium text-foreground">{formatCurrency(valorBase)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">IPI (5%)</p>
+                    <p className="text-sm font-medium text-foreground">+ {formatCurrency(valorIPI)}</p>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-[11px] text-muted-foreground font-medium">Total com IPI</p>
+                  <p className="text-base font-bold text-primary">{formatCurrency(valorTotal)}</p>
+                </div>
+              </div>
+              <div className="border-t border-border/50 pt-2 flex items-center justify-between">
+                <p className="text-[11px] text-muted-foreground">Preço médio/KG (sem IPI)</p>
+                <p className="text-xs font-medium text-foreground">
+                  {totalKg > 0 ? `R$ ${(valorBase / totalKg).toFixed(2)}` : '—'}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-1">
+          <Label className="text-xs">Observações</Label>
+          <Textarea rows={2} value={form.observacoes} onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))} />
+        </div>
+
+        {/* Upload de arquivo */}
+        <div className="space-y-1">
+          <Label className="text-xs">{isEdit ? 'Substituir Arquivo do Pedido (opcional)' : 'Arquivo do Pedido'}</Label>
+          <div
+            className="border-2 border-dashed border-border rounded-xl p-5 flex flex-col items-center gap-2 cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {selectedFile ? (
+              <div className="flex items-center gap-3 w-full">
+                <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                  {selectedFile.type === 'application/pdf'
+                    ? <FileText className="w-4 h-4 text-primary" />
+                    : <Image className="w-4 h-4 text-primary" />
+                  }
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{selectedFile.name}</p>
+                  <p className="text-xs text-muted-foreground">{(selectedFile.size / 1024).toFixed(0)} KB</p>
+                </div>
+                <button
+                  type="button"
+                  className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
+                  onClick={e => { e.stopPropagation(); setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">
+                  <Upload className="w-5 h-5 text-muted-foreground" />
+                </div>
+                <div className="text-center">
+                  <p className="text-sm font-medium text-foreground">
+                    {isEdit ? 'Clique para substituir o arquivo' : 'Clique para anexar o pedido'}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">PDF ou imagem · máx. 20 MB</p>
+                </div>
+              </>
+            )}
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/pdf,image/jpeg,image/png,image/webp,image/gif"
+            className="hidden"
+            onChange={handleFileChange}
+          />
+        </div>
+
+      </div>
+    </ScrollArea>
+  );
 
   return (
     <div className="p-6 space-y-5">
@@ -274,13 +550,22 @@ export default function Vendas() {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <Button
-                      variant="ghost" size="icon"
-                      className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
-                      onClick={() => setConfirmDeleteId(v.id)}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost" size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted"
+                        onClick={() => openEditDialog(v)}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost" size="icon"
+                        className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10"
+                        onClick={() => setConfirmDeleteId(v.id)}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -341,225 +626,29 @@ export default function Vendas() {
         </DialogContent>
       </Dialog>
 
-      {/* Form Dialog */}
+      {/* Create Form Dialog */}
       <Dialog open={formOpen} onOpenChange={v => { if (!v) resetForm(); setFormOpen(v); }}>
         <DialogContent className="max-w-2xl">
           <DialogHeader><DialogTitle>Registrar Venda</DialogTitle></DialogHeader>
-          <ScrollArea className="max-h-[75vh]">
-            <div className="space-y-5 pr-4">
-
-              {/* Cliente */}
-              <div className="space-y-1">
-                <Label className="text-xs">Empresa *</Label>
-                <Popover open={empresaPopoverOpen} onOpenChange={setEmpresaPopoverOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      role="combobox"
-                      aria-expanded={empresaPopoverOpen}
-                      className="w-full justify-between font-normal"
-                    >
-                      <span className={form.clienteNome ? 'text-foreground' : 'text-muted-foreground'}>
-                        {form.clienteNome || 'Pesquisar empresa...'}
-                      </span>
-                      <ChevronsUpDown className="w-4 h-4 shrink-0 text-muted-foreground" />
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-full p-0" align="start" style={{ width: 'var(--radix-popover-trigger-width)' }}>
-                    <Command>
-                      <CommandInput placeholder="Digite para pesquisar..." />
-                      <CommandList>
-                        <CommandEmpty>Nenhuma empresa encontrada.</CommandEmpty>
-                        <CommandGroup>
-                          {leadsDisponiveis.map(l => (
-                            <CommandItem
-                              key={l.id}
-                              value={l.empresa}
-                              onSelect={() => {
-                                handleClienteChange(l.id);
-                                setEmpresaPopoverOpen(false);
-                              }}
-                            >
-                              <Check
-                                className={`mr-2 h-4 w-4 ${form.leadId === l.id ? 'opacity-100' : 'opacity-0'}`}
-                              />
-                              {l.empresa}
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>
-              </div>
-
-              {/* Datas e pagamento */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Data de Emissão</Label>
-                  <Input type="date" value={form.dataEmissao} onChange={e => setForm(f => ({ ...f, dataEmissao: e.target.value }))} />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Data de Entrega</Label>
-                  <Input type="date" value={form.dataEntrega} onChange={e => setForm(f => ({ ...f, dataEntrega: e.target.value }))} />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Prazo de Pagamento</Label>
-                  <Input placeholder="30 DDL, À vista..." value={form.prazoPagamento} onChange={e => setForm(f => ({ ...f, prazoPagamento: e.target.value }))} />
-                </div>
-              </div>
-
-              {isAdmin && (
-                <div className="space-y-1">
-                  <Label className="text-xs">Vendedor</Label>
-                  <Select value={form.vendedorId} onValueChange={v => setForm(f => ({ ...f, vendedorId: v }))}>
-                    <SelectTrigger><SelectValue placeholder="Selecionar..." /></SelectTrigger>
-                    <SelectContent>
-                      {data.users.map(u => (
-                        <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              {/* Materiais com valor/KG */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label className="text-xs">Materiais, Quantidades e Valor por KG</Label>
-                  <Button type="button" variant="outline" size="sm" onClick={addMaterial}>
-                    <Plus className="w-3.5 h-3.5 mr-1" /> Adicionar
-                  </Button>
-                </div>
-
-                {form.materiais.length > 0 && (
-                  <div className="grid grid-cols-[1fr_100px_110px_28px] gap-2 px-1">
-                    <span className="text-[11px] text-muted-foreground font-medium">Material</span>
-                    <span className="text-[11px] text-muted-foreground font-medium">Quantidade (KG)</span>
-                    <span className="text-[11px] text-muted-foreground font-medium">Valor por KG (R$)</span>
-                    <span />
-                  </div>
-                )}
-
-                {form.materiais.map((m, idx) => (
-                  <div key={idx} className="grid grid-cols-[1fr_100px_110px_28px] gap-2 items-center">
-                    <Select value={m.material} onValueChange={v => updateMaterial(idx, 'material', v)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {MATERIAIS.map(mat => <SelectItem key={mat} value={mat}>{mat}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                    <Input
-                      type="number"
-                      placeholder="0"
-                      value={m.quantidade || ''}
-                      onChange={e => updateMaterial(idx, 'quantidade', e.target.value)}
-                    />
-                    <Input
-                      type="number"
-                      placeholder="0,00"
-                      step="0.01"
-                      value={m.valorKg || ''}
-                      onChange={e => updateMaterial(idx, 'valorKg', e.target.value)}
-                    />
-                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeMaterial(idx)}>
-                      <X className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                ))}
-
-                {/* Resumo automático */}
-                {form.materiais.length > 0 && (
-                  <div className="bg-muted rounded-lg px-4 py-3 space-y-2 mt-1">
-                    <div className="flex items-center justify-between">
-                      <div className="flex gap-6">
-                        <div>
-                          <p className="text-[11px] text-muted-foreground">Total KG</p>
-                          <p className="text-sm font-bold text-foreground">{totalKg.toLocaleString()} kg</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-muted-foreground">Subtotal</p>
-                          <p className="text-sm font-medium text-foreground">{formatCurrency(valorBase)}</p>
-                        </div>
-                        <div>
-                          <p className="text-[11px] text-muted-foreground">IPI (5%)</p>
-                          <p className="text-sm font-medium text-foreground">+ {formatCurrency(valorIPI)}</p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[11px] text-muted-foreground font-medium">Total com IPI</p>
-                        <p className="text-base font-bold text-primary">{formatCurrency(valorTotal)}</p>
-                      </div>
-                    </div>
-                    <div className="border-t border-border/50 pt-2 flex items-center justify-between">
-                      <p className="text-[11px] text-muted-foreground">Preço médio/KG (sem IPI)</p>
-                      <p className="text-xs font-medium text-foreground">
-                        {totalKg > 0 ? `R$ ${(valorBase / totalKg).toFixed(2)}` : '—'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs">Observações</Label>
-                <Textarea rows={2} value={form.observacoes} onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))} />
-              </div>
-
-              {/* Upload de arquivo */}
-              <div className="space-y-1">
-                <Label className="text-xs">Arquivo do Pedido</Label>
-                <div
-                  className="border-2 border-dashed border-border rounded-xl p-5 flex flex-col items-center gap-2 cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {selectedFile ? (
-                    <div className="flex items-center gap-3 w-full">
-                      <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                        {selectedFile.type === 'application/pdf'
-                          ? <FileText className="w-4 h-4 text-primary" />
-                          : <Image className="w-4 h-4 text-primary" />
-                        }
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-foreground truncate">{selectedFile.name}</p>
-                        <p className="text-xs text-muted-foreground">{(selectedFile.size / 1024).toFixed(0)} KB</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="shrink-0 text-muted-foreground hover:text-destructive transition-colors"
-                        onClick={e => { e.stopPropagation(); setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">
-                        <Upload className="w-5 h-5 text-muted-foreground" />
-                      </div>
-                      <div className="text-center">
-                        <p className="text-sm font-medium text-foreground">Clique para anexar o pedido</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">PDF ou imagem · máx. 20 MB</p>
-                      </div>
-                    </>
-                  )}
-                </div>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="application/pdf,image/jpeg,image/png,image/webp,image/gif"
-                  className="hidden"
-                  onChange={handleFileChange}
-                />
-              </div>
-
-            </div>
-          </ScrollArea>
+          {renderFormContent(false)}
           <DialogFooter>
             <Button variant="outline" onClick={() => { resetForm(); setFormOpen(false); }}>Cancelar</Button>
             <Button onClick={handleSave} disabled={(!form.leadId && !form.clienteNome) || form.materiais.length === 0 || uploading}>
               {uploading ? 'Enviando...' : 'Registrar Venda'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Form Dialog */}
+      <Dialog open={!!editingVenda} onOpenChange={v => { if (!v) { setEditingVenda(null); resetForm(); } }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Editar Venda — {editingVenda?.clienteNome}</DialogTitle></DialogHeader>
+          {renderFormContent(true)}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setEditingVenda(null); resetForm(); }}>Cancelar</Button>
+            <Button onClick={handleEditSave} disabled={!form.clienteNome || form.materiais.length === 0 || uploading}>
+              {uploading ? 'Salvando...' : 'Salvar Alterações'}
             </Button>
           </DialogFooter>
         </DialogContent>

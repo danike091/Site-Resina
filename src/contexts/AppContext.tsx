@@ -173,6 +173,7 @@ interface AppContextType {
   updateCliente: (id: string, cliente: Partial<Cliente>) => Promise<void>;
   addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>, arquivo?: File) => Promise<void>;
   deleteVenda: (id: string) => Promise<void>;
+  updateVenda: (id: string, venda: Partial<Omit<Venda, 'id' | 'criadoEm'>>, arquivo?: File) => Promise<void>;
   updateMeta: (meta: Meta) => Promise<void>;
   updateMetaEscritorio: (meta: MetaEscritorio) => Promise<void>;
   addUser: (user: Omit<User, 'id'>) => void;
@@ -629,6 +630,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (error) { toast.error('Erro ao excluir venda'); loadAll(); }
   };
 
+  const updateVenda = async (id: string, venda: Partial<Omit<Venda, 'id' | 'criadoEm'>>, arquivo?: File) => {
+    let arquivoUrl: string | undefined;
+    if (arquivo) {
+      const ext = arquivo.name.split('.').pop();
+      const fileName = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadError } = await supabase.storage
+        .from('pedidos')
+        .upload(fileName, arquivo, { contentType: arquivo.type, upsert: false });
+      if (uploadError) { toast.error('Erro ao enviar arquivo: ' + uploadError.message); return; }
+      const { data: urlData } = supabase.storage.from('pedidos').getPublicUrl(fileName);
+      arquivoUrl = urlData.publicUrl;
+    }
+
+    const update: Record<string, unknown> = {};
+    if (venda.clienteNome !== undefined) update.empresa = venda.clienteNome;
+    if (venda.vendedorId !== undefined) update.vendedor = venda.vendedorId;
+    if (venda.valorTotal !== undefined) update.valor_total = venda.valorTotal;
+    if (venda.totalKg !== undefined) update.quantidade_kg = venda.totalKg;
+    if (venda.materiais !== undefined) update.materiais = venda.materiais;
+    if (venda.dataEmissao !== undefined) update.data_emissao = venda.dataEmissao;
+    if (venda.dataEntrega !== undefined) update.data_entrega = venda.dataEntrega || null;
+    if (venda.prazoPagamento !== undefined) update.prazo_pagamento = venda.prazoPagamento;
+    if (venda.observacoes !== undefined) update.observacoes = venda.observacoes;
+    if (arquivoUrl) update.arquivo_pedido = arquivoUrl;
+
+    setData(d => ({ ...d, vendas: d.vendas.map(v => v.id === id ? { ...v, ...venda, ...(arquivoUrl ? { arquivo: arquivoUrl } : {}) } : v) }));
+    const { error } = await supabase.from('vendas').update(update).eq('id', id);
+    if (error) { toast.error('Erro ao atualizar venda'); loadAll(); return; }
+    toast.success('Venda atualizada com sucesso!');
+  };
+
   // ─── Metas ────────────────────────────────────────────────────────────────
   const updateMeta = async (meta: Meta) => {
     const { error } = await supabase.from('metas').upsert({
@@ -833,7 +865,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       login, logout,
       addLead, updateLead, deleteLead,
       addCliente, updateCliente,
-      addVenda, deleteVenda,
+      addVenda, deleteVenda, updateVenda,
       updateMeta, updateMetaEscritorio,
       addUser, updateUser, deleteUser,
       getVendasByUser, getMetaByUser,
