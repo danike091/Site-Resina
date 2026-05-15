@@ -80,7 +80,11 @@ function dbClienteToApp(row: Record<string, unknown>): Cliente {
     analiseCredito: (row.analise_credito as Cliente['analiseCredito']) || 'nao',
     observacoes: (row.observacoes as string) || '',
     responsavelId: (row.vendedor_responsavel as string) || '',
-    criadoEm: row.data_criacao ? (row.data_criacao as string).split('T')[0] : '',
+    criadoEm: row.data_criacao
+      ? (row.data_criacao as string).split('T')[0]
+      : row.created_at
+        ? (row.created_at as string).split('T')[0]
+        : '',
   };
 }
 
@@ -530,6 +534,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       status: cliente.status,
       analise_credito: cliente.analiseCredito,
       observacoes: cliente.observacoes,
+      data_criacao: new Date().toISOString(),
       vendedor_responsavel: cliente.responsavelId || null,
     }).select().single();
     if (error) { console.error('Erro addCliente:', error); toast.error('Erro ao criar cliente: ' + error.message); return; }

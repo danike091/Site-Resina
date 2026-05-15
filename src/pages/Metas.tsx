@@ -114,9 +114,11 @@ export default function Metas() {
     return clientesDoMes.filter(c => {
       const empresa = c.empresa?.toLowerCase().trim();
 
-      // Exclui se possui QUALQUER pedido registrado (em qualquer data)
+      // Exclui se possui QUALQUER pedido registrado: primeiro tenta pelo clienteId,
+      // depois por nome de empresa como fallback
       const temQualquerPedido = data.vendas.some(v =>
-        v.clienteNome?.toLowerCase().trim() === empresa
+        (c.id && v.clienteId === c.id) ||
+        (empresa && v.clienteNome?.toLowerCase().trim() === empresa)
       );
       if (temQualquerPedido) return false;
 
