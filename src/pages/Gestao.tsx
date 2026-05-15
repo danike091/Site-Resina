@@ -1233,12 +1233,20 @@ export default function Gestao() {
     value: data.leads.filter(l => l.status === status).length,
   })).filter(e => e.value > 0);
 
-  const clienteVendas = data.clientes.map(c => ({
-    nome: c.empresa,
-    total: data.vendas.filter(v =>
-      v.clienteId === c.id && vendaDoMes(v.dataEmissao, MONTH, YEAR)
-    ).reduce((s, v) => s + v.valorTotal, 0),
-  })).filter(c => c.total > 0).sort((a, b) => b.total - a.total).slice(0, 5);
+  // Agrupa vendas do mês por nome de empresa (independente de clienteId)
+  const clienteVendas = (() => {
+    const mapa: Record<string, number> = {};
+    data.vendas
+      .filter(v => vendaDoMes(v.dataEmissao, MONTH, YEAR))
+      .forEach(v => {
+        const nome = v.clienteNome?.trim() || '—';
+        mapa[nome] = (mapa[nome] || 0) + v.valorTotal;
+      });
+    return Object.entries(mapa)
+      .map(([nome, total]) => ({ nome, total }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+  })();
 
   const totalReais = data.vendas
     .filter(v => vendaDoMes(v.dataEmissao, MONTH, YEAR))
