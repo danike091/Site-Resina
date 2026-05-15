@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
-  Filter, X, CalendarCheck, Target, Search, Mail, AlertTriangle
+  Filter, X, CalendarCheck, Target, Search, Mail, AlertTriangle, Phone
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -452,6 +452,12 @@ export default function Leads() {
                           <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
                         )}
                       </div>
+                      {col.id === 'ligar_novamente' && lead.dataRetorno && (
+                        <div className="mt-2 flex items-center gap-1.5 px-2 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-medium">
+                          <Phone className="w-3 h-3 shrink-0" />
+                          Ligar {lead.dataRetorno.split('-').slice(1).reverse().join('/')}
+                        </div>
+                      )}
                       {col.id === 'enviar_email' && (
                         <button
                           onClick={e => {
