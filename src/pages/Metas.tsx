@@ -93,37 +93,38 @@ export default function Metas() {
   const isAdmin = currentUser?.role === 'gestor';
   const userId = currentUser?.id || '';
 
-  // Cliente novo = empresa que teve sua PRIMEIRA venda neste mês.
-  // Regra: busca empresas com venda no mês/ano indicado, cujo vendedor bate com
-  // responsavelId (null = todos), e verifica que NÃO existia nenhuma venda dessa
-  // empresa em meses ANTERIORES.
+  // Cliente novo = cliente cadastrado neste mês, pelo vendedor,
+  // sem venda anterior E cujo lead correspondente tem clienteNovo=true (ou não tem lead).
+  // clienteNovo=false no lead = cliente antigo migrado para o sistema → não conta.
   function clientesNovos(responsavelId: string | null, mes: number, ano: number): number {
     const inicioMes = `${ano}-${String(mes).padStart(2, '0')}-01`;
     const fimMes = mes === 12
       ? `${ano + 1}-01-01`
       : `${ano}-${String(mes + 1).padStart(2, '0')}-01`;
 
-    // Vendas feitas neste mês, filtradas por vendedor (se informado)
-    const vendasDoMes = data.vendas.filter(v => {
-      const dentroDoMes = v.dataEmissao >= inicioMes && v.dataEmissao < fimMes;
+    // Clientes cadastrados neste mês pelo vendedor
+    const clientesDoMes = data.clientes.filter(c => {
+      const dataCriacao = c.criadoEm?.split('T')[0] || '';
+      const dentroDoMes = dataCriacao >= inicioMes && dataCriacao < fimMes;
       if (!dentroDoMes) return false;
-      if (responsavelId !== null && v.vendedorId !== responsavelId) return false;
+      if (responsavelId !== null && c.responsavelId !== responsavelId) return false;
       return true;
     });
 
-    // Empresas únicas que compraram neste mês
-    const empresasDoMes = [...new Set(
-      vendasDoMes.map(v => v.clienteNome?.toLowerCase().trim()).filter(Boolean)
-    )];
+    return clientesDoMes.filter(c => {
+      const empresa = c.empresa?.toLowerCase().trim();
 
-    // Conta apenas as empresas cuja primeira venda foi neste mês
-    return empresasDoMes.filter(empresa => {
-      const temVendaAnterior = data.vendas.some(v => {
-        const mesmaEmpresa = v.clienteNome?.toLowerCase().trim() === empresa;
-        const anterior = v.dataEmissao < inicioMes;
-        return mesmaEmpresa && anterior;
-      });
-      return !temVendaAnterior;
+      // Exclui se já tinha venda antes deste mês
+      const temVendaAnterior = data.vendas.some(v =>
+        v.clienteNome?.toLowerCase().trim() === empresa && v.dataEmissao < inicioMes
+      );
+      if (temVendaAnterior) return false;
+
+      // Exclui se existe lead com clienteNovo=false (cliente antigo migrado)
+      const lead = data.leads.find(l => l.empresa?.toLowerCase().trim() === empresa);
+      if (lead && lead.clienteNovo === false) return false;
+
+      return true;
     }).length;
   }
 
