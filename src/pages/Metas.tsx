@@ -27,7 +27,7 @@ function formatKg(v: number) {
 }
 function pct(atual: number, meta: number) {
   if (!meta) return 0;
-  return Math.min(100, Math.round((atual / meta) * 100));
+  return Math.round((atual / meta) * 100);
 }
 
 interface MetricCardProps {
@@ -43,6 +43,8 @@ function MetricCard({ label, atual, meta, icon, format = 'number', color = 'bg-p
   const p = pct(atual, meta);
   const falta = Math.max(0, meta - atual);
   const fmt = (v: number) => format === 'currency' ? formatCurrency(v) : format === 'kg' ? formatKg(v) : v.toLocaleString('pt-BR');
+  // barra sempre clamped em 100, mas badge e texto mostram % real
+  const progressValue = Math.min(100, p);
 
   return (
     <Card className="overflow-hidden">
@@ -51,20 +53,28 @@ function MetricCard({ label, atual, meta, icon, format = 'number', color = 'bg-p
           <div className={`p-2 rounded-lg ${color}/10`}>
             <div className={`${color.replace('bg-', 'text-')}`}>{icon}</div>
           </div>
-          <Badge variant={p >= 100 ? 'default' : p >= 70 ? 'secondary' : 'outline'} className="text-xs">
+          <Badge
+            variant={p >= 100 ? 'default' : p >= 70 ? 'secondary' : 'outline'}
+            className={`text-xs ${p > 100 ? 'bg-green-600 text-white hover:bg-green-600' : ''}`}
+          >
             {p}%
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground mb-1">{label}</p>
         <p className="text-2xl font-bold text-foreground">{fmt(atual)}</p>
         <p className="text-xs text-muted-foreground mt-0.5">Meta: {fmt(meta)}</p>
-        <Progress value={p} className="mt-3 h-1.5" />
+        <Progress value={progressValue} className="mt-3 h-1.5" />
         {falta > 0 && (
           <p className="text-xs text-muted-foreground mt-1.5">Falta: <span className="font-medium text-foreground">{fmt(falta)}</span></p>
         )}
-        {p >= 100 && (
+        {p === 100 && (
           <p className="text-xs text-primary font-medium mt-1.5 flex items-center gap-1">
             <Star className="w-3 h-3" /> Meta atingida!
+          </p>
+        )}
+        {p > 100 && (
+          <p className="text-xs font-medium mt-1.5 flex items-center gap-1 text-green-600">
+            <Trophy className="w-3 h-3" /> Meta superada em {p - 100}%!
           </p>
         )}
       </CardContent>
@@ -231,8 +241,8 @@ export default function Metas() {
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm text-foreground">{item.user.name}</p>
                       <div className="flex items-center gap-3 mt-1">
-                        <Progress value={p} className="flex-1 h-1.5" />
-                        <span className="text-xs text-muted-foreground shrink-0">{p}%</span>
+                        <Progress value={Math.min(100, p)} className="flex-1 h-1.5" />
+                        <span className={`text-xs shrink-0 ${p > 100 ? 'text-green-600 font-semibold' : 'text-muted-foreground'}`}>{p}%</span>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
