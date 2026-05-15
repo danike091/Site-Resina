@@ -93,14 +93,39 @@ export default function Metas() {
   const isAdmin = currentUser?.role === 'gestor';
   const userId = currentUser?.id || '';
 
+  // Retorna clientes cadastrados no mês/ano que NÃO possuem nenhuma venda
+  // com data anterior ao início do mês — ou seja, genuinamente novos.
+  // Regra: cliente novo = empresa sem NENHUMA venda registrada antes do mês atual.
+  function clientesNovos(responsavelId: string | null, mes: number, ano: number): number {
+    // Clientes cadastrados neste mês, filtrados por responsável (null = todos)
+    const cadastradosNoMes = data.clientes.filter(c => {
+      const parts = c.criadoEm?.split('T')[0]?.split('-');
+      if (!parts) return false;
+      const mesmoPeriodo = Number(parts[1]) === mes && Number(parts[0]) === ano;
+      if (!mesmoPeriodo) return false;
+      if (responsavelId !== null && c.responsavelId !== responsavelId) return false;
+      return true;
+    });
+
+    // Início do mês atual (para verificar se há vendas ANTERIORES)
+    const inicioMes = `${ano}-${String(mes).padStart(2, '0')}-01`;
+
+    return cadastradosNoMes.filter(c => {
+      // Verifica se existe alguma venda para esta empresa com data < início do mês
+      const temVendaAnterior = data.vendas.some(v => {
+        const mesmaEmpresa = v.clienteNome?.toLowerCase().trim() === c.empresa?.toLowerCase().trim();
+        const dataAnterior = v.dataEmissao < inicioMes;
+        return mesmaEmpresa && dataAnterior;
+      });
+      return !temVendaAnterior;
+    }).length;
+  }
+
   const myMeta = data.metas.find(m => m.userId === userId && m.month === MONTH && m.year === YEAR);
   const myVendasReais = getTotalVendidoReais(userId, MONTH, YEAR);
   const myVendasKg = getTotalVendidoKg(userId, MONTH, YEAR);
   const myLeads = data.leads.filter(l => l.responsavelId === userId && (() => { const p = l.criadoEm?.split('T')[0]?.split('-'); return p && Number(p[1]) === MONTH && Number(p[0]) === YEAR; })()).length;
-  const myClientes = data.clientes.filter(c => {
-    const parts = c.criadoEm?.split('T')[0]?.split('-');
-    return c.responsavelId === userId && parts && Number(parts[1]) === MONTH && Number(parts[0]) === YEAR;
-  }).length;
+  const myClientes = clientesNovos(userId, MONTH, YEAR);
   const myVisitas = data.visitas.filter(v => v.responsavelId === userId && v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length;
   const myCotacoes = data.leads.filter(l => l.responsavelId === userId && l.status === 'cotacao_enviada').length;
 
@@ -209,10 +234,7 @@ export default function Metas() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
             <MetricCard label="Faturamento Total" atual={totalReais} meta={metaEsc.metaReais} icon={<TrendingUp className="w-4 h-4" />} format="currency" color="bg-primary" />
             <MetricCard label="Volume Total (KG)" atual={totalKg} meta={metaEsc.metaKg} icon={<Package className="w-4 h-4" />} format="kg" color="bg-chart-2" />
-            <MetricCard label="Novos Clientes" atual={data.clientes.filter(c => {
-              const parts = c.criadoEm?.split('T')[0]?.split('-');
-              return parts && Number(parts[1]) === MONTH && Number(parts[0]) === YEAR;
-            }).length} meta={metaEsc.metaClientes} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
+            <MetricCard label="Novos Clientes" atual={clientesNovos(null, MONTH, YEAR)} meta={metaEsc.metaClientes} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
             <MetricCard label="Novos Leads" atual={data.leads.filter(l => { const p = l.criadoEm?.split('T')[0]?.split('-'); return p && Number(p[1]) === MONTH && Number(p[0]) === YEAR; }).length} meta={metaEsc.metaLeads} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
             <MetricCard label="Visitas Realizadas" atual={data.visitas.filter(v => v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length} meta={metaEsc.metaVisitas} icon={<Eye className="w-4 h-4" />} color="bg-chart-5" />
           </div>
