@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail,
-  Building2, Edit, CheckCircle, AlertCircle, Clock
+  Building2, Edit, CheckCircle, AlertCircle, Clock, AlertTriangle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -65,6 +65,37 @@ export default function Clientes() {
     setIsEditing(true);
     setFormOpen(true);
   };
+
+  // Detecta duplicados: busca parcial em leads e clientes existentes
+  function detectarDuplicado(nomeEmpresa: string, ignorarClienteId?: string): { tipo: 'lead' | 'cliente'; empresa: string; responsavel: string } | null {
+    if (!nomeEmpresa.trim() || nomeEmpresa.trim().length < 3) return null;
+    const q = nomeEmpresa.toLowerCase().trim();
+
+    // Verifica clientes existentes
+    const clienteDup = data.clientes.find(c => {
+      if (ignorarClienteId && c.id === ignorarClienteId) return false;
+      return c.empresa?.toLowerCase().includes(q) || q.includes(c.empresa?.toLowerCase().trim());
+    });
+    if (clienteDup) {
+      const responsavel = data.users.find(u => u.id === clienteDup.responsavelId)?.name.split(' ')[0] || 'alguém';
+      return { tipo: 'cliente', empresa: clienteDup.empresa, responsavel };
+    }
+
+    // Verifica leads existentes
+    const leadDup = data.leads.find(l =>
+      l.empresa?.toLowerCase().includes(q) || q.includes(l.empresa?.toLowerCase().trim())
+    );
+    if (leadDup) {
+      const responsavel = data.users.find(u => u.id === leadDup.responsavelId)?.name.split(' ')[0] || 'alguém';
+      return { tipo: 'lead', empresa: leadDup.empresa, responsavel };
+    }
+
+    return null;
+  }
+
+  const duplicadoCliente = !isEditing
+    ? detectarDuplicado(form.empresa)
+    : detectarDuplicado(form.empresa, selectedId);
 
   const handleSave = () => {
     if (isEditing) {
@@ -213,9 +244,21 @@ export default function Clientes() {
           </DialogHeader>
           <ScrollArea className="max-h-[70vh]">
             <div className="grid grid-cols-2 gap-4 pr-4">
-              <div className="space-y-1">
+              <div className="space-y-1 col-span-2">
                 <Label className="text-xs">Empresa *</Label>
-                <Input value={form.empresa} onChange={e => setForm(f => ({ ...f, empresa: e.target.value }))} />
+                <Input
+                  value={form.empresa}
+                  onChange={e => setForm(f => ({ ...f, empresa: e.target.value }))}
+                  className={duplicadoCliente ? 'border-amber-400 focus-visible:ring-amber-400' : ''}
+                />
+                {duplicadoCliente && (
+                  <div className="flex items-start gap-2 mt-1.5 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 rounded-lg">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                    <p className="text-xs text-amber-700 dark:text-amber-400">
+                      Empresa já cadastrada como <span className="font-semibold">{duplicadoCliente.tipo === 'lead' ? 'lead' : 'cliente'}</span> pelo <span className="font-semibold">{duplicadoCliente.responsavel}</span>: &ldquo;{duplicadoCliente.empresa}&rdquo;
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Comprador</Label>
@@ -325,7 +368,9 @@ export default function Clientes() {
           </ScrollArea>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave}>{isEditing ? 'Salvar' : 'Cadastrar Cliente'}</Button>
+            <Button onClick={handleSave} disabled={!isEditing && !!duplicadoCliente}>
+              {isEditing ? 'Salvar' : 'Cadastrar Cliente'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
