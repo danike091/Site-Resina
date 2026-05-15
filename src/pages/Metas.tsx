@@ -93,29 +93,35 @@ export default function Metas() {
   const isAdmin = currentUser?.role === 'gestor';
   const userId = currentUser?.id || '';
 
-  // Retorna clientes cadastrados no mês/ano que NÃO possuem nenhuma venda
-  // com data anterior ao início do mês — ou seja, genuinamente novos.
-  // Regra: cliente novo = empresa sem NENHUMA venda registrada antes do mês atual.
+  // Cliente novo = empresa que teve sua PRIMEIRA venda neste mês.
+  // Regra: busca empresas com venda no mês/ano indicado, cujo vendedor bate com
+  // responsavelId (null = todos), e verifica que NÃO existia nenhuma venda dessa
+  // empresa em meses ANTERIORES.
   function clientesNovos(responsavelId: string | null, mes: number, ano: number): number {
-    // Clientes cadastrados neste mês, filtrados por responsável (null = todos)
-    const cadastradosNoMes = data.clientes.filter(c => {
-      const parts = c.criadoEm?.split('T')[0]?.split('-');
-      if (!parts) return false;
-      const mesmoPeriodo = Number(parts[1]) === mes && Number(parts[0]) === ano;
-      if (!mesmoPeriodo) return false;
-      if (responsavelId !== null && c.responsavelId !== responsavelId) return false;
+    const inicioMes = `${ano}-${String(mes).padStart(2, '0')}-01`;
+    const fimMes = mes === 12
+      ? `${ano + 1}-01-01`
+      : `${ano}-${String(mes + 1).padStart(2, '0')}-01`;
+
+    // Vendas feitas neste mês, filtradas por vendedor (se informado)
+    const vendasDoMes = data.vendas.filter(v => {
+      const dentroDoMes = v.dataEmissao >= inicioMes && v.dataEmissao < fimMes;
+      if (!dentroDoMes) return false;
+      if (responsavelId !== null && v.vendedorId !== responsavelId) return false;
       return true;
     });
 
-    // Início do mês atual (para verificar se há vendas ANTERIORES)
-    const inicioMes = `${ano}-${String(mes).padStart(2, '0')}-01`;
+    // Empresas únicas que compraram neste mês
+    const empresasDoMes = [...new Set(
+      vendasDoMes.map(v => v.clienteNome?.toLowerCase().trim()).filter(Boolean)
+    )];
 
-    return cadastradosNoMes.filter(c => {
-      // Verifica se existe alguma venda para esta empresa com data < início do mês
+    // Conta apenas as empresas cuja primeira venda foi neste mês
+    return empresasDoMes.filter(empresa => {
       const temVendaAnterior = data.vendas.some(v => {
-        const mesmaEmpresa = v.clienteNome?.toLowerCase().trim() === c.empresa?.toLowerCase().trim();
-        const dataAnterior = v.dataEmissao < inicioMes;
-        return mesmaEmpresa && dataAnterior;
+        const mesmaEmpresa = v.clienteNome?.toLowerCase().trim() === empresa;
+        const anterior = v.dataEmissao < inicioMes;
+        return mesmaEmpresa && anterior;
       });
       return !temVendaAnterior;
     }).length;
