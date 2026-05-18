@@ -484,6 +484,17 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
 }
 
 // ─── Tipos financeiros ────────────────────────────────────────────────────────
+interface MesPublicado {
+  id: string;
+  mesChave: string;
+  mes: number;
+  ano: number;
+  totalReceitas: number;
+  totalDespesas: number;
+  saldo: number;
+  publicadoEm: string;
+}
+
 interface LancamentoFinanceiro {
   id: string;
   tipo: 'receita' | 'despesa';
@@ -515,7 +526,7 @@ interface PagamentoStatus {
 }
 
 // ─── Componente Financeiro ─────────────────────────────────────────────────────
-function FinanceiroTab() {
+function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
   const { data } = useApp();
   const vendedores = data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor');
 
@@ -533,6 +544,8 @@ function FinanceiroTab() {
   });
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [filtroMes, setFiltroMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+  const [publicandoMes, setPublicandoMes] = useState(false);
+  const [confirmPublicarOpen, setConfirmPublicarOpen] = useState(false);
 
   // Estado do dialog de edição de salário
   const [salarioDialogOpen, setSalarioDialogOpen] = useState(false);
@@ -660,6 +673,45 @@ function FinanceiroTab() {
     const [y, m] = filtroMes.split('-');
     return new Date(`${y}-${m}-28T12:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' });
   })();
+
+  // Avança para o próximo mês
+  const proximoMes = (() => {
+    const [y, m] = filtroMes.split('-').map(Number);
+    const proximo = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+    return proximo;
+  })();
+
+  const publicarFinanceiro = async () => {
+    setPublicandoMes(true);
+    try {
+      const totalRec = lancamentos.filter(l => l.data.startsWith(filtroMes) && l.tipo === 'receita').reduce((s, l) => s + l.valor, 0);
+      const totalDesp = lancamentos.filter(l => l.data.startsWith(filtroMes) && l.tipo === 'despesa').reduce((s, l) => s + l.valor, 0);
+      const [mesNum, anoNum] = filtroMes.split('-').map(Number).reverse();
+
+      const { error } = await supabase.from('financeiro_meses_publicados').upsert({
+        mes_chave: filtroMes,
+        mes: anoNum === undefined ? mesNum : parseInt(filtroMes.split('-')[1]),
+        ano: parseInt(filtroMes.split('-')[0]),
+        total_receitas: totalRec,
+        total_despesas: totalDesp,
+        saldo: totalRec - totalDesp,
+      }, { onConflict: 'mes_chave' });
+
+      if (error) { toast.error('Erro ao publicar financeiro'); return; }
+
+      toast.success(`Financeiro de ${MESES[parseInt(filtroMes.split('-')[1]) - 1]} publicado!`);
+      setConfirmPublicarOpen(false);
+      // Avança automaticamente para o próximo mês
+      setFiltroMes(proximoMes);
+      // Notifica o pai para atualizar o histórico e voltar para a lista
+      onPublicar?.();
+    } catch (err) {
+      console.error(err);
+      toast.error('Erro ao publicar financeiro');
+    } finally {
+      setPublicandoMes(false);
+    }
+  };
 
   const openNew = () => {
     setForm({ tipo: 'receita', categoria: '', descricao: '', valor: '', data: new Date().toISOString().slice(0, 10) });
@@ -896,7 +948,7 @@ function FinanceiroTab() {
         )}
       </div>
 
-      {/* Filtro + Botão lançamentos */}
+      {/* Filtro + Botões */}
       <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
         <div className="flex items-center gap-2">
           <CalendarDays className="w-4 h-4 text-muted-foreground" />
@@ -907,9 +959,20 @@ function FinanceiroTab() {
             className="bg-background border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
-        <Button size="sm" onClick={openNew}>
-          <Plus className="w-4 h-4 mr-1.5" /> Novo Lançamento
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setConfirmPublicarOpen(true)}
+            className="text-primary border-primary/40 hover:bg-primary/5"
+          >
+            <CheckCircle2 className="w-4 h-4 mr-1.5" />
+            Publicar {MESES[parseInt(filtroMes.split('-')[1]) - 1]}
+          </Button>
+          <Button size="sm" onClick={openNew}>
+            <Plus className="w-4 h-4 mr-1.5" /> Novo Lançamento
+          </Button>
+        </div>
       </div>
 
       {/* Lista de lançamentos */}
@@ -1126,6 +1189,257 @@ function FinanceiroTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Dialog confirmar publicação do mês */}
+      <Dialog open={confirmPublicarOpen} onOpenChange={setConfirmPublicarOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-primary" /> Publicar Financeiro
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Você está prestes a publicar o fechamento financeiro de{' '}
+              <strong className="text-foreground">{MESES[parseInt(filtroMes.split('-')[1]) - 1]} de {filtroMes.split('-')[0]}</strong>.
+            </p>
+            <div className="bg-muted/50 rounded-lg p-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Receitas</span>
+                <span className="font-semibold text-green-700">
+                  {formatCurrency(lancamentos.filter(l => l.data.startsWith(filtroMes) && l.tipo === 'receita').reduce((s, l) => s + l.valor, 0))}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Despesas</span>
+                <span className="font-semibold text-red-500">
+                  {formatCurrency(lancamentos.filter(l => l.data.startsWith(filtroMes) && l.tipo === 'despesa').reduce((s, l) => s + l.valor, 0))}
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-border pt-2">
+                <span className="text-muted-foreground font-medium">Saldo</span>
+                <span className={`font-bold ${(totalReceitas - totalDespesas) >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                  {formatCurrency(totalReceitas - totalDespesas)}
+                </span>
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Após publicar, o financeiro avança automaticamente para{' '}
+              <strong>{MESES[parseInt(proximoMes.split('-')[1]) - 1]} de {proximoMes.split('-')[0]}</strong>.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmPublicarOpen(false)}>Cancelar</Button>
+            <Button onClick={publicarFinanceiro} disabled={publicandoMes}>
+              {publicandoMes ? (
+                <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin mr-2" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 mr-2" />
+              )}
+              Publicar e Avançar para {MESES[parseInt(proximoMes.split('-')[1]) - 1]}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ─── Visualizador de financeiro de um mês específico (somente leitura) ────────
+function FinanceiroMesViewer({ mesPublicado, onBack }: { mesPublicado: MesPublicado; onBack: () => void }) {
+  const { data } = useApp();
+  const mesChave = mesPublicado.mesChave;
+  const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>([]);
+  const [salarios, setSalarios] = useState<SalarioVendedor[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function carregar() {
+      setLoading(true);
+      const [{ data: lancs }, { data: sals }] = await Promise.all([
+        supabase.from('financeiro_lancamentos').select('*').like('data', `${mesChave}%`).order('data', { ascending: false }),
+        supabase.from('financeiro_salarios').select('*').eq('mes_comissao', mesChave),
+      ]);
+      setLancamentos((lancs || []).map(r => ({
+        id: r.id, tipo: r.tipo as 'receita' | 'despesa',
+        categoria: r.categoria, descricao: r.descricao,
+        valor: Number(r.valor), data: r.data,
+      })));
+      setSalarios((sals || []).map(r => ({
+        userId: r.user_id, fixo: Number(r.fixo),
+        comissao: Number(r.comissao), mesComissao: r.mes_comissao,
+      })));
+      setLoading(false);
+    }
+    carregar();
+  }, [mesChave]);
+
+  const totalReceitas = lancamentos.filter(l => l.tipo === 'receita').reduce((s, l) => s + l.valor, 0);
+  const totalDespesas = lancamentos.filter(l => l.tipo === 'despesa').reduce((s, l) => s + l.valor, 0);
+  const saldo = totalReceitas - totalDespesas;
+
+  const getNomeUsuario = (userId: string) => data.users.find(u => u.id === userId)?.name ?? `Usuário ${userId}`;
+
+  const remuneracaoEquipe = salarios
+    .filter(s => s.fixo > 0 || s.comissao > 0)
+    .map(s => ({ userId: s.userId, nome: getNomeUsuario(s.userId), fixo: s.fixo, comissao: s.comissao }))
+    .sort((a, b) => (b.fixo + b.comissao) - (a.fixo + a.comissao));
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5 text-muted-foreground">
+          <ArrowLeft className="w-4 h-4" /> Voltar
+        </Button>
+        <div>
+          <h2 className="text-lg font-bold text-foreground">
+            Financeiro — {MESES[mesPublicado.mes - 1]} de {mesPublicado.ano}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Publicado em {new Date(mesPublicado.publicadoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
+          </p>
+        </div>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="p-2 rounded-lg bg-green-500/10">
+                <TrendingUp className="w-4 h-4 text-green-600" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Receitas</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{formatCurrency(totalReceitas)}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="p-2 rounded-lg bg-red-500/10">
+                <TrendingDown className="w-4 h-4 text-red-500" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Despesas</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{formatCurrency(totalDespesas)}</p>
+          </CardContent>
+        </Card>
+        <Card className={`border-2 ${saldo >= 0 ? 'border-green-500/40' : 'border-red-500/40'}`}>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-3 mb-2">
+              <div className={`p-2 rounded-lg ${saldo >= 0 ? 'bg-green-500/10' : 'bg-red-500/10'}`}>
+                <Wallet className={`w-4 h-4 ${saldo >= 0 ? 'text-green-600' : 'text-red-500'}`} />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Saldo</p>
+            </div>
+            <p className={`text-2xl font-bold ${saldo >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+              {saldo >= 0 ? '+' : ''}{formatCurrency(saldo)}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Remuneração da equipe */}
+      {remuneracaoEquipe.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary" /> Remuneração da Equipe
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="divide-y divide-border">
+              {remuneracaoEquipe.map(s => {
+                const user = data.users.find(u => u.id === s.userId);
+                const total = s.fixo + s.comissao;
+                return (
+                  <div key={s.userId} className="flex items-center gap-3 px-5 py-3.5">
+                    <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 overflow-hidden bg-primary">
+                      {user?.avatar
+                        ? <img src={user.avatar} alt={s.nome} className="w-full h-full object-cover" />
+                        : <span className="text-white font-bold text-xs">{s.nome.charAt(0)}</span>
+                      }
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-foreground">{s.nome}</p>
+                      <div className="flex items-center gap-3 mt-0.5">
+                        {s.fixo > 0 && <span className="text-xs text-muted-foreground">Fixo: {formatCurrency(s.fixo)}</span>}
+                        {s.comissao > 0 && <span className="text-xs text-green-700">Comissão: {formatCurrency(s.comissao)}</span>}
+                      </div>
+                    </div>
+                    <p className="text-sm font-bold text-foreground shrink-0">{formatCurrency(total)}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Lista de lançamentos */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <FileText className="w-4 h-4 text-primary" /> Lançamentos do Mês
+          </CardTitle>
+        </CardHeader>
+        {lancamentos.length === 0 ? (
+          <CardContent className="p-8 text-center text-muted-foreground text-sm">
+            Nenhum lançamento neste mês
+          </CardContent>
+        ) : (
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40">
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Tipo</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Descrição</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground hidden sm:table-cell">Categoria</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground hidden md:table-cell">Data</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground">Valor</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {lancamentos.map(l => (
+                    <tr key={l.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="px-4 py-3">
+                        {l.tipo === 'receita' ? (
+                          <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-500/10 text-green-700 font-medium">
+                            <CheckCircle2 className="w-3 h-3" /> Receita
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-red-500/10 text-red-600 font-medium">
+                            <XCircle className="w-3 h-3" /> Despesa
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-foreground">{l.descricao}</td>
+                      <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">{l.categoria}</td>
+                      <td className="px-4 py-3 text-muted-foreground hidden md:table-cell">
+                        {new Date(l.data + 'T12:00:00').toLocaleDateString('pt-BR')}
+                      </td>
+                      <td className={`px-4 py-3 text-right font-bold ${l.tipo === 'receita' ? 'text-green-700' : 'text-red-500'}`}>
+                        {l.tipo === 'despesa' ? '- ' : '+ '}{formatCurrency(l.valor)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        )}
+      </Card>
     </div>
   );
 }
@@ -1197,7 +1511,32 @@ export default function Gestao() {
   const [relatorioAberto, setRelatorioAberto] = useState<Relatorio | null>(null);
   const [financeiroDesbloqueado, setFinanceiroDesbloqueado] = useState(false);
   const [relatoriosDesbloqueado, setRelatoriosDesbloqueado] = useState(false);
+  const [mesesPublicados, setMesesPublicados] = useState<MesPublicado[]>([]);
+  const [mesFinanceiroAberto, setMesFinanceiroAberto] = useState<MesPublicado | null>(null);
+  const [financeiroAbaModo, setFinanceiroAbaModo] = useState<'historico' | 'atual'>('historico');
   const [abaAtiva, setAbaAtiva] = useState('dashboard');
+
+  // Carrega meses publicados ao abrir o financeiro
+  const carregarMesesPublicados = async () => {
+    const { data: rows } = await supabase
+      .from('financeiro_meses_publicados')
+      .select('*')
+      .order('mes_chave', { ascending: false });
+    setMesesPublicados((rows || []).map(r => ({
+      id: r.id,
+      mesChave: r.mes_chave,
+      mes: r.mes,
+      ano: r.ano,
+      totalReceitas: Number(r.total_receitas),
+      totalDespesas: Number(r.total_despesas),
+      saldo: Number(r.saldo),
+      publicadoEm: r.publicado_em,
+    })));
+  };
+
+  useEffect(() => {
+    if (financeiroDesbloqueado) carregarMesesPublicados();
+  }, [financeiroDesbloqueado]);
 
   // Gerenciamento de foto de perfil
   const [avatarDialogUserId, setAvatarDialogUserId] = useState<string | null>(null);
@@ -1356,6 +1695,8 @@ export default function Gestao() {
       <Tabs value={abaAtiva} onValueChange={v => {
         if (abaAtiva === 'financeiro' && v !== 'financeiro') {
           setFinanceiroDesbloqueado(false);
+          setFinanceiroAbaModo('historico');
+          setMesFinanceiroAberto(null);
         }
         if (abaAtiva === 'relatorios' && v !== 'relatorios') {
           setRelatoriosDesbloqueado(false);
@@ -1647,10 +1988,93 @@ export default function Gestao() {
 
         {/* FINANCEIRO */}
         <TabsContent value="financeiro">
-          {financeiroDesbloqueado ? (
-            <FinanceiroTab />
-          ) : (
+          {!financeiroDesbloqueado ? (
             <FinanceiroSenha onSuccess={() => setFinanceiroDesbloqueado(true)} />
+          ) : financeiroAbaModo === 'atual' ? (
+            <div className="space-y-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setFinanceiroAbaModo('historico')}
+                className="gap-1.5 text-muted-foreground"
+              >
+                <ArrowLeft className="w-4 h-4" /> Voltar ao Histórico
+              </Button>
+              <FinanceiroTab onPublicar={() => { setFinanceiroAbaModo('historico'); carregarMesesPublicados(); }} />
+            </div>
+          ) : mesFinanceiroAberto ? (
+            <FinanceiroMesViewer
+              mesPublicado={mesFinanceiroAberto}
+              onBack={() => setMesFinanceiroAberto(null)}
+            />
+          ) : (
+            <div className="space-y-4">
+              {/* Botão para acessar o mês atual */}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="text-sm text-muted-foreground">
+                  {mesesPublicados.length} {mesesPublicados.length === 1 ? 'mês publicado' : 'meses publicados'}
+                </p>
+                <Button
+                  size="sm"
+                  onClick={() => setFinanceiroAbaModo('atual')}
+                >
+                  <DollarSign className="w-4 h-4 mr-1.5" />
+                  Financeiro {MESES[MONTH - 1]} (Atual)
+                </Button>
+              </div>
+
+              {/* Lista de meses publicados */}
+              {mesesPublicados.length === 0 ? (
+                <Card>
+                  <CardContent className="p-12 text-center">
+                    <PiggyBank className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+                    <p className="text-muted-foreground font-medium">Nenhum mês publicado ainda</p>
+                    <p className="text-sm text-muted-foreground/70 mt-1">
+                      Use o botão "Financeiro {MESES[MONTH - 1]} (Atual)" para lançar e publicar o fechamento do mês.
+                    </p>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="space-y-3">
+                  {mesesPublicados.map(mp => (
+                    <Card
+                      key={mp.id}
+                      className="cursor-pointer hover:shadow-md transition-shadow"
+                      onClick={() => setMesFinanceiroAberto(mp)}
+                    >
+                      <CardContent className="p-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <div className="p-2.5 rounded-lg bg-primary/10">
+                              <DollarSign className="w-5 h-5 text-primary" />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-foreground">
+                                Financeiro — {MESES[mp.mes - 1]} de {mp.ano}
+                              </p>
+                              <p className="text-xs text-muted-foreground mt-0.5">
+                                Publicado em {new Date(mp.publicadoEm).toLocaleDateString('pt-BR')}
+                                {' · '}
+                                Receitas: {formatCurrency(mp.totalReceitas)} · Despesas: {formatCurrency(mp.totalDespesas)}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <div className="text-right hidden sm:block">
+                              <p className={`text-sm font-bold ${mp.saldo >= 0 ? 'text-green-600' : 'text-red-500'}`}>
+                                {mp.saldo >= 0 ? '+' : ''}{formatCurrency(mp.saldo)}
+                              </p>
+                              <p className="text-xs text-muted-foreground">saldo</p>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </TabsContent>
 
