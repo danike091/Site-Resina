@@ -133,25 +133,24 @@ export default function Leads() {
     setDetailOpen(false);
   };
 
-  // Detecta duplicados: verifica se a empresa já existe em leads ou clientes
-  // Busca parcial: "CBS" encontra "CBS ELOS", "CBS Plásticos", etc.
+  // Detecta duplicados: verifica se a empresa já existe em leads ou clientes (correspondência exata)
   function detectarDuplicado(nomeEmpresa: string, ignorarLeadId?: string): { tipo: 'lead' | 'cliente'; empresa: string; responsavel: string } | null {
     if (!nomeEmpresa.trim() || nomeEmpresa.trim().length < 3) return null;
     const q = nomeEmpresa.toLowerCase().trim();
 
-    // Verifica nos leads existentes
+    // Verifica nos leads existentes (nome exato)
     const leadDup = data.leads.find(l => {
       if (ignorarLeadId && l.id === ignorarLeadId) return false;
-      return l.empresa?.toLowerCase().includes(q) || q.includes(l.empresa?.toLowerCase().trim());
+      return l.empresa?.toLowerCase().trim() === q;
     });
     if (leadDup) {
       const responsavel = data.users.find(u => u.id === leadDup.responsavelId)?.name.split(' ')[0] || 'alguém';
       return { tipo: 'lead', empresa: leadDup.empresa, responsavel };
     }
 
-    // Verifica nos clientes existentes
+    // Verifica nos clientes existentes (nome exato)
     const clienteDup = data.clientes.find(c =>
-      c.empresa?.toLowerCase().includes(q) || q.includes(c.empresa?.toLowerCase().trim())
+      c.empresa?.toLowerCase().trim() === q
     );
     if (clienteDup) {
       const responsavel = data.users.find(u => u.id === clienteDup.responsavelId)?.name.split(' ')[0] || 'alguém';
@@ -803,7 +802,7 @@ export default function Leads() {
           </ScrollArea>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={!isEditing && !!duplicadoLead}>
+            <Button onClick={handleSave}>
               {isEditing ? 'Salvar Alterações' : 'Criar Lead'}
             </Button>
           </DialogFooter>
