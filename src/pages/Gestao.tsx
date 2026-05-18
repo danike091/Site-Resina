@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { User, Relatorio } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -64,15 +64,41 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
     faturamento: v.reais,
   }));
 
-  // Carrega dados financeiros do mês deste relatório do localStorage
   const mesChave = `${rel.ano}-${String(rel.mes).padStart(2, '0')}`;
-  const lancamentosMes: LancamentoFinanceiro[] = (() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      const todos: LancamentoFinanceiro[] = raw ? JSON.parse(raw) : [];
-      return todos.filter(l => l.data.startsWith(mesChave));
-    } catch { return []; }
-  })();
+  const [lancamentosMes, setLancamentosMes] = useState<LancamentoFinanceiro[]>([]);
+  const [salariosMes, setSalariosMes] = useState<SalarioVendedor[]>([]);
+  const [loadingRelFin, setLoadingRelFin] = useState(true);
+
+  useEffect(() => {
+    async function carregarDadosFinanceiros() {
+      setLoadingRelFin(true);
+      try {
+        const [{ data: lancs }, { data: sals }] = await Promise.all([
+          supabase.from('financeiro_lancamentos').select('*').like('data', `${mesChave}%`),
+          supabase.from('financeiro_salarios').select('*').eq('mes_comissao', mesChave),
+        ]);
+        setLancamentosMes((lancs || []).map(r => ({
+          id: r.id,
+          tipo: r.tipo as 'receita' | 'despesa',
+          categoria: r.categoria,
+          descricao: r.descricao,
+          valor: Number(r.valor),
+          data: r.data,
+        })));
+        setSalariosMes((sals || []).map(r => ({
+          userId: r.user_id,
+          fixo: Number(r.fixo),
+          comissao: Number(r.comissao),
+          mesComissao: r.mes_comissao,
+        })));
+      } catch (err) {
+        console.error('Erro ao carregar financeiro do relatório:', err);
+      } finally {
+        setLoadingRelFin(false);
+      }
+    }
+    carregarDadosFinanceiros();
+  }, [mesChave]);
 
   // Busca o nome de qualquer usuário (vendedor ou gestor) pelo ID
   const getNomeUsuario = (userId: string): string => {
@@ -82,18 +108,9 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
     return doRel?.nome ?? `Usuário ${userId}`;
   };
 
-  // Monta remuneração combinando duas fontes:
-  // 1) STORAGE_SALARIOS_KEY — salários configurados manualmente para o mês
-  // 2) lançamentos [AUTO] — gerados ao marcar "Pago"
+  // Monta remuneração combinando salários do banco + lançamentos [AUTO]
   const remuneracaoEquipe: { userId: string; nome: string; fixo: number; comissao: number }[] = (() => {
-    const salariosSalvos: SalarioVendedor[] = (() => {
-      try {
-        const raw = localStorage.getItem(STORAGE_SALARIOS_KEY);
-        const todos: SalarioVendedor[] = raw ? JSON.parse(raw) : [];
-        return todos.filter(s => s.mesComissao === mesChave && (s.fixo > 0 || s.comissao > 0));
-      } catch { return []; }
-    })();
-
+    const salariosSalvos = salariosMes.filter(s => s.fixo > 0 || s.comissao > 0);
     const idsJaAdicionados = new Set(salariosSalvos.map(s => s.userId));
     const remuAll = [...salariosSalvos.map(s => ({
       userId: s.userId,
@@ -146,6 +163,17 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
 
   // Indica se há algum dado financeiro registrado neste mês
   const temFinanceiro = lancamentosMes.length > 0 || remuneracaoEquipe.length > 0;
+
+  if (loadingRelFin) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-muted-foreground">Carregando relatório...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -469,9 +497,6 @@ const CATEGORIAS_RECEITA = ['Comissão', 'Bônus', 'Outros'];
 const CATEGORIAS_DESPESA = ['Aluguel', 'Salários', 'Marketing', 'Operacional', 'Impostos', 'Outros'];
 
 const FINANCEIRO_SENHA = '56969826899';
-const STORAGE_KEY = 'financeiro_lancamentos';
-const STORAGE_SALARIOS_KEY = 'financeiro_salarios';
-const STORAGE_PAGAMENTOS_KEY = 'financeiro_pagamentos';
 
 // ID do Juan — caixa da empresa (recebe todas as comissões e arca com as despesas)
 const JUAN_USER_ID = '1';
@@ -489,53 +514,15 @@ interface PagamentoStatus {
   pago: boolean;
 }
 
-function getPagamentos(): PagamentoStatus[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_PAGAMENTOS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function savePagamentos(items: PagamentoStatus[]) {
-  localStorage.setItem(STORAGE_PAGAMENTOS_KEY, JSON.stringify(items));
-}
-
-function getLancamentos(): LancamentoFinanceiro[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveLancamentos(items: LancamentoFinanceiro[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-}
-
-function getSalarios(): SalarioVendedor[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_SALARIOS_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveSalarios(items: SalarioVendedor[]) {
-  localStorage.setItem(STORAGE_SALARIOS_KEY, JSON.stringify(items));
-}
-
 // ─── Componente Financeiro ─────────────────────────────────────────────────────
 function FinanceiroTab() {
   const { data } = useApp();
   const vendedores = data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor');
 
-  const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>(getLancamentos);
-  const [salarios, setSalariosState] = useState<SalarioVendedor[]>(getSalarios);
-  const [pagamentos, setPagamentosState] = useState<PagamentoStatus[]>(getPagamentos);
+  const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>([]);
+  const [salarios, setSalariosState] = useState<SalarioVendedor[]>([]);
+  const [pagamentos, setPagamentosState] = useState<PagamentoStatus[]>([]);
+  const [loadingFin, setLoadingFin] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState({
     tipo: 'receita' as 'receita' | 'despesa',
@@ -552,6 +539,44 @@ function FinanceiroTab() {
   const [salarioEditUserId, setSalarioEditUserId] = useState('');
   const [salarioFixoInput, setSalarioFixoInput] = useState('');
   const [comissaoInput, setComissaoInput] = useState('');
+
+  // Carrega dados do banco
+  const carregarFinanceiro = async () => {
+    setLoadingFin(true);
+    try {
+      const [{ data: lancs }, { data: sals }, { data: pags }] = await Promise.all([
+        supabase.from('financeiro_lancamentos').select('*').order('data', { ascending: false }),
+        supabase.from('financeiro_salarios').select('*'),
+        supabase.from('financeiro_pagamentos').select('*'),
+      ]);
+      setLancamentos((lancs || []).map(r => ({
+        id: r.id,
+        tipo: r.tipo as 'receita' | 'despesa',
+        categoria: r.categoria,
+        descricao: r.descricao,
+        valor: Number(r.valor),
+        data: r.data,
+      })));
+      setSalariosState((sals || []).map(r => ({
+        userId: r.user_id,
+        fixo: Number(r.fixo),
+        comissao: Number(r.comissao),
+        mesComissao: r.mes_comissao,
+      })));
+      setPagamentosState((pags || []).map(r => ({
+        userId: r.user_id,
+        mes: r.mes,
+        pago: r.pago,
+      })));
+    } catch (err) {
+      console.error('Erro ao carregar financeiro:', err);
+      toast.error('Erro ao carregar dados financeiros');
+    } finally {
+      setLoadingFin(false);
+    }
+  };
+
+  useEffect(() => { carregarFinanceiro(); }, []);
 
   const lancamentosFiltrados = lancamentos.filter(l => l.data.startsWith(filtroMes));
 
@@ -572,48 +597,42 @@ function FinanceiroTab() {
     return pagamentos.some(p => p.userId === userId && p.mes === filtroMes && p.pago);
   };
 
-  const togglePagamento = (userId: string, pagar: boolean) => {
-    const sem = pagamentos.filter(p => !(p.userId === userId && p.mes === filtroMes));
-    const novos = [...sem, { userId, mes: filtroMes, pago: pagar }];
-    setPagamentosState(novos);
-    savePagamentos(novos);
+  const togglePagamento = async (userId: string, pagar: boolean) => {
     const nome = vendedores.find(v => v.id === userId)?.name ?? 'Vendedor';
 
+    // Salva status no banco (upsert)
+    await supabase.from('financeiro_pagamentos').upsert(
+      { user_id: userId, mes: filtroMes, pago: pagar },
+      { onConflict: 'user_id,mes' }
+    );
+
     if (pagar) {
-      // Lança automaticamente uma despesa de salário ao marcar como pago
       const sal = getSalarioVendedor(userId);
       const totalSal = sal.fixo + sal.comissao;
       if (totalSal > 0) {
         const dataLanc = `${filtroMes}-28`;
-        // Remove lançamento anterior deste vendedor neste mês (se houver) para evitar duplicatas
+        const lancId = `sal-${userId}-${filtroMes}`;
         const PREFIXO_AUTO = `[AUTO] Salário/Comissão — ${nome}`;
-        const semAntigo = lancamentos.filter(l =>
-          !(l.descricao === PREFIXO_AUTO && l.data === dataLanc && l.tipo === 'despesa')
-        );
-        const novoLanc: LancamentoFinanceiro = {
-          id: `sal-${userId}-${filtroMes}`,
+        // Remove duplicata se houver e insere novo
+        await supabase.from('financeiro_lancamentos').delete().eq('id', lancId);
+        await supabase.from('financeiro_lancamentos').insert({
+          id: lancId,
           tipo: 'despesa',
           categoria: 'Salários',
           descricao: PREFIXO_AUTO,
           valor: totalSal,
           data: dataLanc,
-        };
-        const atualizados = [novoLanc, ...semAntigo];
-        setLancamentos(atualizados);
-        saveLancamentos(atualizados);
+        });
       }
       toast.success(`Pagamento de ${nome} confirmado! Despesa lançada automaticamente.`);
     } else {
       // Remove o lançamento automático ao desmarcar como pago
-      const dataLanc = `${filtroMes}-28`;
-      const PREFIXO_AUTO = `[AUTO] Salário/Comissão — ${nome}`;
-      const semLanc = lancamentos.filter(l =>
-        !(l.descricao === PREFIXO_AUTO && l.data === dataLanc && l.tipo === 'despesa' && l.id === `sal-${userId}-${filtroMes}`)
-      );
-      setLancamentos(semLanc);
-      saveLancamentos(semLanc);
+      const lancId = `sal-${userId}-${filtroMes}`;
+      await supabase.from('financeiro_lancamentos').delete().eq('id', lancId);
       toast(`Pagamento de ${nome} marcado como não pago`);
     }
+
+    await carregarFinanceiro();
   };
 
   const openSalarioDialog = (userId: string) => {
@@ -624,16 +643,16 @@ function FinanceiroTab() {
     setSalarioDialogOpen(true);
   };
 
-  const salvarSalario = () => {
+  const salvarSalario = async () => {
     const fixo = parseFloat(salarioFixoInput.replace(',', '.')) || 0;
     const comissao = parseFloat(comissaoInput.replace(',', '.')) || 0;
-    const atualizado = salarios.filter(s => !(s.userId === salarioEditUserId && s.mesComissao === filtroMes));
-    const novo: SalarioVendedor = { userId: salarioEditUserId, fixo, comissao, mesComissao: filtroMes };
-    const novos = [...atualizado, novo];
-    setSalariosState(novos);
-    saveSalarios(novos);
+    await supabase.from('financeiro_salarios').upsert(
+      { user_id: salarioEditUserId, fixo, comissao, mes_comissao: filtroMes },
+      { onConflict: 'user_id,mes_comissao' }
+    );
     setSalarioDialogOpen(false);
     toast.success('Remuneração atualizada!');
+    await carregarFinanceiro();
   };
 
   // Dia de pagamento: 28 do mês do filtro
@@ -648,66 +667,71 @@ function FinanceiroTab() {
   };
 
   // Desconta (ou devolve) um valor da comissão do Juan no mês do lançamento
-  const ajustarComissaoJuan = (mesDaData: string, delta: number, salariosBase?: SalarioVendedor[]) => {
-    const base = salariosBase ?? salarios;
-    const atual = base.find(s => s.userId === JUAN_USER_ID && s.mesComissao === mesDaData);
+  const ajustarComissaoJuan = async (mesDaData: string, delta: number) => {
+    const atual = salarios.find(s => s.userId === JUAN_USER_ID && s.mesComissao === mesDaData);
     const comissaoAtual = atual?.comissao ?? 0;
     const novaComissao = Math.max(0, comissaoAtual + delta);
-    const semJuan = base.filter(s => !(s.userId === JUAN_USER_ID && s.mesComissao === mesDaData));
     const fixo = atual?.fixo ?? 0;
-    const novos = [...semJuan, { userId: JUAN_USER_ID, fixo, comissao: novaComissao, mesComissao: mesDaData }];
-    setSalariosState(novos);
-    saveSalarios(novos);
-    return novaComissao;
+    await supabase.from('financeiro_salarios').upsert(
+      { user_id: JUAN_USER_ID, fixo, comissao: novaComissao, mes_comissao: mesDaData },
+      { onConflict: 'user_id,mes_comissao' }
+    );
   };
 
-  const salvar = () => {
+  const salvar = async () => {
     if (!form.descricao.trim() || !form.valor || !form.categoria) {
       toast.error('Preencha todos os campos obrigatórios');
       return;
     }
     const valor = parseFloat(form.valor.replace(',', '.'));
-    const mesLanc = form.data.slice(0, 7); // "YYYY-MM"
-    const novo: LancamentoFinanceiro = {
+    const mesLanc = form.data.slice(0, 7);
+    const { error } = await supabase.from('financeiro_lancamentos').insert({
       id: Date.now().toString(),
       tipo: form.tipo,
       categoria: form.categoria,
       descricao: form.descricao.trim(),
       valor,
       data: form.data,
-    };
-    const atualizados = [novo, ...lancamentos];
-    setLancamentos(atualizados);
-    saveLancamentos(atualizados);
+    });
+    if (error) { toast.error('Erro ao salvar lançamento'); return; }
     setFormOpen(false);
 
     if (form.tipo === 'despesa') {
-      // Desconta da comissão do Juan no mês do lançamento
-      ajustarComissaoJuan(mesLanc, -valor);
+      await ajustarComissaoJuan(mesLanc, -valor);
       toast.success(`Despesa lançada! Comissão do Juan ajustada automaticamente.`);
     } else {
       toast.success('Receita lançada com sucesso!');
     }
+    await carregarFinanceiro();
   };
 
-  const excluir = (id: string) => {
+  const excluir = async (id: string) => {
     const lanc = lancamentos.find(l => l.id === id);
-    const atualizados = lancamentos.filter(l => l.id !== id);
-    setLancamentos(atualizados);
-    saveLancamentos(atualizados);
+    await supabase.from('financeiro_lancamentos').delete().eq('id', id);
     setDeleteId(null);
 
     if (lanc && lanc.tipo === 'despesa') {
-      // Devolve o valor à comissão do Juan ao excluir uma despesa
       const mesLanc = lanc.data.slice(0, 7);
-      ajustarComissaoJuan(mesLanc, +lanc.valor);
+      await ajustarComissaoJuan(mesLanc, +lanc.valor);
       toast.success('Despesa excluída. Comissão do Juan restaurada.');
     } else {
       toast.success('Lançamento excluído');
     }
+    await carregarFinanceiro();
   };
 
   const categorias = form.tipo === 'receita' ? CATEGORIAS_RECEITA : CATEGORIAS_DESPESA;
+
+  if (loadingFin) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-muted-foreground">Carregando dados financeiros...</p>
+        </div>
+      </div>
+    );
+  }
 
   const saldoMes = totalReceitas - totalDespesas;
 
