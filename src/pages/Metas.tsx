@@ -226,50 +226,45 @@ export default function Metas() {
       {/* Follow ups atrasados */}
       {followupsAtrasados.length > 0 && (
         <section>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-destructive" />
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 text-destructive" />
               Follow-ups Atrasados
-              <Badge variant="destructive" className="text-xs">{followupsAtrasados.length}</Badge>
+              <Badge variant="destructive" className="text-xs px-1.5 py-0">{followupsAtrasados.length}</Badge>
             </h2>
-            <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => navigate('/leads')}>
-              Ver todos os leads <ChevronRight className="w-3.5 h-3.5 ml-1" />
+            <Button variant="ghost" size="sm" className="text-xs text-muted-foreground h-6 px-2" onClick={() => navigate('/leads')}>
+              Ver leads <ChevronRight className="w-3 h-3 ml-0.5" />
             </Button>
           </div>
-          <Card>
+          <Card className="border-destructive/20">
             <CardContent className="p-0">
-              <div className="divide-y divide-border">
-                {followupsAtrasados.map(lead => (
-                  <div
-                    key={lead.id}
-                    className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 transition-colors cursor-pointer"
-                    onClick={() => navigate('/leads')}
-                  >
-                    <div className="shrink-0 p-2 rounded-lg bg-destructive/10">
-                      <Building2 className="w-4 h-4 text-destructive" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">{lead.empresa}</p>
-                      {lead.proximaAcao && (
-                        <p className="text-xs text-muted-foreground truncate mt-0.5">{lead.proximaAcao}</p>
-                      )}
-                      {currentUser?.role === 'gestor' && (
-                        <p className="text-xs text-muted-foreground truncate">Resp.: {lead.responsavelNome}</p>
-                      )}
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className="flex items-center gap-1 justify-end">
+              <div className="overflow-y-auto max-h-44" style={{ scrollbarWidth: 'thin' }}>
+                <div className="divide-y divide-border">
+                  {followupsAtrasados.map(lead => (
+                    <div
+                      key={lead.id}
+                      className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40 transition-colors cursor-pointer"
+                      onClick={() => navigate('/leads')}
+                    >
+                      <Building2 className="w-3.5 h-3.5 text-destructive shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium text-foreground truncate">{lead.empresa}</p>
+                        {lead.proximaAcao && (
+                          <p className="text-xs text-muted-foreground truncate">{lead.proximaAcao}</p>
+                        )}
+                        {currentUser?.role === 'gestor' && (
+                          <p className="text-xs text-muted-foreground truncate">{lead.responsavelNome}</p>
+                        )}
+                      </div>
+                      <div className="shrink-0 flex items-center gap-1">
                         <Clock className="w-3 h-3 text-destructive" />
-                        <span className="text-xs font-semibold text-destructive">
-                          {lead.diasAtraso === 0 ? 'Hoje' : `${lead.diasAtraso}d atraso`}
+                        <span className="text-xs font-medium text-destructive whitespace-nowrap">
+                          {lead.diasAtraso === 0 ? 'Hoje' : `${lead.diasAtraso}d`}
                         </span>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {new Date(lead.dataRetorno + 'T00:00:00').toLocaleDateString('pt-BR')}
-                      </p>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </CardContent>
           </Card>
