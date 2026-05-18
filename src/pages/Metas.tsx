@@ -10,9 +10,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Target, TrendingUp, Package, Users, Eye,
-  FileText, Star, Edit, Trophy
+  FileText, Star, Edit, Trophy, AlertTriangle, Clock, Building2, ChevronRight
 } from 'lucide-react';
 import { Meta, MetaEscritorio } from '@/types';
+import { useNavigate } from 'react-router-dom';
 
 const now = new Date();
 const MONTH = now.getMonth() + 1;
@@ -84,6 +85,7 @@ function MetricCard({ label, atual, meta, icon, format = 'number', color = 'bg-p
 
 export default function Metas() {
   const { currentUser, data, updateMeta, updateMetaEscritorio, getTotalVendidoReais, getTotalVendidoKg } = useApp();
+  const navigate = useNavigate();
   const [editMetaOpen, setEditMetaOpen] = useState(false);
   const [editEscritorioOpen, setEditEscritorioOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');
@@ -183,6 +185,27 @@ export default function Metas() {
   const monthNames = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
+  // Follow ups atrasados do usuário atual
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const userLeads = data.leads.filter(l =>
+    currentUser?.role === 'gestor' ? true : l.responsavelId === currentUser?.id
+  );
+  const followupsAtrasados = userLeads
+    .filter(l => {
+      if (!l.dataRetorno) return false;
+      const d = new Date(l.dataRetorno + 'T00:00:00');
+      return d <= hoje;
+    })
+    .map(l => {
+      const d = new Date(l.dataRetorno + 'T00:00:00');
+      const diffMs = hoje.getTime() - d.getTime();
+      const diasAtraso = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+      const responsavel = data.users.find(u => u.id === l.responsavelId);
+      return { ...l, diasAtraso, responsavelNome: responsavel?.name ?? '—' };
+    })
+    .sort((a, b) => b.diasAtraso - a.diasAtraso);
+
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -199,6 +222,59 @@ export default function Metas() {
           </div>
         )}
       </div>
+
+      {/* Follow ups atrasados */}
+      {followupsAtrasados.length > 0 && (
+        <section>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-destructive" />
+              Follow-ups Atrasados
+              <Badge variant="destructive" className="text-xs">{followupsAtrasados.length}</Badge>
+            </h2>
+            <Button variant="ghost" size="sm" className="text-xs text-muted-foreground" onClick={() => navigate('/leads')}>
+              Ver todos os leads <ChevronRight className="w-3.5 h-3.5 ml-1" />
+            </Button>
+          </div>
+          <Card>
+            <CardContent className="p-0">
+              <div className="divide-y divide-border">
+                {followupsAtrasados.map(lead => (
+                  <div
+                    key={lead.id}
+                    className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 transition-colors cursor-pointer"
+                    onClick={() => navigate('/leads')}
+                  >
+                    <div className="shrink-0 p-2 rounded-lg bg-destructive/10">
+                      <Building2 className="w-4 h-4 text-destructive" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">{lead.empresa}</p>
+                      {lead.proximaAcao && (
+                        <p className="text-xs text-muted-foreground truncate mt-0.5">{lead.proximaAcao}</p>
+                      )}
+                      {currentUser?.role === 'gestor' && (
+                        <p className="text-xs text-muted-foreground truncate">Resp.: {lead.responsavelNome}</p>
+                      )}
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="flex items-center gap-1 justify-end">
+                        <Clock className="w-3 h-3 text-destructive" />
+                        <span className="text-xs font-semibold text-destructive">
+                          {lead.diasAtraso === 0 ? 'Hoje' : `${lead.diasAtraso}d atraso`}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {new Date(lead.dataRetorno + 'T00:00:00').toLocaleDateString('pt-BR')}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      )}
 
       {/* Minhas metas */}
       <section>
