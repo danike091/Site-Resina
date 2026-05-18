@@ -1,13 +1,22 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from '@/contexts/AppContext';
-import Layout from '@/components/Layout';
-import Login from '@/pages/Login';
-import Metas from '@/pages/Metas';
-import Leads from '@/pages/Leads';
-import Vendas from '@/pages/Vendas';
-import Gestao from '@/pages/Gestao';
-import Visitas from '@/pages/Visitas';
-import Scripit from '@/pages/Scripit';
+import { Spinner } from '@/components/ui/spinner';
+
+const Layout = lazy(() => import('@/components/Layout'));
+const Login = lazy(() => import('@/pages/Login'));
+const Metas = lazy(() => import('@/pages/Metas'));
+const Leads = lazy(() => import('@/pages/Leads'));
+const Vendas = lazy(() => import('@/pages/Vendas'));
+const Gestao = lazy(() => import('@/pages/Gestao'));
+const Visitas = lazy(() => import('@/pages/Visitas'));
+const Scripit = lazy(() => import('@/pages/Scripit'));
+
+const PageLoader = () => (
+  <div className="flex h-screen w-full items-center justify-center">
+    <Spinner className="size-8 text-primary" />
+  </div>
+);
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { currentUser } = useApp();
@@ -44,7 +53,9 @@ function AppRoutes() {
 export default function App() {
   return (
     <AppProvider>
-      <AppRoutes />
+      <Suspense fallback={<PageLoader />}>
+        <AppRoutes />
+      </Suspense>
     </AppProvider>
   );
 }
