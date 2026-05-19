@@ -507,8 +507,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lead.emailEnviado !== undefined)    update.email_enviado = lead.emailEnviado;
     if (lead.qualificado !== undefined)     update.qualificado = lead.qualificado;
 
-    // Otimista: atualiza local imediatamente
-    setData(d => ({ ...d, leads: d.leads.map(l => l.id === id ? { ...l, ...lead } : l) }));
+    // Otimista: atualiza local imediatamente, incluindo atualizadoEm com a data de hoje
+    const hoje = new Date().toISOString().split('T')[0];
+    setData(d => ({ ...d, leads: d.leads.map(l => l.id === id ? { ...l, ...lead, atualizadoEm: hoje } : l) }));
 
     const { error } = await supabase.from('leads').update(update).eq('id', id);
     if (error) { toast.error('Erro ao atualizar lead'); loadAll(); }
