@@ -28,6 +28,7 @@ function formatCurrency(v: number) {
 // ─── Quadro de Preços da Semana ────────────────────────────────────────────────
 interface PrecoMaterial {
   material: string;
+  tipo: 'nacional' | 'importado';
   preco: number;
 }
 
@@ -36,10 +37,17 @@ interface PrecoPublicacao {
   publicado_por: string;
 }
 
+// Tipo de entrada de edição
+interface PrecoEdicao {
+  material: string;
+  nacional: number;
+  importado: number;
+}
+
 function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
   const { currentUser } = useApp();
   const [precos, setPrecos] = useState<PrecoMaterial[]>([]);
-  const [precosEdicao, setPrecosEdicao] = useState<PrecoMaterial[]>([]);
+  const [precosEdicao, setPrecosEdicao] = useState<PrecoEdicao[]>([]);
   const [publicacao, setPublicacao] = useState<PrecoPublicacao | null>(null);
   const [loading, setLoading] = useState(true);
   const [modoEdicao, setModoEdicao] = useState(false);
@@ -53,9 +61,12 @@ function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
         supabase.from('precos_semana').select('*').order('material'),
         supabase.from('precos_semana_publicacao').select('*').eq('id', 1).maybeSingle(),
       ]);
-      const lista = MATERIAIS.map(m => {
-        const found = (rows || []).find(r => r.material === m);
-        return { material: m, preco: found ? Number(found.preco) : 0 };
+      const lista: PrecoMaterial[] = [];
+      MATERIAIS.forEach(m => {
+        const nac = (rows || []).find(r => r.material === m && r.tipo === 'nacional');
+        const imp = (rows || []).find(r => r.material === m && r.tipo === 'importado');
+        lista.push({ material: m, tipo: 'nacional', preco: nac ? Number(nac.preco) : 0 });
+        lista.push({ material: m, tipo: 'importado', preco: imp ? Number(imp.preco) : 0 });
       });
       setPrecos(lista);
       if (pub) setPublicacao(pub);
@@ -69,21 +80,28 @@ function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
   useEffect(() => { carregarPrecos(); }, []);
 
   const abrirEdicao = () => {
-    setPrecosEdicao(precos.map(p => ({ ...p })));
+    const edicao = MATERIAIS.map(m => {
+      const nac = precos.find(p => p.material === m && p.tipo === 'nacional');
+      const imp = precos.find(p => p.material === m && p.tipo === 'importado');
+      return { material: m, nacional: nac?.preco ?? 0, importado: imp?.preco ?? 0 };
+    });
+    setPrecosEdicao(edicao);
     setModoEdicao(true);
   };
 
   const publicar = async () => {
     setPublicando(true);
     try {
-      // Upsert de todos os materiais
       for (const p of precosEdicao) {
         await supabase.from('precos_semana').upsert(
-          { material: p.material, preco: p.preco, atualizado_em: new Date().toISOString() },
-          { onConflict: 'material' }
+          { material: p.material, tipo: 'nacional', preco: p.nacional, atualizado_em: new Date().toISOString() },
+          { onConflict: 'material,tipo' }
+        );
+        await supabase.from('precos_semana').upsert(
+          { material: p.material, tipo: 'importado', preco: p.importado, atualizado_em: new Date().toISOString() },
+          { onConflict: 'material,tipo' }
         );
       }
-      // Registra publicação
       await supabase.from('precos_semana_publicacao').upsert(
         { id: 1, publicado_em: new Date().toISOString(), publicado_por: currentUser?.name || '' },
         { onConflict: 'id' }
@@ -104,6 +122,9 @@ function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
     v > 0
       ? `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/kg`
       : '—';
+
+  const getPreco = (material: string, tipo: 'nacional' | 'importado') =>
+    precos.find(p => p.material === material && p.tipo === tipo)?.preco ?? 0;
 
   if (loading) {
     return (
@@ -156,7 +177,18 @@ function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
                   <thead>
                     <tr className="border-y border-border bg-muted/40">
                       <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground">Material</th>
-                      <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground">Preço por KG (R$)</th>
+                      <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-2 h-2 rounded-full bg-primary/60 inline-block" />
+                          Nacional (R$/kg)
+                        </span>
+                      </th>
+                      <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-2 h-2 rounded-full bg-amber-500/80 inline-block" />
+                          Importado (R$/kg)
+                        </span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -168,21 +200,37 @@ function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
                           </span>
                         </td>
                         <td className="px-4 py-2">
-                          <div className="flex items-center justify-end gap-1.5">
+                          <div className="flex items-center justify-end gap-1">
                             <span className="text-xs text-muted-foreground">R$</span>
                             <Input
                               type="number"
                               min="0"
                               step="0.01"
-                              value={p.preco > 0 ? p.preco : ''}
+                              value={p.nacional > 0 ? p.nacional : ''}
                               placeholder="0,00"
-                              className="w-28 h-7 text-right text-sm"
+                              className="w-24 h-7 text-right text-sm"
                               onChange={e => {
                                 const val = parseFloat(e.target.value.replace(',', '.')) || 0;
-                                setPrecosEdicao(prev => prev.map((item, i) => i === idx ? { ...item, preco: val } : item));
+                                setPrecosEdicao(prev => prev.map((item, i) => i === idx ? { ...item, nacional: val } : item));
                               }}
                             />
-                            <span className="text-xs text-muted-foreground">/kg</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-2">
+                          <div className="flex items-center justify-end gap-1">
+                            <span className="text-xs text-muted-foreground">R$</span>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={p.importado > 0 ? p.importado : ''}
+                              placeholder="0,00"
+                              className="w-24 h-7 text-right text-sm"
+                              onChange={e => {
+                                const val = parseFloat(e.target.value.replace(',', '.')) || 0;
+                                setPrecosEdicao(prev => prev.map((item, i) => i === idx ? { ...item, importado: val } : item));
+                              }}
+                            />
                           </div>
                         </td>
                       </tr>
@@ -205,22 +253,40 @@ function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
                 <thead>
                   <tr className="border-y border-border bg-muted/40">
                     <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground">Material</th>
-                    <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground">Preço / KG</th>
+                    <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-primary/60 inline-block" />
+                        Nacional
+                      </span>
+                    </th>
+                    <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-amber-500/80 inline-block" />
+                        Importado
+                      </span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {precos.map(p => (
-                    <tr key={p.material} className="hover:bg-muted/20 transition-colors">
-                      <td className="px-4 py-2.5">
-                        <span className="inline-flex items-center text-xs bg-primary/10 text-primary px-2 py-0.5 rounded font-medium">
-                          {p.material}
-                        </span>
-                      </td>
-                      <td className={`px-4 py-2.5 text-right font-semibold text-sm ${p.preco > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
-                        {formatPrecoKg(p.preco)}
-                      </td>
-                    </tr>
-                  ))}
+                  {MATERIAIS.map(m => {
+                    const pn = getPreco(m, 'nacional');
+                    const pi = getPreco(m, 'importado');
+                    return (
+                      <tr key={m} className="hover:bg-muted/20 transition-colors">
+                        <td className="px-4 py-2.5">
+                          <span className="inline-flex items-center text-xs bg-primary/10 text-primary px-2 py-0.5 rounded font-medium">
+                            {m}
+                          </span>
+                        </td>
+                        <td className={`px-4 py-2.5 text-right font-semibold text-sm ${pn > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
+                          {formatPrecoKg(pn)}
+                        </td>
+                        <td className={`px-4 py-2.5 text-right font-semibold text-sm ${pi > 0 ? 'text-amber-600' : 'text-muted-foreground'}`}>
+                          {formatPrecoKg(pi)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -240,17 +306,22 @@ function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
             <p className="text-sm text-muted-foreground">
               Ao publicar, todos os vendedores verão imediatamente os novos preços.
             </p>
-            <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 max-h-48 overflow-y-auto">
-              {precosEdicao.filter(p => p.preco > 0).map(p => (
-                <div key={p.material} className="flex items-center justify-between text-sm">
+            <div className="bg-muted/50 rounded-lg p-3 space-y-2 max-h-52 overflow-y-auto">
+              {precosEdicao.filter(p => p.nacional > 0 || p.importado > 0).map(p => (
+                <div key={p.material} className="space-y-0.5">
                   <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium">{p.material}</span>
-                  <span className="font-semibold text-foreground">R$ {p.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/kg</span>
+                  <div className="flex gap-4 pl-1">
+                    {p.nacional > 0 && (
+                      <span className="text-xs text-muted-foreground">Nacional: <strong className="text-foreground">R$ {p.nacional.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/kg</strong></span>
+                    )}
+                    {p.importado > 0 && (
+                      <span className="text-xs text-muted-foreground">Importado: <strong className="text-amber-600">R$ {p.importado.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/kg</strong></span>
+                    )}
+                  </div>
                 </div>
               ))}
-              {precosEdicao.filter(p => p.preco === 0).length > 0 && (
-                <p className="text-xs text-muted-foreground pt-1">
-                  {precosEdicao.filter(p => p.preco === 0).length} material(is) sem preço definido serão exibidos como "—"
-                </p>
+              {precosEdicao.every(p => p.nacional === 0 && p.importado === 0) && (
+                <p className="text-xs text-muted-foreground text-center py-2">Nenhum preço definido ainda</p>
               )}
             </div>
           </div>
