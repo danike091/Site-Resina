@@ -437,7 +437,7 @@ export default function Leads() {
                       <div className="flex items-start justify-between gap-1">
                         <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
                         {followUpAtrasado && (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" title="Follow-up atrasado" />
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
