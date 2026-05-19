@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Lead, LeadStatus, Material } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
-  Filter, X, CalendarCheck, Target, Search, Mail, AlertTriangle, Phone
+  Filter, X, CalendarCheck, Target, Search, Mail, AlertTriangle, Phone,
+  Flame, Thermometer, Snowflake, Wind
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -54,6 +55,67 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   dataRetorno: '', responsavelId: '', status: 'novo_lead', emailEnviado: false,
 };
 
+
+type TemperaturaLead = 'congelado' | 'gelado' | 'frio' | 'morno' | 'quente' | 'fervendo';
+
+function getTemperaturaLead(atualizadoEm: string): TemperaturaLead {
+  if (!atualizadoEm) return 'congelado';
+  const partes = atualizadoEm.split('-').map(Number);
+  const data = new Date(partes[0], partes[1] - 1, partes[2]);
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  const dias = Math.floor((hoje.getTime() - data.getTime()) / (1000 * 60 * 60 * 24));
+  if (dias <= 2) return 'fervendo';
+  if (dias <= 7) return 'quente';
+  if (dias <= 14) return 'morno';
+  if (dias <= 30) return 'frio';
+  if (dias <= 60) return 'gelado';
+  return 'congelado';
+}
+
+const TEMPERATURA_CONFIG: Record<TemperaturaLead, {
+  label: string;
+  icon: React.ReactNode;
+  textColor: string;
+  bgColor: string;
+}> = {
+  fervendo: {
+    label: 'Fervendo',
+    icon: <Flame className="w-3 h-3" />,
+    textColor: 'text-red-600 dark:text-red-400',
+    bgColor: 'bg-red-100 dark:bg-red-900/40',
+  },
+  quente: {
+    label: 'Quente',
+    icon: <Flame className="w-3 h-3" />,
+    textColor: 'text-orange-600 dark:text-orange-400',
+    bgColor: 'bg-orange-100 dark:bg-orange-900/40',
+  },
+  morno: {
+    label: 'Morno',
+    icon: <Thermometer className="w-3 h-3" />,
+    textColor: 'text-yellow-600 dark:text-yellow-400',
+    bgColor: 'bg-yellow-100 dark:bg-yellow-900/40',
+  },
+  frio: {
+    label: 'Frio',
+    icon: <Wind className="w-3 h-3" />,
+    textColor: 'text-sky-600 dark:text-sky-400',
+    bgColor: 'bg-sky-100 dark:bg-sky-900/40',
+  },
+  gelado: {
+    label: 'Gelado',
+    icon: <Snowflake className="w-3 h-3" />,
+    textColor: 'text-blue-600 dark:text-blue-400',
+    bgColor: 'bg-blue-100 dark:bg-blue-900/40',
+  },
+  congelado: {
+    label: 'Congelado',
+    icon: <Snowflake className="w-3 h-3" />,
+    textColor: 'text-indigo-600 dark:text-indigo-300',
+    bgColor: 'bg-indigo-100 dark:bg-indigo-900/40',
+  },
+};
 
 function getDiaSemana(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -419,6 +481,8 @@ export default function Leads() {
                     const followUpAtrasado = lead.dataRetorno
                       ? new Date(lead.dataRetorno + 'T00:00:00') < new Date(new Date().toDateString())
                       : false;
+                    const temperatura = getTemperaturaLead(lead.atualizadoEm);
+                    const tempConfig = TEMPERATURA_CONFIG[temperatura];
                     return (
                     <div
                       key={lead.id}
@@ -458,9 +522,19 @@ export default function Leads() {
                       )}
                       <div className="flex items-center justify-between mt-2">
                         <p className="text-xs text-muted-foreground">{lead.atualizadoEm}</p>
-                        {lead.volumeEstimado > 0 && (
-                          <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
-                        )}
+                        <div className="flex items-center gap-1.5">
+                          {lead.volumeEstimado > 0 && (
+                            <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
+                          )}
+                          <span className={cn(
+                            "flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded",
+                            tempConfig.bgColor,
+                            tempConfig.textColor
+                          )}>
+                            {tempConfig.icon}
+                            {tempConfig.label}
+                          </span>
+                        </div>
                       </div>
                       {col.id === 'ligar_novamente' && lead.dataRetorno && (
                         <div className="mt-2 flex items-center gap-1.5 px-2 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-medium">
