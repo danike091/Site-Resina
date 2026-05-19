@@ -791,8 +791,8 @@ export default function Vendas() {
         </CardContent></Card>
       </div>
 
-      {/* Quadro de Preços da Semana */}
-      <TabelaPrecosSemana isAdmin={isAdmin} />
+      {/* Quadro de Preços da Semana — visível apenas para o gestor */}
+      {isAdmin && <TabelaPrecosSemana isAdmin={isAdmin} />}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
