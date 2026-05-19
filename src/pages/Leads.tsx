@@ -415,7 +415,11 @@ export default function Leads() {
 
                 {/* Cards */}
                 <div className={cn("flex-1 rounded-b-lg p-2 space-y-2 min-h-24", col.bodyColor)}>
-                  {colLeads.map(lead => (
+                  {colLeads.map(lead => {
+                    const followUpAtrasado = lead.dataRetorno
+                      ? new Date(lead.dataRetorno + 'T00:00:00') < new Date(new Date().toDateString())
+                      : false;
+                    return (
                     <div
                       key={lead.id}
                       draggable
@@ -424,11 +428,18 @@ export default function Leads() {
                         "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border",
                         col.id === 'enviar_email' && lead.emailEnviado
                           ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700"
+                          : followUpAtrasado
+                          ? "bg-card border-amber-400 dark:border-amber-500"
                           : "bg-card border-border"
                       )}
                       onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
                     >
-                      <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
+                      <div className="flex items-start justify-between gap-1">
+                        <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
+                        {followUpAtrasado && (
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" title="Follow-up atrasado" />
+                        )}
+                      </div>
                       <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
                         <User className="w-3 h-3" />{lead.comprador}
                       </p>
@@ -487,7 +498,8 @@ export default function Leads() {
                         </button>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             );
