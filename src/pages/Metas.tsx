@@ -96,7 +96,7 @@ export default function Metas() {
   const userId = currentUser?.id || '';
 
   // Cliente novo = cliente cadastrado neste mês, pelo vendedor,
-  // sem NENHUM pedido registrado em qualquer data (nem antes nem durante o mês).
+  // sem nenhum pedido registrado ANTES deste mês (pedido inaugural não desqualifica).
   // clienteNovo=false no lead = cliente antigo migrado para o sistema → não conta.
   function clientesNovos(responsavelId: string | null, mes: number, ano: number): number {
     const inicioMes = `${ano}-${String(mes).padStart(2, '0')}-01`;
@@ -116,13 +116,16 @@ export default function Metas() {
     return clientesDoMes.filter(c => {
       const empresa = c.empresa?.toLowerCase().trim();
 
-      // Exclui se possui QUALQUER pedido registrado: primeiro tenta pelo clienteId,
-      // depois por nome de empresa como fallback
-      const temQualquerPedido = data.vendas.some(v =>
-        (c.id && v.clienteId === c.id) ||
-        (empresa && v.clienteNome?.toLowerCase().trim() === empresa)
-      );
-      if (temQualquerPedido) return false;
+      // Exclui se possui pedido registrado ANTES do início deste mês
+      // (pedidos feitos no próprio mês do cadastro são permitidos — são o pedido inaugural)
+      const temPedidoAnterior = data.vendas.some(v => {
+        const dataVenda = v.dataEmissao?.split('T')[0] || '';
+        const ehMesmaEmpresa =
+          (c.id && v.clienteId === c.id) ||
+          (empresa && v.clienteNome?.toLowerCase().trim() === empresa);
+        return ehMesmaEmpresa && dataVenda < inicioMes;
+      });
+      if (temPedidoAnterior) return false;
 
       // Exclui se existe lead com clienteNovo=false (cliente antigo migrado)
       const lead = data.leads.find(l => l.empresa?.toLowerCase().trim() === empresa);
