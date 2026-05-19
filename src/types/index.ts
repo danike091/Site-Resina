@@ -76,6 +76,7 @@ export interface Lead {
   responsavelId: string;
   status: LeadStatus;
   emailEnviado: boolean;
+  qualificado: boolean;
   criadoEm: string;
   atualizadoEm: string;
 }

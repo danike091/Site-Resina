@@ -12,11 +12,22 @@ import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
   Filter, X, CalendarCheck, Target, Search, Mail, AlertTriangle, Phone,
-  Flame, Thermometer, Snowflake, Wind
+  Flame, Thermometer, Snowflake, Wind, ShieldCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const META_LEADS_SEMANA = 65;
+const META_QUALIFICADOS_SEMANA = 25;
+
+// Campos obrigatórios para qualificar um lead
+function camposFaltandoParaQualificar(lead: Lead): string[] {
+  const faltando: string[] = [];
+  if (!lead.comprador?.trim()) faltando.push('Nome do comprador');
+  if (!lead.telefone?.trim()) faltando.push('Telefone');
+  if (!lead.condicaoPagamento?.trim()) faltando.push('Condição de pagamento');
+  if (!lead.volumeEstimado || lead.volumeEstimado <= 0) faltando.push('Volume estimado por mês');
+  if (!lead.materiais || lead.materiais.length === 0) faltando.push('Materiais que compra');
+  return faltando;
+}
 
 // Retorna a data da segunda-feira da semana atual (início do dia, 00:00)
 function getInicioSemana(): Date {
@@ -53,6 +64,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   condicaoPagamento: '30 DDL', materiais: [], volumeEstimado: 0, clienteNovo: true,
   analiseCredito: 'nao', observacoes: '', ultimoContato: '', proximaAcao: '',
   dataRetorno: '', responsavelId: '', status: 'novo_lead', emailEnviado: false,
+  qualificado: false,
 };
 
 
@@ -139,6 +151,11 @@ export default function Leads() {
   // Modal de visita
   const [visitaModalOpen, setVisitaModalOpen] = useState(false);
   const [pendingDragLead, setPendingDragLead] = useState<Lead | null>(null);
+
+  // Modal de bloqueio — campos faltando para qualificar
+  const [bloqueioQualificadoOpen, setBloqueioQualificadoOpen] = useState(false);
+  const [camposFaltando, setCamposFaltando] = useState<string[]>([]);
+  const [leadBloqueado, setLeadBloqueado] = useState<Lead | null>(null);
   const [visitaForm, setVisitaForm] = useState({
     data: '',
     horario: '',
@@ -160,26 +177,22 @@ export default function Leads() {
     return true;
   });
 
-  // Barra de progresso semanal de leads (reinicia toda segunda às 05:00)
+  // Barra de progresso semanal — conta leads qualificados esta semana
   const inicioSemana = getInicioSemana();
-  // Para gestor sem filtro: conta todos os leads do escritório
-  // Para gestor com filtro: conta só do vendedor filtrado
-  // Para vendedor: conta só os próprios leads
   const progressUserId = filterVendedor || (!isAdmin ? currentUser?.id || '' : '');
   const progressUserName = filterVendedor
     ? data.users.find(u => u.id === filterVendedor)?.name.split(' ')[0] || ''
     : (!isAdmin ? currentUser?.name?.split(' ')[0] || '' : '');
-  const leadsSemana = data.leads.filter(l => {
-    // Se há userId específico, filtra por ele; senão (gestor sem filtro) conta todos
+  const qualificadosSemana = data.leads.filter(l => {
+    if (!l.qualificado) return false;
     if (progressUserId && l.responsavelId !== progressUserId) return false;
-    if (!l.criadoEm) return false;
-    // Parseia "YYYY-MM-DD" como data local (sem converter UTC) para evitar
-    // deslocamento de fuso horário que faria leads válidos ficarem de fora
-    const partes = l.criadoEm.split('T')[0].split('-').map(Number);
-    const criadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
-    return criadoEm >= inicioSemana;
+    if (!l.atualizadoEm) return false;
+    // Usa atualizadoEm pois é quando o lead foi qualificado
+    const partes = l.atualizadoEm.split('T')[0].split('-').map(Number);
+    const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
+    return atualizadoEm >= inicioSemana;
   }).length;
-  const progressPct = Math.min(100, Math.round((leadsSemana / META_LEADS_SEMANA) * 100));
+  const progressPct = Math.min(100, Math.round((qualificadosSemana / META_QUALIFICADOS_SEMANA) * 100));
 
   const openNew = () => {
     setForm({ ...emptyLead, responsavelId: currentUser?.id || '' });
@@ -239,8 +252,29 @@ export default function Leads() {
 
   const handleDrop = (status: LeadStatus) => {
     if (!dragId) return;
+    const lead = data.leads.find(l => l.id === dragId);
+
+    // Arrastar para "Qualificado" (em_contato_comprador): validar campos obrigatórios
+    if (status === 'em_contato_comprador' && lead) {
+      const faltando = camposFaltandoParaQualificar(lead);
+      if (faltando.length > 0) {
+        setCamposFaltando(faltando);
+        setLeadBloqueado(lead);
+        setBloqueioQualificadoOpen(true);
+        setDragId(null);
+        return;
+      }
+      // Campos OK — move e marca como qualificado (permanente)
+      if (lead?.status === 'visita_marcada') {
+        const visita = (data.visitas || []).find(v => v.leadId === dragId);
+        if (visita) deleteVisita(visita.id);
+      }
+      updateLead(dragId, { status: 'em_contato_comprador', qualificado: true });
+      setDragId(null);
+      return;
+    }
+
     if (status === 'visita_marcada') {
-      const lead = data.leads.find(l => l.id === dragId);
       if (lead) {
         setPendingDragLead(lead);
         setVisitaForm({
@@ -255,11 +289,11 @@ export default function Leads() {
       setDragId(null);
     } else {
       // Se saiu de visita_marcada, apaga a visita vinculada ao lead
-      const lead = data.leads.find(l => l.id === dragId);
       if (lead?.status === 'visita_marcada') {
         const visita = (data.visitas || []).find(v => v.leadId === dragId);
         if (visita) deleteVisita(visita.id);
       }
+      // Nunca rebaixa qualificado para false
       updateLead(dragId, { status });
       setDragId(null);
     }
@@ -421,13 +455,13 @@ export default function Leads() {
           )}
         </div>
 
-        {/* Barra de progresso semanal */}
+        {/* Barra de progresso semanal — qualificados */}
         <div className="bg-muted/40 rounded-lg px-4 py-3">
           <div className="flex items-center justify-between mb-1.5">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Target className="w-3.5 h-3.5 text-primary" />
+              <ShieldCheck className="w-3.5 h-3.5 text-indigo-500" />
               <span>
-                Meta semanal de leads
+                Meta semanal de qualificados
                 {progressUserName ? ` — ${progressUserName}` : (isAdmin && !filterVendedor ? ' — Escritório' : '')}
               </span>
             </div>
@@ -435,15 +469,15 @@ export default function Leads() {
               "text-xs font-semibold",
               progressPct >= 100 ? "text-chart-3" : progressPct >= 60 ? "text-primary" : "text-muted-foreground"
             )}>
-              {leadsSemana} / {META_LEADS_SEMANA}
+              {qualificadosSemana} / {META_QUALIFICADOS_SEMANA}
               {progressPct >= 100 && " ✓"}
             </span>
           </div>
           <Progress value={progressPct} className="h-2" />
           <p className="text-xs text-muted-foreground mt-1.5">
             {progressPct >= 100
-              ? "Meta semanal atingida! Parabéns!"
-              : `Faltam ${META_LEADS_SEMANA - leadsSemana} leads para bater a meta desta semana`}
+              ? "Meta semanal de qualificados atingida! Parabéns!"
+              : `Faltam ${META_QUALIFICADOS_SEMANA - qualificadosSemana} qualificado${META_QUALIFICADOS_SEMANA - qualificadosSemana !== 1 ? 's' : ''} para bater a meta desta semana`}
           </p>
         </div>
       </div>
@@ -518,6 +552,13 @@ export default function Leads() {
                           {lead.materiais.length > 2 && (
                             <span className="text-xs text-muted-foreground">+{lead.materiais.length - 2}</span>
                           )}
+                        </div>
+                      )}
+                      {lead.qualificado && col.id !== 'em_contato_comprador' && (
+                        <div className="mt-1.5">
+                          <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-medium">
+                            <ShieldCheck className="w-3 h-3" /> Qualificado
+                          </span>
                         </div>
                       )}
                       <div className="flex items-center justify-between mt-2">
@@ -737,6 +778,41 @@ export default function Leads() {
             >
               <CalendarCheck className="w-4 h-4 mr-1.5" />
               Confirmar Visita
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de bloqueio — campos faltando para qualificar */}
+      <Dialog open={bloqueioQualificadoOpen} onOpenChange={setBloqueioQualificadoOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-amber-500" />
+              Não é possível qualificar
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              O lead <strong className="text-foreground">{leadBloqueado?.empresa}</strong> precisa das seguintes informações antes de ser qualificado:
+            </p>
+            <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg p-3 space-y-1.5">
+              {camposFaltando.map(campo => (
+                <div key={campo} className="flex items-center gap-2 text-sm text-amber-800 dark:text-amber-300">
+                  <X className="w-3.5 h-3.5 shrink-0" />
+                  {campo}
+                </div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">Edite o lead, preencha os campos acima e tente novamente.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBloqueioQualificadoOpen(false)}>Fechar</Button>
+            <Button onClick={() => {
+              setBloqueioQualificadoOpen(false);
+              if (leadBloqueado) openEdit(leadBloqueado);
+            }}>
+              <Edit className="w-4 h-4 mr-1.5" /> Editar Lead
             </Button>
           </DialogFooter>
         </DialogContent>

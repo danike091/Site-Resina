@@ -57,6 +57,7 @@ function dbLeadToApp(row: Record<string, unknown>): Lead {
     responsavelId: (row.vendedor_responsavel as string) || '',
     status: (row.status as LeadStatus) || 'novo_lead',
     emailEnviado: Boolean(row.email_enviado),
+    qualificado: Boolean(row.qualificado),
     criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
     atualizadoEm: row.atualizado_em ? (row.atualizado_em as string).split('T')[0] : '',
   };
@@ -478,6 +479,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ultimo_contato: lead.ultimoContato || null,
       vendedor_responsavel: lead.responsavelId || null,
       email_enviado: lead.emailEnviado ?? false,
+      qualificado: lead.qualificado ?? false,
     }).select().single();
     if (error) { console.error('Erro addLead:', error); toast.error('Erro ao criar lead: ' + error.message); return; }
     setData(d => ({ ...d, leads: [dbLeadToApp(row as Record<string, unknown>), ...d.leads] }));
@@ -503,6 +505,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lead.ultimoContato !== undefined)   update.ultimo_contato = lead.ultimoContato || null;
     if (lead.responsavelId !== undefined)   update.vendedor_responsavel = lead.responsavelId || null;
     if (lead.emailEnviado !== undefined)    update.email_enviado = lead.emailEnviado;
+    if (lead.qualificado !== undefined)     update.qualificado = lead.qualificado;
 
     // Otimista: atualiza local imediatamente
     setData(d => ({ ...d, leads: d.leads.map(l => l.id === id ? { ...l, ...lead } : l) }));
