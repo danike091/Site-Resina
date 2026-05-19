@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Material, Venda } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -8,18 +8,267 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
-  Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check, Pencil
+  Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check, Pencil,
+  Tag, CheckCircle2, Clock, Edit2
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { toast } from 'sonner';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO'];
 
 function formatCurrency(v: number) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+}
+
+// ─── Quadro de Preços da Semana ────────────────────────────────────────────────
+interface PrecoMaterial {
+  material: string;
+  preco: number;
+}
+
+interface PrecoPublicacao {
+  publicado_em: string;
+  publicado_por: string;
+}
+
+function TabelaPrecosSemana({ isAdmin }: { isAdmin: boolean }) {
+  const { currentUser } = useApp();
+  const [precos, setPrecos] = useState<PrecoMaterial[]>([]);
+  const [precosEdicao, setPrecosEdicao] = useState<PrecoMaterial[]>([]);
+  const [publicacao, setPublicacao] = useState<PrecoPublicacao | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [modoEdicao, setModoEdicao] = useState(false);
+  const [publicando, setPublicando] = useState(false);
+  const [confirmPublicar, setConfirmPublicar] = useState(false);
+
+  const carregarPrecos = async () => {
+    setLoading(true);
+    try {
+      const [{ data: rows }, { data: pub }] = await Promise.all([
+        supabase.from('precos_semana').select('*').order('material'),
+        supabase.from('precos_semana_publicacao').select('*').eq('id', 1).maybeSingle(),
+      ]);
+      const lista = MATERIAIS.map(m => {
+        const found = (rows || []).find(r => r.material === m);
+        return { material: m, preco: found ? Number(found.preco) : 0 };
+      });
+      setPrecos(lista);
+      if (pub) setPublicacao(pub);
+    } catch (err) {
+      console.error('Erro ao carregar preços:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { carregarPrecos(); }, []);
+
+  const abrirEdicao = () => {
+    setPrecosEdicao(precos.map(p => ({ ...p })));
+    setModoEdicao(true);
+  };
+
+  const publicar = async () => {
+    setPublicando(true);
+    try {
+      // Upsert de todos os materiais
+      for (const p of precosEdicao) {
+        await supabase.from('precos_semana').upsert(
+          { material: p.material, preco: p.preco, atualizado_em: new Date().toISOString() },
+          { onConflict: 'material' }
+        );
+      }
+      // Registra publicação
+      await supabase.from('precos_semana_publicacao').upsert(
+        { id: 1, publicado_em: new Date().toISOString(), publicado_por: currentUser?.name || '' },
+        { onConflict: 'id' }
+      );
+      toast.success('Tabela de preços publicada! Os vendedores já podem visualizar.');
+      setModoEdicao(false);
+      setConfirmPublicar(false);
+      await carregarPrecos();
+    } catch (err) {
+      console.error(err);
+      toast.error('Erro ao publicar preços');
+    } finally {
+      setPublicando(false);
+    }
+  };
+
+  const formatPrecoKg = (v: number) =>
+    v > 0
+      ? `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/kg`
+      : '—';
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent className="p-6 flex items-center gap-3 text-muted-foreground text-sm">
+          <div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          Carregando tabela de preços...
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <>
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-primary/10">
+                <Tag className="w-4 h-4 text-primary" />
+              </div>
+              <div>
+                <CardTitle className="text-sm font-semibold">Preços da Semana</CardTitle>
+                {publicacao ? (
+                  <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3 text-green-600" />
+                    Publicado em {new Date(publicacao.publicado_em).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long' })}
+                    {publicacao.publicado_por ? ` por ${publicacao.publicado_por}` : ''}
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    Nenhuma publicação ainda
+                  </p>
+                )}
+              </div>
+            </div>
+            {isAdmin && !modoEdicao && (
+              <Button size="sm" variant="outline" onClick={abrirEdicao}>
+                <Edit2 className="w-3.5 h-3.5 mr-1.5" /> Editar Preços
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {modoEdicao ? (
+            <div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-y border-border bg-muted/40">
+                      <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground">Material</th>
+                      <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground">Preço por KG (R$)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {precosEdicao.map((p, idx) => (
+                      <tr key={p.material} className="hover:bg-muted/20 transition-colors">
+                        <td className="px-4 py-2.5">
+                          <span className="inline-flex items-center text-xs bg-primary/10 text-primary px-2 py-0.5 rounded font-medium">
+                            {p.material}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <span className="text-xs text-muted-foreground">R$</span>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={p.preco > 0 ? p.preco : ''}
+                              placeholder="0,00"
+                              className="w-28 h-7 text-right text-sm"
+                              onChange={e => {
+                                const val = parseFloat(e.target.value.replace(',', '.')) || 0;
+                                setPrecosEdicao(prev => prev.map((item, i) => i === idx ? { ...item, preco: val } : item));
+                              }}
+                            />
+                            <span className="text-xs text-muted-foreground">/kg</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center justify-end gap-2 p-4 border-t border-border bg-muted/20">
+                <Button variant="outline" size="sm" onClick={() => setModoEdicao(false)}>
+                  <X className="w-3.5 h-3.5 mr-1.5" /> Cancelar
+                </Button>
+                <Button size="sm" onClick={() => setConfirmPublicar(true)}>
+                  <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> Publicar Preços
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-y border-border bg-muted/40">
+                    <th className="text-left px-4 py-2.5 text-xs font-semibold text-muted-foreground">Material</th>
+                    <th className="text-right px-4 py-2.5 text-xs font-semibold text-muted-foreground">Preço / KG</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {precos.map(p => (
+                    <tr key={p.material} className="hover:bg-muted/20 transition-colors">
+                      <td className="px-4 py-2.5">
+                        <span className="inline-flex items-center text-xs bg-primary/10 text-primary px-2 py-0.5 rounded font-medium">
+                          {p.material}
+                        </span>
+                      </td>
+                      <td className={`px-4 py-2.5 text-right font-semibold text-sm ${p.preco > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
+                        {formatPrecoKg(p.preco)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Dialog confirmar publicação */}
+      <Dialog open={confirmPublicar} onOpenChange={setConfirmPublicar}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-primary" /> Publicar Tabela de Preços
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Ao publicar, todos os vendedores verão imediatamente os novos preços.
+            </p>
+            <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 max-h-48 overflow-y-auto">
+              {precosEdicao.filter(p => p.preco > 0).map(p => (
+                <div key={p.material} className="flex items-center justify-between text-sm">
+                  <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium">{p.material}</span>
+                  <span className="font-semibold text-foreground">R$ {p.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/kg</span>
+                </div>
+              ))}
+              {precosEdicao.filter(p => p.preco === 0).length > 0 && (
+                <p className="text-xs text-muted-foreground pt-1">
+                  {precosEdicao.filter(p => p.preco === 0).length} material(is) sem preço definido serão exibidos como "—"
+                </p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmPublicar(false)}>Cancelar</Button>
+            <Button onClick={publicar} disabled={publicando}>
+              {publicando ? (
+                <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin mr-2" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 mr-2" />
+              )}
+              Publicar Agora
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
 
 function isImage(url: string) {
@@ -470,6 +719,9 @@ export default function Vendas() {
           </p>
         </CardContent></Card>
       </div>
+
+      {/* Quadro de Preços da Semana */}
+      <TabelaPrecosSemana isAdmin={isAdmin} />
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
