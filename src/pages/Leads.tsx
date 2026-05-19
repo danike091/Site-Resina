@@ -11,7 +11,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
-  Filter, X, CalendarCheck, Target, Search, Mail, AlertTriangle, Phone,
+  Filter, X, CalendarCheck, Search, Mail, AlertTriangle, Phone,
   Flame, Thermometer, Snowflake, Wind, ShieldCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
