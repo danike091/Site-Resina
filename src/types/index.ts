@@ -54,7 +54,8 @@ export type Material =
   | 'EVA'
   | 'PP'
   | 'STRETCH'
-  | 'PIGMENTO';
+  | 'PIGMENTO'
+  | 'CANELA';
 
 export interface Lead {
   id: string;
