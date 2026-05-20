@@ -138,7 +138,13 @@ export default function Metas() {
   const myMeta = data.metas.find(m => m.userId === userId && m.month === MONTH && m.year === YEAR);
   const myVendasReais = getTotalVendidoReais(userId, MONTH, YEAR);
   const myVendasKg = getTotalVendidoKg(userId, MONTH, YEAR);
-  const myLeads = data.leads.filter(l => l.responsavelId === userId && (() => { const p = l.criadoEm?.split('T')[0]?.split('-'); return p && Number(p[1]) === MONTH && Number(p[0]) === YEAR; })()).length;
+  const myLeads = data.leads.filter(l => {
+    if (l.responsavelId !== userId) return false;
+    if (!l.qualificado) return false;
+    if (!l.atualizadoEm) return false;
+    const p = l.atualizadoEm.split('T')[0].split('-').map(Number);
+    return p[1] === MONTH && p[0] === YEAR;
+  }).length;
   const myClientes = clientesNovos(userId, MONTH, YEAR);
   const myVisitas = data.visitas.filter(v => v.responsavelId === userId && v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length;
   const myCotacoes = data.leads.filter(l => l.responsavelId === userId && l.status === 'cotacao_enviada').length;
@@ -290,7 +296,7 @@ export default function Metas() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             <MetricCard label="Faturamento" atual={myVendasReais} meta={myMeta.metaReais} icon={<TrendingUp className="w-4 h-4" />} format="currency" color="bg-primary" />
             <MetricCard label="Volume (KG)" atual={myVendasKg} meta={myMeta.metaKg} icon={<Package className="w-4 h-4" />} format="kg" color="bg-chart-2" />
-            <MetricCard label="Leads Abertos" atual={myLeads} meta={myMeta.metaLeads} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
+            <MetricCard label="Novos Leads Qualificados" atual={myLeads} meta={myMeta.metaLeads} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
             <MetricCard label="Novos Clientes" atual={myClientes} meta={myMeta.metaClientes} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
             <MetricCard label="Visitas" atual={myVisitas} meta={myMeta.metaVisitas} icon={<Eye className="w-4 h-4" />} color="bg-primary" />
             <MetricCard label="Cotações" atual={myCotacoes} meta={myMeta.metaCotacoes} icon={<FileText className="w-4 h-4" />} color="bg-chart-2" />
@@ -318,7 +324,12 @@ export default function Metas() {
             <MetricCard label="Faturamento Total" atual={totalReais} meta={metaEsc.metaReais} icon={<TrendingUp className="w-4 h-4" />} format="currency" color="bg-primary" />
             <MetricCard label="Volume Total (KG)" atual={totalKg} meta={metaEsc.metaKg} icon={<Package className="w-4 h-4" />} format="kg" color="bg-chart-2" />
             <MetricCard label="Novos Clientes" atual={clientesNovos(null, MONTH, YEAR)} meta={metaEsc.metaClientes} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
-            <MetricCard label="Novos Leads" atual={data.leads.filter(l => { const p = l.criadoEm?.split('T')[0]?.split('-'); return p && Number(p[1]) === MONTH && Number(p[0]) === YEAR; }).length} meta={metaEsc.metaLeads} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
+            <MetricCard label="Novos Leads Qualificados" atual={data.leads.filter(l => {
+              if (!l.qualificado) return false;
+              if (!l.atualizadoEm) return false;
+              const p = l.atualizadoEm.split('T')[0].split('-').map(Number);
+              return p[1] === MONTH && p[0] === YEAR;
+            }).length} meta={metaEsc.metaLeads} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
             <MetricCard label="Visitas Realizadas" atual={data.visitas.filter(v => v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length} meta={metaEsc.metaVisitas} icon={<Eye className="w-4 h-4" />} color="bg-chart-5" />
           </div>
         </section>
