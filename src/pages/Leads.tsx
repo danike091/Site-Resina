@@ -12,11 +12,10 @@ import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
   Filter, X, CalendarCheck, Search, Mail, AlertTriangle, Phone,
-  Flame, Thermometer, Snowflake, Wind, ShieldCheck
+  Flame, Thermometer, Snowflake, Wind, ShieldCheck, Settings2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const META_QUALIFICADOS_SEMANA = 25;
 
 // Campos obrigatórios para qualificar um lead
 function camposFaltandoParaQualificar(lead: Lead): string[] {
@@ -137,9 +136,11 @@ function getDiaSemana(dateStr: string): string {
 }
 
 export default function Leads() {
-  const { currentUser, data, addLead, updateLead, deleteLead, addVisita, deleteVisita } = useApp();
+  const { currentUser, data, addLead, updateLead, deleteLead, addVisita, deleteVisita, metaQualificadosSemana, updateMetaQualificadosSemana } = useApp();
   const [formOpen, setFormOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const [editMetaSemanalOpen, setEditMetaSemanalOpen] = useState(false);
+  const [novaMetaSemanal, setNovaMetaSemanal] = useState(metaQualificadosSemana);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState<Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>>(emptyLead);
@@ -192,7 +193,7 @@ export default function Leads() {
     const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
     return atualizadoEm >= inicioSemana;
   }).length;
-  const progressPct = Math.min(100, Math.round((qualificadosSemana / META_QUALIFICADOS_SEMANA) * 100));
+  const progressPct = Math.min(100, Math.round((qualificadosSemana / metaQualificadosSemana) * 100));
 
   const openNew = () => {
     setForm({ ...emptyLead, responsavelId: currentUser?.id || '' });
@@ -464,12 +465,21 @@ export default function Leads() {
                 Meta semanal de qualificados
                 {progressUserName ? ` — ${progressUserName}` : (isAdmin && !filterVendedor ? ' — Escritório' : '')}
               </span>
+              {isAdmin && (
+                <button
+                  onClick={() => { setNovaMetaSemanal(metaQualificadosSemana); setEditMetaSemanalOpen(true); }}
+                  className="ml-1 p-0.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+                  title="Editar meta semanal"
+                >
+                  <Settings2 className="w-3 h-3" />
+                </button>
+              )}
             </div>
             <span className={cn(
               "text-xs font-semibold",
               progressPct >= 100 ? "text-chart-3" : progressPct >= 60 ? "text-primary" : "text-muted-foreground"
             )}>
-              {qualificadosSemana} / {META_QUALIFICADOS_SEMANA}
+              {qualificadosSemana} / {metaQualificadosSemana}
               {progressPct >= 100 && " ✓"}
             </span>
           </div>
@@ -477,7 +487,7 @@ export default function Leads() {
           <p className="text-xs text-muted-foreground mt-1.5">
             {progressPct >= 100
               ? "Meta semanal de qualificados atingida! Parabéns!"
-              : `Faltam ${META_QUALIFICADOS_SEMANA - qualificadosSemana} qualificado${META_QUALIFICADOS_SEMANA - qualificadosSemana !== 1 ? 's' : ''} para bater a meta desta semana`}
+              : `Faltam ${metaQualificadosSemana - qualificadosSemana} qualificado${metaQualificadosSemana - qualificadosSemana !== 1 ? 's' : ''} para bater a meta desta semana`}
           </p>
         </div>
       </div>
@@ -813,6 +823,43 @@ export default function Leads() {
               if (leadBloqueado) openEdit(leadBloqueado);
             }}>
               <Edit className="w-4 h-4 mr-1.5" /> Editar Lead
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal — Editar meta semanal de qualificados (apenas gestor) */}
+      <Dialog open={editMetaSemanalOpen} onOpenChange={setEditMetaSemanalOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Settings2 className="w-5 h-5 text-indigo-500" />
+              Meta Semanal de Qualificados
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Defina quantos leads qualificados o escritório precisa atingir por semana.
+            </p>
+            <div className="space-y-1.5">
+              <Label htmlFor="meta-semanal">Número de qualificados por semana</Label>
+              <Input
+                id="meta-semanal"
+                type="number"
+                min={1}
+                max={999}
+                value={novaMetaSemanal}
+                onChange={e => setNovaMetaSemanal(Math.max(1, Number(e.target.value)))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditMetaSemanalOpen(false)}>Cancelar</Button>
+            <Button onClick={() => {
+              updateMetaQualificadosSemana(novaMetaSemanal);
+              setEditMetaSemanalOpen(false);
+            }}>
+              Salvar
             </Button>
           </DialogFooter>
         </DialogContent>

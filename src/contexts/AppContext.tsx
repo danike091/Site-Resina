@@ -169,6 +169,8 @@ interface AppContextType {
   data: AppData;
   currentUser: User | null;
   loading: boolean;
+  metaQualificadosSemana: number;
+  updateMetaQualificadosSemana: (valor: number) => Promise<void>;
   login: (username: string, password: string) => boolean;
   logout: () => void;
   addLead: (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => Promise<void>;
@@ -202,6 +204,7 @@ const AppContext = createContext<AppContextType | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(emptyAppData());
   const [loading, setLoading] = useState(true);
+  const [metaQualificadosSemana, setMetaQualificadosSemana] = useState(25);
 
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     try {
@@ -215,7 +218,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios] = await Promise.all([
+      const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs] = await Promise.all([
         supabase.from('leads').select('*').order('criado_em', { ascending: false }),
         supabase.from('clientes').select('*').order('data_criacao', { ascending: false }),
         supabase.from('vendas').select('*').order('criado_em', { ascending: false }),
@@ -223,6 +226,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         supabase.from('metas').select('*'),
         supabase.from('meta_escritorio').select('*'),
         supabase.from('relatorios').select('*').order('ano', { ascending: false }),
+        supabase.from('configuracoes').select('*'),
       ]);
 
       // Log de erros por tabela para diagnóstico
@@ -237,6 +241,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (erros.length > 0) {
         console.error('Erros ao carregar tabelas:', erros);
         toast.error('Erro ao carregar dados: ' + erros[0]);
+      }
+
+      // Carrega configurações
+      if (configs.data) {
+        const cfgMeta = configs.data.find((c: Record<string, unknown>) => c.chave === 'meta_qualificados_semana');
+        if (cfgMeta) setMetaQualificadosSemana(Number(cfgMeta.valor) || 25);
       }
 
       // Sincroniza usuários padrão no banco (sem sobrescrever existentes)
@@ -866,6 +876,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await loadAll();
   };
 
+  // ─── Configurações ────────────────────────────────────────────────────────
+  const updateMetaQualificadosSemana = async (valor: number) => {
+    setMetaQualificadosSemana(valor);
+    const { error } = await supabase.from('configuracoes').upsert(
+      { chave: 'meta_qualificados_semana', valor: String(valor), atualizado_em: new Date().toISOString() },
+      { onConflict: 'chave' }
+    );
+    if (error) { toast.error('Erro ao salvar meta'); }
+    else { toast.success('Meta semanal atualizada!'); }
+  };
+
   // ─── Helpers ──────────────────────────────────────────────────────────────
   const getVendasByUser = (userId: string) => {
     const user = data.users.find(u => u.id === userId);
@@ -889,6 +910,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider value={{
       data, currentUser, loading,
+      metaQualificadosSemana, updateMetaQualificadosSemana,
       login, logout,
       addLead, updateLead, deleteLead,
       addCliente, updateCliente,
