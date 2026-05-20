@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Lead, LeadStatus, Material } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -149,6 +149,13 @@ export default function Leads() {
   const [searchEmpresa, setSearchEmpresa] = useState('');
   const [filterMaterial, setFilterMaterial] = useState('');
 
+  // Touch drag-and-drop
+  const touchDragId = useRef<string | null>(null);
+  const touchGhost = useRef<HTMLElement | null>(null);
+  const touchOverCol = useRef<LeadStatus | null>(null);
+  const [touchDragging, setTouchDragging] = useState(false);
+  const [touchOverColState, setTouchOverColState] = useState<LeadStatus | null>(null);
+
   // Modal de visita
   const [visitaModalOpen, setVisitaModalOpen] = useState(false);
   const [pendingDragLead, setPendingDragLead] = useState<Lead | null>(null);
@@ -242,21 +249,103 @@ export default function Leads() {
 
   const handleSave = () => {
     if (isEditing && selectedLead) {
-      updateLead(selectedLead.id, form);
+      const statusMudou = form.status !== selectedLead.status;
+      if (statusMudou) {
+        // Salva campos não-status primeiro
+        const { status: _s, ...restForm } = form;
+        updateLead(selectedLead.id, restForm);
+        setFormOpen(false);
+        // Depois aplica a lógica de mudança de coluna (qualificado, visita, etc.)
+        // Usa setTimeout para garantir que o lead foi atualizado antes
+        setTimeout(() => handleDropById(selectedLead.id, form.status), 100);
+      } else {
+        updateLead(selectedLead.id, form);
+        setFormOpen(false);
+      }
     } else {
       addLead(form);
+      setFormOpen(false);
     }
-    setFormOpen(false);
   };
 
   const handleDragStart = (id: string) => setDragId(id);
 
-  const handleDrop = (status: LeadStatus) => {
-    if (!dragId) return;
-    const lead = data.leads.find(l => l.id === dragId);
+  // ── Touch drag-and-drop (mobile/iPad) ─────────────────────────────────────
+  const handleTouchStart = (e: React.TouchEvent, id: string) => {
+    touchDragId.current = id;
+    setTouchDragging(true);
+
+    // Cria fantasma visual
+    const target = e.currentTarget as HTMLElement;
+    const ghost = target.cloneNode(true) as HTMLElement;
+    ghost.style.cssText = `
+      position: fixed; z-index: 9999; pointer-events: none;
+      opacity: 0.85; width: ${target.offsetWidth}px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+      border-radius: 8px; transform: scale(1.04);
+      transition: none;
+    `;
+    document.body.appendChild(ghost);
+    touchGhost.current = ghost;
+
+    const touch = e.touches[0];
+    ghost.style.left = `${touch.clientX - target.offsetWidth / 2}px`;
+    ghost.style.top = `${touch.clientY - 30}px`;
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (!touchDragId.current) return;
+    e.preventDefault();
+    const touch = e.touches[0];
+
+    // Move fantasma
+    if (touchGhost.current) {
+      const w = touchGhost.current.offsetWidth;
+      touchGhost.current.style.left = `${touch.clientX - w / 2}px`;
+      touchGhost.current.style.top = `${touch.clientY - 30}px`;
+    }
+
+    // Detecta coluna sob o toque
+    const els = document.elementsFromPoint(touch.clientX, touch.clientY);
+    let found: LeadStatus | null = null;
+    for (const el of els) {
+      const colId = (el as HTMLElement).dataset?.colId as LeadStatus | undefined;
+      if (colId) { found = colId; break; }
+    }
+    touchOverCol.current = found;
+    setTouchOverColState(found);
+  };
+
+  const handleTouchEnd = () => {
+    if (touchGhost.current) {
+      document.body.removeChild(touchGhost.current);
+      touchGhost.current = null;
+    }
+    if (touchDragId.current && touchOverCol.current) {
+      setDragId(touchDragId.current);
+      // Chama a lógica existente de drop com um pequeno delay para o dragId ser setado
+      const id = touchDragId.current;
+      const col = touchOverCol.current;
+      touchDragId.current = null;
+      touchOverCol.current = null;
+      setTouchDragging(false);
+      setTouchOverColState(null);
+      // Executa o drop como se fosse o handleDrop mas com o id diretamente
+      handleDropById(id, col);
+    } else {
+      touchDragId.current = null;
+      touchOverCol.current = null;
+      setTouchDragging(false);
+      setTouchOverColState(null);
+    }
+  };
+
+  const handleDropById = (id: string, status: LeadStatus) => {
+    const lead = data.leads.find(l => l.id === id);
+    if (!lead) return;
 
     // Arrastar para "Qualificado" (em_contato_comprador): validar campos obrigatórios
-    if (status === 'em_contato_comprador' && lead) {
+    if (status === 'em_contato_comprador') {
       const faltando = camposFaltandoParaQualificar(lead);
       if (faltando.length > 0) {
         setCamposFaltando(faltando);
@@ -266,38 +355,41 @@ export default function Leads() {
         return;
       }
       // Campos OK — move e marca como qualificado (permanente)
-      if (lead?.status === 'visita_marcada') {
-        const visita = (data.visitas || []).find(v => v.leadId === dragId);
+      if (lead.status === 'visita_marcada') {
+        const visita = (data.visitas || []).find(v => v.leadId === id);
         if (visita) deleteVisita(visita.id);
       }
-      updateLead(dragId, { status: 'em_contato_comprador', qualificado: true });
+      updateLead(id, { status: 'em_contato_comprador', qualificado: true });
       setDragId(null);
       return;
     }
 
     if (status === 'visita_marcada') {
-      if (lead) {
-        setPendingDragLead(lead);
-        setVisitaForm({
-          data: '',
-          horario: '',
-          endereco: '',
-          cidade: lead.cidade || '',
-          contatoRecebimento: lead.comprador || '',
-        });
-        setVisitaModalOpen(true);
-      }
+      setPendingDragLead(lead);
+      setVisitaForm({
+        data: '',
+        horario: '',
+        endereco: '',
+        cidade: lead.cidade || '',
+        contatoRecebimento: lead.comprador || '',
+      });
+      setVisitaModalOpen(true);
       setDragId(null);
     } else {
       // Se saiu de visita_marcada, apaga a visita vinculada ao lead
-      if (lead?.status === 'visita_marcada') {
-        const visita = (data.visitas || []).find(v => v.leadId === dragId);
+      if (lead.status === 'visita_marcada') {
+        const visita = (data.visitas || []).find(v => v.leadId === id);
         if (visita) deleteVisita(visita.id);
       }
       // Nunca rebaixa qualificado para false
-      updateLead(dragId, { status });
+      updateLead(id, { status });
       setDragId(null);
     }
+  };
+
+  const handleDrop = (status: LeadStatus) => {
+    if (!dragId) return;
+    handleDropById(dragId, status);
   };
 
   const handleVisitaCancel = () => {
@@ -502,7 +594,11 @@ export default function Leads() {
             return (
               <div
                 key={col.id}
-                className="flex flex-col w-52 shrink-0"
+                data-col-id={col.id}
+                className={cn(
+                  "flex flex-col w-52 shrink-0 transition-all duration-150",
+                  touchDragging && touchOverColState === col.id ? "ring-2 ring-primary ring-offset-1 rounded-lg" : ""
+                )}
                 onDragOver={e => e.preventDefault()}
                 onDrop={() => handleDrop(col.id)}
               >
@@ -520,7 +616,10 @@ export default function Leads() {
                 </div>
 
                 {/* Cards */}
-                <div className={cn("flex-1 rounded-b-lg p-2 space-y-2 min-h-24", col.bodyColor)}>
+                <div
+                  data-col-id={col.id}
+                  className={cn("flex-1 rounded-b-lg p-2 space-y-2 min-h-24", col.bodyColor)}
+                >
                   {colLeads.map(lead => {
                     const followUpAtrasado = lead.dataRetorno
                       ? new Date(lead.dataRetorno + 'T00:00:00') < new Date(new Date().toDateString())
@@ -532,15 +631,19 @@ export default function Leads() {
                       key={lead.id}
                       draggable
                       onDragStart={() => handleDragStart(lead.id)}
+                      onTouchStart={e => handleTouchStart(e, lead.id)}
+                      onTouchMove={handleTouchMove}
+                      onTouchEnd={handleTouchEnd}
                       className={cn(
-                        "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border",
+                        "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none",
                         col.id === 'enviar_email' && lead.emailEnviado
                           ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700"
                           : followUpAtrasado
                           ? "bg-card border-amber-400 dark:border-amber-500"
-                          : "bg-card border-border"
+                          : "bg-card border-border",
+                        touchDragging && touchDragId.current === lead.id ? "opacity-40" : ""
                       )}
-                      onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
+                      onClick={() => { if (!touchDragging) { setSelectedLead(lead); setDetailOpen(true); } }}
                     >
                       <div className="flex items-start justify-between gap-1">
                         <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
