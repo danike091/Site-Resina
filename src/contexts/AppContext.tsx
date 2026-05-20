@@ -242,12 +242,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Sincroniza usuários padrão no banco (sem sobrescrever existentes)
       await syncDefaultUsers();
 
+      // Marcar automaticamente como realizadas visitas cuja data/hora já passou
+      const hoje = new Date();
+      const visitasCarregadas = (visitas.data || []).map(r => dbVisitaToApp(r as Record<string, unknown>));
+      const visitasPendentesPassadas = visitasCarregadas.filter(v => {
+        if (v.realizada) return false;
+        const dataHoraVisita = new Date(v.data + 'T' + (v.horario || '23:59') + ':59');
+        return dataHoraVisita < hoje;
+      });
+
+      if (visitasPendentesPassadas.length > 0) {
+        const ids = visitasPendentesPassadas.map(v => v.id);
+        await supabase
+          .from('visitas')
+          .update({ status_visita: 'realizada' })
+          .in('id', ids);
+        visitasPendentesPassadas.forEach(v => { v.realizada = true; });
+      }
+
       setData(prev => ({
         ...prev,
         leads:          (leads.data || []).map(r => dbLeadToApp(r as Record<string, unknown>)),
         clientes:       (clientes.data || []).map(r => dbClienteToApp(r as Record<string, unknown>)),
         vendas:         (vendas.data || []).map(r => dbVendaToApp(r as Record<string, unknown>)),
-        visitas:        (visitas.data || []).map(r => dbVisitaToApp(r as Record<string, unknown>)),
+        visitas:        visitasCarregadas,
         metas:          (metas.data || []).map(r => dbMetaToApp(r as Record<string, unknown>)),
         metaEscritorio: (metaEsc.data || []).map(r => dbMetaEscToApp(r as Record<string, unknown>)),
         relatorios:     (relatorios.data || []).map(r => dbRelatorioToApp(r as Record<string, unknown>)),
