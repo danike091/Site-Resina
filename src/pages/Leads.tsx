@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Lead, LeadStatus, Material } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -149,13 +149,6 @@ export default function Leads() {
   const [searchEmpresa, setSearchEmpresa] = useState('');
   const [filterMaterial, setFilterMaterial] = useState('');
 
-  // Touch drag-and-drop
-  const touchDragId = useRef<string | null>(null);
-  const touchGhost = useRef<HTMLElement | null>(null);
-  const touchOverCol = useRef<LeadStatus | null>(null);
-  const [touchDragging, setTouchDragging] = useState(false);
-  const [touchOverColState, setTouchOverColState] = useState<LeadStatus | null>(null);
-
   // Modal de visita
   const [visitaModalOpen, setVisitaModalOpen] = useState(false);
   const [pendingDragLead, setPendingDragLead] = useState<Lead | null>(null);
@@ -269,76 +262,6 @@ export default function Leads() {
   };
 
   const handleDragStart = (id: string) => setDragId(id);
-
-  // ── Touch drag-and-drop (mobile/iPad) ─────────────────────────────────────
-  const handleTouchStart = (e: React.TouchEvent, id: string) => {
-    touchDragId.current = id;
-    setTouchDragging(true);
-
-    // Cria fantasma visual
-    const target = e.currentTarget as HTMLElement;
-    const ghost = target.cloneNode(true) as HTMLElement;
-    ghost.style.cssText = `
-      position: fixed; z-index: 9999; pointer-events: none;
-      opacity: 0.85; width: ${target.offsetWidth}px;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.18);
-      border-radius: 8px; transform: scale(1.04);
-      transition: none;
-    `;
-    document.body.appendChild(ghost);
-    touchGhost.current = ghost;
-
-    const touch = e.touches[0];
-    ghost.style.left = `${touch.clientX - target.offsetWidth / 2}px`;
-    ghost.style.top = `${touch.clientY - 30}px`;
-  };
-
-  const handleTouchMove = (e: React.TouchEvent) => {
-    if (!touchDragId.current) return;
-    e.preventDefault();
-    const touch = e.touches[0];
-
-    // Move fantasma
-    if (touchGhost.current) {
-      const w = touchGhost.current.offsetWidth;
-      touchGhost.current.style.left = `${touch.clientX - w / 2}px`;
-      touchGhost.current.style.top = `${touch.clientY - 30}px`;
-    }
-
-    // Detecta coluna sob o toque
-    const els = document.elementsFromPoint(touch.clientX, touch.clientY);
-    let found: LeadStatus | null = null;
-    for (const el of els) {
-      const colId = (el as HTMLElement).dataset?.colId as LeadStatus | undefined;
-      if (colId) { found = colId; break; }
-    }
-    touchOverCol.current = found;
-    setTouchOverColState(found);
-  };
-
-  const handleTouchEnd = () => {
-    if (touchGhost.current) {
-      document.body.removeChild(touchGhost.current);
-      touchGhost.current = null;
-    }
-    if (touchDragId.current && touchOverCol.current) {
-      setDragId(touchDragId.current);
-      // Chama a lógica existente de drop com um pequeno delay para o dragId ser setado
-      const id = touchDragId.current;
-      const col = touchOverCol.current;
-      touchDragId.current = null;
-      touchOverCol.current = null;
-      setTouchDragging(false);
-      setTouchOverColState(null);
-      // Executa o drop como se fosse o handleDrop mas com o id diretamente
-      handleDropById(id, col);
-    } else {
-      touchDragId.current = null;
-      touchOverCol.current = null;
-      setTouchDragging(false);
-      setTouchOverColState(null);
-    }
-  };
 
   const handleDropById = (id: string, status: LeadStatus) => {
     const lead = data.leads.find(l => l.id === id);
@@ -595,10 +518,7 @@ export default function Leads() {
               <div
                 key={col.id}
                 data-col-id={col.id}
-                className={cn(
-                  "flex flex-col w-52 shrink-0 transition-all duration-150",
-                  touchDragging && touchOverColState === col.id ? "ring-2 ring-primary ring-offset-1 rounded-lg" : ""
-                )}
+                className="flex flex-col w-52 shrink-0"
                 onDragOver={e => e.preventDefault()}
                 onDrop={() => handleDrop(col.id)}
               >
@@ -631,19 +551,15 @@ export default function Leads() {
                       key={lead.id}
                       draggable
                       onDragStart={() => handleDragStart(lead.id)}
-                      onTouchStart={e => handleTouchStart(e, lead.id)}
-                      onTouchMove={handleTouchMove}
-                      onTouchEnd={handleTouchEnd}
                       className={cn(
                         "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none",
                         col.id === 'enviar_email' && lead.emailEnviado
                           ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700"
                           : followUpAtrasado
                           ? "bg-card border-amber-400 dark:border-amber-500"
-                          : "bg-card border-border",
-                        touchDragging && touchDragId.current === lead.id ? "opacity-40" : ""
+                          : "bg-card border-border"
                       )}
-                      onClick={() => { if (!touchDragging) { setSelectedLead(lead); setDetailOpen(true); } }}
+                      onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
                     >
                       <div className="flex items-start justify-between gap-1">
                         <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
