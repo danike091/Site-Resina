@@ -152,6 +152,10 @@ function dbMetaEscToApp(row: Record<string, unknown>): MetaEscritorio {
   };
 }
 
+const PIPELINE_VAZIO = { novoLead: 0, identificacao: 0, qualificado: 0, negociacao: 0, negociacaoPerdida: 0, vendasFechadas: 0, clientesNovos: 0 };
+const CONVERSAO_VAZIA = { novoParaIdentificacao: 0, novoParaQualificado: 0, novoParaNegociacao: 0, novoParaVenda: 0, identificacaoParaQualificado: 0, qualificadoParaNegociacao: 0, negociacaoParaVenda: 0, taxaPerda: 0 };
+const METAS_VAZIAS = { metaReais: 0, metaKg: 0, metaVisitas: 0, metaLeads: 0, realizadoReais: 0, realizadoKg: 0, realizadoVisitas: 0, realizadoLeads: 0 };
+
 function dbRelatorioToApp(row: Record<string, unknown>): Relatorio {
   return {
     id: row.id as string,
@@ -162,6 +166,9 @@ function dbRelatorioToApp(row: Record<string, unknown>): Relatorio {
     kgTotal: Number(row.kg_total) || 0,
     vendedores: (row.vendedores as Relatorio['vendedores']) || [],
     topClientes: (row.top_clientes as Relatorio['topClientes']) || [],
+    pipeline: (row.pipeline as Relatorio['pipeline']) || PIPELINE_VAZIO,
+    conversao: (row.conversao as Relatorio['conversao']) || CONVERSAO_VAZIA,
+    metas: (row.metas as Relatorio['metas']) || METAS_VAZIAS,
   };
 }
 
@@ -309,38 +316,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // 0. Gerar relatório do mês alvo ANTES de limpar, se ainda não existir
       const jaTemRelatorio = data.relatorios.find(r => r.mes === mesAlvo && r.ano === anoAlvo);
       if (!jaTemRelatorio) {
-        const vendasMes = data.vendas.filter(v => isDoMes(v.dataEmissao, mesAlvo, anoAlvo));
-        const faturamentoTotal = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
-        const kgTotal = vendasMes.reduce((s, v) => s + v.totalKg, 0);
-
-        const vendedores = data.users.map(u => ({
-          userId: u.id, nome: u.name,
-          reais: vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.valorTotal, 0),
-          kg:    vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.totalKg, 0),
-          leads: data.leads.filter(l => l.responsavelId === u.id).length,
-          clientes: data.clientes.filter(c => c.responsavelId === u.id && isDoMes(c.criadoEm, mesAlvo, anoAlvo)).length,
-          visitas: data.visitas.filter(v => v.responsavelId === u.id && isDoMes(v.data, mesAlvo, anoAlvo)).length,
-        })).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0);
-
-        const clienteMap: Record<string, { empresa: string; total: number; kg: number; vendedorId: string }> = {};
-        vendasMes.forEach(v => {
-          if (!clienteMap[v.clienteNome]) clienteMap[v.clienteNome] = { empresa: v.clienteNome, total: 0, kg: 0, vendedorId: v.vendedorId };
-          clienteMap[v.clienteNome].total += v.valorTotal;
-          clienteMap[v.clienteNome].kg    += v.totalKg;
-        });
-        const topClientes = Object.values(clienteMap).sort((a, b) => b.total - a.total).slice(0, 3)
-          .map(c => ({ empresa: c.empresa, total: c.total, kg: c.kg, vendedorNome: data.users.find(u => u.id === c.vendedorId)?.name || '—' }));
-
-        const { data: row } = await supabase.from('relatorios').insert({
-          mes: mesAlvo, ano: anoAlvo,
-          faturamento_total: faturamentoTotal, kg_total: kgTotal,
-          vendedores, top_clientes: topClientes,
-        }).select().single();
-
-        if (row) {
-          setData(d => ({ ...d, relatorios: [dbRelatorioToApp(row as Record<string, unknown>), ...d.relatorios] }));
-          console.log(`[Reset Mensal] Relatório de ${mesAlvo}/${anoAlvo} gerado automaticamente.`);
-        }
+        await gerarRelatorio(mesAlvo, anoAlvo);
+        console.log(`[Reset Mensal] Relatório de ${mesAlvo}/${anoAlvo} gerado automaticamente.`);
       }
 
       // 1. Apagar VENDAS do mês alvo
@@ -399,15 +376,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const utcMs = agora.getTime() + agora.getTimezoneOffset() * 60000;
       const brasiliaDate = new Date(utcMs + brasiliaOffset * 60000);
 
-      const mesBR = brasiliaDate.getMonth() + 1;
-      const anoBR = brasiliaDate.getFullYear();
+      const diaBR  = brasiliaDate.getDate();
+      const mesBR  = brasiliaDate.getMonth() + 1;
+      const anoBR  = brasiliaDate.getFullYear();
 
-      // Sempre verifica se o mês imediatamente anterior ao atual ainda não teve reset
-      // (cobre o caso em que o app ficou fechado no dia 1)
+      // ── Relatório antecipado do dia 28 ───────────────────────────────────
+      // No dia 28 gera o relatório do mês corrente (preview) caso ainda não exista
+      if (diaBR >= 28) {
+        const jaTemRelMesAtual = data.relatorios.find(r => r.mes === mesBR && r.ano === anoBR);
+        if (!jaTemRelMesAtual) {
+          console.log(`[Relatório D28] Gerando relatório antecipado de ${mesBR}/${anoBR}...`);
+          await gerarRelatorio(mesBR, anoBR);
+        }
+      }
+
+      // ── Reset do mês anterior (acontece a partir do dia 1 do mês seguinte) ──
       const mesAlvo = mesBR === 1 ? 12 : mesBR - 1;
       const anoAlvo = mesBR === 1 ? anoBR - 1 : anoBR;
 
-      // Verifica se este reset já foi registrado
       const { data: logRow } = await supabase
         .from('reset_log')
         .select('id')
@@ -513,7 +499,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       venda_fechada: lead.vendaFechada ?? false,
     }).select().single();
     if (error) { console.error('Erro addLead:', error); toast.error('Erro ao criar lead: ' + error.message); return; }
-    setData(d => ({ ...d, leads: [dbLeadToApp(row as Record<string, unknown>), ...d.leads] }));
+    const novoLead = dbLeadToApp(row as Record<string, unknown>);
+    setData(d => ({ ...d, leads: [novoLead, ...d.leads] }));
+    // Registrar criação no histórico
+    await supabase.from('lead_history').insert({
+      lead_id: novoLead.id,
+      status_de: null,
+      status_para: novoLead.status,
+      vendedor: novoLead.responsavelId || null,
+      empresa: novoLead.empresa,
+    });
   };
 
   const updateLead = async (id: string, lead: Partial<Lead>) => {
@@ -539,6 +534,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lead.qualificado !== undefined)     update.qualificado = lead.qualificado;
     if (lead.vendaFechada !== undefined)    update.venda_fechada = lead.vendaFechada;
     if (lead.motivoPerda !== undefined)     update.motivo_perda = lead.motivoPerda || null;
+
+    // Se mudou de status, registrar no histórico ANTES de atualizar localmente
+    if (lead.status !== undefined) {
+      const leadAtual = data.leads.find(l => l.id === id);
+      if (leadAtual && leadAtual.status !== lead.status) {
+        await supabase.from('lead_history').insert({
+          lead_id: id,
+          status_de: leadAtual.status,
+          status_para: lead.status,
+          vendedor: lead.responsavelId ?? leadAtual.responsavelId ?? null,
+          empresa: lead.empresa ?? leadAtual.empresa,
+        });
+      }
+    }
 
     // Otimista: atualiza local imediatamente, incluindo atualizadoEm com a data de hoje
     const hoje = new Date().toISOString().split('T')[0];
@@ -816,23 +825,95 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (jaExiste) return;
 
     const vendasMes = data.vendas.filter(v => isDoMes(v.dataEmissao, mes, ano));
-
     const faturamentoTotal = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
     const kgTotal = vendasMes.reduce((s, v) => s + v.totalKg, 0);
 
-    const vendedores = data.users.map(u => ({
-      userId: u.id, nome: u.name,
-      reais: vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.valorTotal, 0),
-      kg:    vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.totalKg, 0),
-      leads: data.leads.filter(l => l.responsavelId === u.id).length,
-      clientes: data.clientes.filter(c =>
-        c.responsavelId === u.id && isDoMes(c.criadoEm, mes, ano)
-      ).length,
-      visitas: data.visitas.filter(v =>
-        v.responsavelId === u.id && isDoMes(v.data, mes, ano)
-      ).length,
-    })).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0);
+    // ── Buscar histórico do pipeline para o mês ──────────────────────────────
+    const inicioPeriodo = `${ano}-${String(mes).padStart(2, '0')}-01T00:00:00.000Z`;
+    const fimPeriodo = mes === 12
+      ? `${ano + 1}-01-01T00:00:00.000Z`
+      : `${ano}-${String(mes + 1).padStart(2, '0')}-01T00:00:00.000Z`;
 
+    const { data: histRows } = await supabase
+      .from('lead_history')
+      .select('*')
+      .gte('registrado_em', inicioPeriodo)
+      .lt('registrado_em', fimPeriodo);
+
+    const hist = (histRows || []) as Array<{
+      lead_id: string; status_de: string | null; status_para: string;
+      vendedor: string | null; empresa: string | null; registrado_em: string;
+    }>;
+
+    // Contagem de entradas em cada coluna (baseada em movimentações)
+    const countStatus = (s: string) => hist.filter(h => h.status_para === s).length;
+    const novoLeadCount    = countStatus('novo_lead');
+    const identificacaoCount = countStatus('identificacao');
+    const qualificadoCount = countStatus('qualificado');
+    const negociacaoCount  = countStatus('negociacao');
+    const perdaCount       = countStatus('negociacao_perdida');
+    const vendasFechadasCount = vendasMes.length;
+    const clientesNovosCount = data.clientes.filter(c => isDoMes(c.criadoEm, mes, ano)).length;
+
+    // ── Pipeline ────────────────────────────────────────────────────────────
+    const pipeline: Relatorio['pipeline'] = {
+      novoLead: novoLeadCount,
+      identificacao: identificacaoCount,
+      qualificado: qualificadoCount,
+      negociacao: negociacaoCount,
+      negociacaoPerdida: perdaCount,
+      vendasFechadas: vendasFechadasCount,
+      clientesNovos: clientesNovosCount,
+    };
+
+    // ── Conversão ──────────────────────────────────────────────────────────
+    const pct = (num: number, den: number) => den > 0 ? Math.round((num / den) * 1000) / 10 : 0;
+    const conversao: Relatorio['conversao'] = {
+      novoParaIdentificacao: pct(identificacaoCount, novoLeadCount),
+      novoParaQualificado:   pct(qualificadoCount, novoLeadCount),
+      novoParaNegociacao:    pct(negociacaoCount, novoLeadCount),
+      novoParaVenda:         pct(vendasFechadasCount, novoLeadCount),
+      identificacaoParaQualificado: pct(qualificadoCount, identificacaoCount),
+      qualificadoParaNegociacao:    pct(negociacaoCount, qualificadoCount),
+      negociacaoParaVenda:          pct(vendasFechadasCount, negociacaoCount),
+      taxaPerda:                    pct(perdaCount, negociacaoCount),
+    };
+
+    // ── Metas do escritório para o mês ──────────────────────────────────────
+    const metaEsc = data.metaEscritorio.find(m => m.month === mes && m.year === ano);
+    const realizadoVisitas = data.visitas.filter(v => isDoMes(v.data, mes, ano)).length;
+    const realizadoLeads   = hist.filter(h => h.status_de === null).length; // leads criados no mês
+    const metas: Relatorio['metas'] = {
+      metaReais:    metaEsc?.metaReais    ?? 0,
+      metaKg:       metaEsc?.metaKg       ?? 0,
+      metaVisitas:  metaEsc?.metaVisitas  ?? 0,
+      metaLeads:    metaEsc?.metaLeads    ?? 0,
+      realizadoReais:   faturamentoTotal,
+      realizadoKg:      kgTotal,
+      realizadoVisitas: realizadoVisitas,
+      realizadoLeads:   realizadoLeads,
+    };
+
+    // ── Vendedores ──────────────────────────────────────────────────────────
+    const vendedores = data.users.map(u => {
+      const histVend = hist.filter(h => h.vendedor === u.id);
+      return {
+        userId: u.id, nome: u.name,
+        reais: vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.valorTotal, 0),
+        kg:    vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.totalKg, 0),
+        leads: histVend.filter(h => h.status_de === null).length,
+        clientes: data.clientes.filter(c => c.responsavelId === u.id && isDoMes(c.criadoEm, mes, ano)).length,
+        visitas: data.visitas.filter(v => v.responsavelId === u.id && isDoMes(v.data, mes, ano)).length,
+        novoLead:          histVend.filter(h => h.status_para === 'novo_lead').length,
+        identificacao:     histVend.filter(h => h.status_para === 'identificacao').length,
+        qualificado:       histVend.filter(h => h.status_para === 'qualificado').length,
+        negociacao:        histVend.filter(h => h.status_para === 'negociacao').length,
+        negociacaoPerdida: histVend.filter(h => h.status_para === 'negociacao_perdida').length,
+        vendasFechadas:    vendasMes.filter(v => v.vendedorId === u.id).length,
+      };
+    }).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0 || u.novoLead > 0);
+
+    // ── Top clientes ────────────────────────────────────────────────────────
     const clienteMap: Record<string, { empresa: string; total: number; kg: number; vendedorId: string }> = {};
     vendasMes.forEach(v => {
       if (!clienteMap[v.clienteNome]) clienteMap[v.clienteNome] = { empresa: v.clienteNome, total: 0, kg: 0, vendedorId: v.vendedorId };
@@ -845,6 +926,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { data: row, error } = await supabase.from('relatorios').insert({
       mes, ano, faturamento_total: faturamentoTotal, kg_total: kgTotal,
       vendedores, top_clientes: topClientes,
+      pipeline, conversao, metas,
     }).select().single();
 
     if (error) { toast.error('Erro ao gerar relatório'); return; }

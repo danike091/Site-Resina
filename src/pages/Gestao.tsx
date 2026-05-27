@@ -479,6 +479,221 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           )}
         </CardContent>
       </Card>
+
+      {/* ─── Movimentação do Funil ─── */}
+      {rel.pipeline && (rel.pipeline.novoLead > 0 || rel.pipeline.vendasFechadas > 0) && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Movimentação do Funil</h3>
+            <span className="text-xs text-muted-foreground">— leads que passaram por cada etapa no mês</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { label: 'Novo Lead',        value: rel.pipeline.novoLead,         color: 'bg-blue-500/10 text-blue-600 border-blue-200 dark:border-blue-800' },
+              { label: 'Identificação',    value: rel.pipeline.identificacao,     color: 'bg-yellow-500/10 text-yellow-600 border-yellow-200 dark:border-yellow-800' },
+              { label: 'Qualificado',      value: rel.pipeline.qualificado,       color: 'bg-green-500/10 text-green-600 border-green-200 dark:border-green-800' },
+              { label: 'Negociação',       value: rel.pipeline.negociacao,        color: 'bg-orange-500/10 text-orange-600 border-orange-200 dark:border-orange-800' },
+              { label: 'Neg. Perdida',     value: rel.pipeline.negociacaoPerdida, color: 'bg-red-500/10 text-red-600 border-red-200 dark:border-red-800' },
+              { label: 'Vendas Fechadas',  value: rel.pipeline.vendasFechadas,    color: 'bg-emerald-500/10 text-emerald-700 border-emerald-200 dark:border-emerald-800' },
+              { label: 'Clientes Novos',   value: rel.pipeline.clientesNovos,     color: 'bg-primary/10 text-primary border-primary/20' },
+            ].map(item => (
+              <Card key={item.label} className={`border ${item.color.split(' ').find(c => c.startsWith('border-'))}`}>
+                <CardContent className="p-3">
+                  <p className={`text-2xl font-bold ${item.color.split(' ').find(c => c.startsWith('text-'))}`}>{item.value}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{item.label}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Funil visual */}
+          {rel.pipeline.novoLead > 0 && (
+            <Card>
+              <CardContent className="pt-4 pb-4 space-y-2">
+                {[
+                  { label: 'Novo Lead',       value: rel.pipeline.novoLead,         color: 'bg-blue-500' },
+                  { label: 'Identificação',   value: rel.pipeline.identificacao,     color: 'bg-yellow-400' },
+                  { label: 'Qualificado',     value: rel.pipeline.qualificado,       color: 'bg-green-500' },
+                  { label: 'Negociação',      value: rel.pipeline.negociacao,        color: 'bg-orange-500' },
+                  { label: 'Vendas Fechadas', value: rel.pipeline.vendasFechadas,    color: 'bg-emerald-600' },
+                ].map(item => {
+                  const pct = rel.pipeline.novoLead > 0 ? Math.max(4, (item.value / rel.pipeline.novoLead) * 100) : 4;
+                  return (
+                    <div key={item.label} className="flex items-center gap-3">
+                      <span className="text-xs text-muted-foreground w-28 shrink-0">{item.label}</span>
+                      <div className="flex-1 h-6 bg-muted rounded-full overflow-hidden">
+                        <div
+                          className={`h-full ${item.color} rounded-full transition-all flex items-center justify-end pr-2`}
+                          style={{ width: `${pct}%` }}
+                        >
+                          <span className="text-white text-xs font-bold">{item.value}</span>
+                        </div>
+                      </div>
+                      <span className="text-xs text-muted-foreground w-10 text-right shrink-0">
+                        {rel.pipeline.novoLead > 0 ? `${Math.round((item.value / rel.pipeline.novoLead) * 100)}%` : '—'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {/* ─── Conversão ─── */}
+      {rel.conversao && rel.pipeline?.novoLead > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Taxas de Conversão</h3>
+          </div>
+          <Card>
+            <CardContent className="pt-4 pb-4">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Conversão geral (base: novos leads)</p>
+                {[
+                  { label: `${rel.pipeline.novoLead} leads → Identificação`, pct: rel.conversao.novoParaIdentificacao },
+                  { label: `${rel.pipeline.novoLead} leads → Qualificado`,   pct: rel.conversao.novoParaQualificado },
+                  { label: `${rel.pipeline.novoLead} leads → Negociação`,    pct: rel.conversao.novoParaNegociacao },
+                  { label: `${rel.pipeline.novoLead} leads → Venda`,         pct: rel.conversao.novoParaVenda },
+                ].map(item => (
+                  <div key={item.label} className="flex items-center gap-3 py-1.5">
+                    <span className="text-sm text-muted-foreground flex-1 min-w-0 truncate">{item.label}</span>
+                    <div className="w-24 h-2 bg-muted rounded-full overflow-hidden shrink-0">
+                      <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, item.pct)}%` }} />
+                    </div>
+                    <span className="text-sm font-semibold text-foreground w-12 text-right shrink-0">{item.pct}%</span>
+                  </div>
+                ))}
+              </div>
+              <div className="border-t border-border mt-4 pt-4 space-y-1">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Conversão entre etapas</p>
+                {[
+                  { label: 'Identificação → Qualificado', pct: rel.conversao.identificacaoParaQualificado },
+                  { label: 'Qualificado → Negociação',    pct: rel.conversao.qualificadoParaNegociacao },
+                  { label: 'Negociação → Venda',          pct: rel.conversao.negociacaoParaVenda },
+                  { label: 'Negociação → Perda',          pct: rel.conversao.taxaPerda, danger: true },
+                ].map(item => (
+                  <div key={item.label} className="flex items-center gap-3 py-1.5">
+                    <span className="text-sm text-muted-foreground flex-1 min-w-0 truncate">{item.label}</span>
+                    <div className="w-24 h-2 bg-muted rounded-full overflow-hidden shrink-0">
+                      <div className={`h-full ${item.danger ? 'bg-destructive' : 'bg-emerald-500'} rounded-full`} style={{ width: `${Math.min(100, item.pct)}%` }} />
+                    </div>
+                    <span className={`text-sm font-semibold w-12 text-right shrink-0 ${item.danger ? 'text-destructive' : 'text-foreground'}`}>{item.pct}%</span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* ─── Metas do Mês ─── */}
+      {rel.metas && (rel.metas.metaReais > 0 || rel.metas.metaKg > 0 || rel.metas.metaVisitas > 0) && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Target className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Metas do Mês</h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[
+              {
+                label: 'Faturamento', icon: <TrendingUp className="w-4 h-4 text-primary" />,
+                realizado: rel.metas.realizadoReais, meta: rel.metas.metaReais,
+                format: (v: number) => formatCurrency(v), show: rel.metas.metaReais > 0,
+              },
+              {
+                label: 'Volume (kg)', icon: <Package className="w-4 h-4 text-chart-2" />,
+                realizado: rel.metas.realizadoKg, meta: rel.metas.metaKg,
+                format: (v: number) => `${v.toLocaleString('pt-BR')} kg`, show: rel.metas.metaKg > 0,
+              },
+              {
+                label: 'Visitas', icon: <CalendarDays className="w-4 h-4 text-orange-500" />,
+                realizado: rel.metas.realizadoVisitas, meta: rel.metas.metaVisitas,
+                format: (v: number) => `${v}`, show: rel.metas.metaVisitas > 0,
+              },
+              {
+                label: 'Leads Criados', icon: <UserPlus className="w-4 h-4 text-blue-500" />,
+                realizado: rel.metas.realizadoLeads, meta: rel.metas.metaLeads,
+                format: (v: number) => `${v}`, show: rel.metas.metaLeads > 0,
+              },
+            ].filter(m => m.show).map(m => {
+              const pct = m.meta > 0 ? Math.min(100, Math.round((m.realizado / m.meta) * 100)) : 0;
+              const atingido = m.realizado >= m.meta;
+              return (
+                <Card key={m.label}>
+                  <CardContent className="p-4">
+                    <div className="flex items-center gap-2 mb-3">
+                      {m.icon}
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{m.label}</p>
+                      {atingido && <span className="ml-auto text-xs font-bold text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" /> Meta atingida</span>}
+                    </div>
+                    <div className="flex items-end justify-between mb-2">
+                      <p className="text-xl font-bold text-foreground">{m.format(m.realizado)}</p>
+                      <p className="text-xs text-muted-foreground">meta: {m.format(m.meta)}</p>
+                    </div>
+                    <Progress value={pct} className="h-2" />
+                    <p className="text-xs text-muted-foreground mt-1 text-right">{pct}% da meta</p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ─── Produtividade por Vendedor ─── */}
+      {rel.vendedores.length > 0 && rel.vendedores.some(v => v.novoLead > 0 || v.negociacao > 0) && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Produtividade por Vendedor</h3>
+          </div>
+          <Card>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Vendedor</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-blue-600 uppercase tracking-wide">Novo Lead</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-yellow-600 uppercase tracking-wide hidden sm:table-cell">Identificação</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-green-600 uppercase tracking-wide">Qualificado</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-orange-600 uppercase tracking-wide">Negociação</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-red-500 uppercase tracking-wide hidden md:table-cell">Perdas</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-emerald-700 uppercase tracking-wide">Vendas</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden sm:table-cell">Visitas</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rel.vendedores.map((v, idx) => (
+                      <tr key={v.userId} className={`border-b border-border last:border-0 ${idx % 2 === 0 ? '' : 'bg-muted/20'}`}>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center shrink-0">
+                              <span className="text-primary-foreground font-bold text-xs">{v.nome.charAt(0)}</span>
+                            </div>
+                            <span className="font-medium text-foreground text-xs">{v.nome.split(' ')[0]}</span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-center text-blue-600 font-semibold">{v.novoLead ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-yellow-600 font-semibold hidden sm:table-cell">{v.identificacao ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-green-600 font-semibold">{v.qualificado ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-orange-600 font-semibold">{v.negociacao ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-red-500 font-semibold hidden md:table-cell">{v.negociacaoPerdida ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-emerald-700 font-semibold">{v.vendasFechadas ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-muted-foreground hidden sm:table-cell">{v.visitas}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

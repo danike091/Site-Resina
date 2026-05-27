@@ -140,6 +140,13 @@ export interface RelatorioVendedor {
   leads: number;
   clientes: number;
   visitas: number;
+  // dados do pipeline por vendedor
+  novoLead: number;
+  identificacao: number;
+  qualificado: number;
+  negociacao: number;
+  negociacaoPerdida: number;
+  vendasFechadas: number;
 }
 
 export interface RelatorioTopCliente {
@@ -147,6 +154,38 @@ export interface RelatorioTopCliente {
   total: number;
   kg: number;
   vendedorNome: string;
+}
+
+export interface RelatorioPipeline {
+  novoLead: number;
+  identificacao: number;
+  qualificado: number;
+  negociacao: number;
+  negociacaoPerdida: number;
+  vendasFechadas: number;
+  clientesNovos: number;
+}
+
+export interface RelatorioConversao {
+  novoParaIdentificacao: number;
+  novoParaQualificado: number;
+  novoParaNegociacao: number;
+  novoParaVenda: number;
+  identificacaoParaQualificado: number;
+  qualificadoParaNegociacao: number;
+  negociacaoParaVenda: number;
+  taxaPerda: number;
+}
+
+export interface RelatorioMetas {
+  metaReais: number;
+  metaKg: number;
+  metaVisitas: number;
+  metaLeads: number;
+  realizadoReais: number;
+  realizadoKg: number;
+  realizadoVisitas: number;
+  realizadoLeads: number;
 }
 
 export interface Relatorio {
@@ -158,6 +197,9 @@ export interface Relatorio {
   kgTotal: number;
   vendedores: RelatorioVendedor[];
   topClientes: RelatorioTopCliente[];
+  pipeline: RelatorioPipeline;
+  conversao: RelatorioConversao;
+  metas: RelatorioMetas;
 }
 
 export interface AppData {
