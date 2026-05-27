@@ -2,29 +2,63 @@ import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel,
   AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { MapPin, Calendar, Building2, User, Clock, Trash2 } from 'lucide-react';
+import { MapPin, Calendar, Building2, User, Clock, Trash2, Plus } from 'lucide-react';
 import { Visita } from '@/types';
+import { toast } from 'sonner';
 
 const MESES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
+const DIAS_SEMANA = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
+const ESTADOS_BR = [
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA',
+  'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN',
+  'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+];
+
+interface NovaVisitaForm {
+  empresa: string;
+  cidade: string;
+  estado: string;
+  data: string;
+  horario: string;
+}
+
+const formVazio: NovaVisitaForm = {
+  empresa: '',
+  cidade: '',
+  estado: '',
+  data: '',
+  horario: '',
+};
+
 export default function Visitas() {
-  const { data, currentUser, deleteVisita, updateLead } = useApp();
+  const { data, currentUser, deleteVisita, updateLead, addVisita } = useApp();
   const today = new Date();
   const [month, setMonth] = useState(today.getMonth() + 1);
   const [year, setYear] = useState(today.getFullYear());
   const [confirmDelete, setConfirmDelete] = useState<Visita | null>(null);
 
+  // Modal nova visita
+  const [modalAberto, setModalAberto] = useState(false);
+  const [form, setForm] = useState<NovaVisitaForm>(formVazio);
+  const [salvando, setSalvando] = useState(false);
+
   const isGestor = currentUser?.role === 'gestor';
 
-  // Retorna true se a visita já aconteceu (data anterior a hoje) ou foi marcada como realizada
   const foiRealizada = (v: Visita): boolean => {
     if (v.realizada) return true;
     const dataVisita = new Date(v.data + 'T23:59:59');
@@ -58,11 +92,60 @@ export default function Visitas() {
   const handleConfirmDelete = () => {
     if (!confirmDelete) return;
     deleteVisita(confirmDelete.id);
-    // Se a visita estava vinculada a um lead, move o lead de volta para cotação enviada
     if (confirmDelete.leadId) {
       updateLead(confirmDelete.leadId, { status: 'cotacao_enviada' });
     }
     setConfirmDelete(null);
+  };
+
+  const handleAbrirModal = () => {
+    setForm(formVazio);
+    setModalAberto(true);
+  };
+
+  const handleFecharModal = () => {
+    if (salvando) return;
+    setModalAberto(false);
+    setForm(formVazio);
+  };
+
+  const handleSalvar = async () => {
+    if (!form.empresa.trim()) {
+      toast.error('Informe o nome da empresa');
+      return;
+    }
+    if (!form.data) {
+      toast.error('Informe a data da visita');
+      return;
+    }
+
+    setSalvando(true);
+    try {
+      const dataObj = new Date(form.data + 'T12:00:00');
+      const diaSemana = DIAS_SEMANA[dataObj.getDay()];
+      const cidadeCompleta = form.estado ? `${form.cidade} - ${form.estado}` : form.cidade;
+
+      await addVisita({
+        empresa: form.empresa.trim(),
+        diaSemana,
+        data: form.data,
+        horario: form.horario || '',
+        endereco: '',
+        cidade: cidadeCompleta,
+        contatoRecebimento: '',
+        realizada: false,
+        responsavelId: currentUser?.id || '',
+        leadId: undefined,
+      });
+
+      // Ajusta a visualização para o mês da visita criada
+      setMonth(dataObj.getMonth() + 1);
+      setYear(dataObj.getFullYear());
+      setModalAberto(false);
+      setForm(formVazio);
+    } finally {
+      setSalvando(false);
+    }
   };
 
   const years = [2025, 2026, 2027];
@@ -97,6 +180,11 @@ export default function Visitas() {
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
+
+          <Button onClick={handleAbrirModal} size="sm" className="gap-1.5">
+            <Plus className="w-4 h-4" />
+            Marcar Visita
+          </Button>
         </div>
       </div>
 
@@ -145,6 +233,10 @@ export default function Visitas() {
               <p className="text-sm text-muted-foreground/70 mt-1">
                 Não há visitas registradas para {MESES[month - 1]} de {year}.
               </p>
+              <Button onClick={handleAbrirModal} variant="outline" size="sm" className="mt-4 gap-1.5">
+                <Plus className="w-4 h-4" />
+                Marcar primeira visita
+              </Button>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -184,7 +276,6 @@ export default function Visitas() {
                       key={visita.id}
                       className={`border-b border-border last:border-0 transition-colors hover:bg-muted/40 ${idx % 2 === 0 ? '' : 'bg-muted/20'}`}
                     >
-                      {/* Status bolinha */}
                       <td className="px-5 py-4">
                         <div className="flex items-center justify-center">
                           <span
@@ -194,7 +285,6 @@ export default function Visitas() {
                         </div>
                       </td>
 
-                      {/* Empresa */}
                       <td className="px-3 py-4">
                         <div className="flex items-center gap-2">
                           <Building2 className="w-4 h-4 text-muted-foreground shrink-0 hidden sm:block" />
@@ -202,12 +292,10 @@ export default function Visitas() {
                         </div>
                       </td>
 
-                      {/* Dia da semana */}
                       <td className="px-3 py-4 hidden sm:table-cell">
                         <span className="text-sm text-muted-foreground">{visita.diaSemana}</span>
                       </td>
 
-                      {/* Data */}
                       <td className="px-3 py-4">
                         <div className="flex flex-col">
                           <span className="text-sm font-medium text-foreground">{formatDate(visita.data)}</span>
@@ -215,7 +303,6 @@ export default function Visitas() {
                         </div>
                       </td>
 
-                      {/* Horário */}
                       <td className="px-3 py-4 hidden md:table-cell">
                         <div className="flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-muted-foreground" />
@@ -223,7 +310,6 @@ export default function Visitas() {
                         </div>
                       </td>
 
-                      {/* Endereço / Cidade */}
                       <td className="px-3 py-4 hidden lg:table-cell">
                         <div className="flex flex-col">
                           <span className="text-sm text-foreground">{visita.endereco || '—'}</span>
@@ -231,12 +317,10 @@ export default function Visitas() {
                         </div>
                       </td>
 
-                      {/* Contato de recebimento */}
                       <td className="px-3 py-4 hidden lg:table-cell">
                         <span className="text-sm text-muted-foreground">{visita.contatoRecebimento || '—'}</span>
                       </td>
 
-                      {/* Vendedor */}
                       <td className="px-3 py-4 hidden md:table-cell">
                         <div className="flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-muted-foreground" />
@@ -244,7 +328,6 @@ export default function Visitas() {
                         </div>
                       </td>
 
-                      {/* Ação excluir */}
                       <td className="px-3 py-4">
                         {canDelete(visita) ? (
                           <Button
@@ -280,6 +363,116 @@ export default function Visitas() {
           Visita realizada
         </div>
       </div>
+
+      {/* Modal: Marcar Nova Visita */}
+      <Dialog open={modalAberto} onOpenChange={open => { if (!open) handleFecharModal(); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MapPin className="w-5 h-5 text-primary" />
+              Marcar Visita
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* Empresa */}
+            <div className="space-y-1.5">
+              <Label htmlFor="empresa">
+                Empresa <span className="text-destructive">*</span>
+              </Label>
+              <div className="relative">
+                <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  id="empresa"
+                  placeholder="Nome da empresa"
+                  value={form.empresa}
+                  onChange={e => setForm(f => ({ ...f, empresa: e.target.value }))}
+                  className="pl-9"
+                  autoFocus
+                />
+              </div>
+            </div>
+
+            {/* Cidade e Estado */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="cidade">Cidade</Label>
+                <Input
+                  id="cidade"
+                  placeholder="Ex: São Paulo"
+                  value={form.cidade}
+                  onChange={e => setForm(f => ({ ...f, cidade: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="estado">Estado</Label>
+                <select
+                  id="estado"
+                  value={form.estado}
+                  onChange={e => setForm(f => ({ ...f, estado: e.target.value }))}
+                  className="w-full h-9 text-sm border border-border rounded-md px-3 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                >
+                  <option value="">Selecione</option>
+                  {ESTADOS_BR.map(uf => (
+                    <option key={uf} value={uf}>{uf}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Data e Horário */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="data">
+                  Data <span className="text-destructive">*</span>
+                </Label>
+                <div className="relative">
+                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                  <Input
+                    id="data"
+                    type="date"
+                    value={form.data}
+                    onChange={e => setForm(f => ({ ...f, data: e.target.value }))}
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="horario">Horário</Label>
+                <div className="relative">
+                  <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                  <Input
+                    id="horario"
+                    type="time"
+                    value={form.horario}
+                    onChange={e => setForm(f => ({ ...f, horario: e.target.value }))}
+                    className="pl-9"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={handleFecharModal} disabled={salvando}>
+              Cancelar
+            </Button>
+            <Button onClick={handleSalvar} disabled={salvando} className="gap-1.5">
+              {salvando ? (
+                <>
+                  <span className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  Salvando...
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" />
+                  Confirmar Visita
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Confirmação de exclusão */}
       <AlertDialog open={!!confirmDelete} onOpenChange={open => { if (!open) setConfirmDelete(null); }}>
