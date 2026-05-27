@@ -96,6 +96,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   analiseCredito: 'nao', observacoes: '', ultimoContato: '', proximaAcao: '',
   dataRetorno: '', responsavelId: '', status: 'novo_lead', emailEnviado: false,
   qualificado: false,
+  vendaFechada: false,
 };
 
 // ─── Componente principal ────────────────────────────────────────────────────
