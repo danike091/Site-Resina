@@ -130,6 +130,22 @@ export default function Leads() {
 
   const isAdmin = currentUser?.role === 'gestor';
 
+  // ── Conjunto de empresas com venda fechada neste mês (para troféu) ───────────
+  const empresasComVendaMes = (() => {
+    const now = new Date();
+    const mes = now.getMonth() + 1;
+    const ano = now.getFullYear();
+    const set = new Set<string>();
+    data.vendas.forEach(v => {
+      if (!v.dataEmissao) return;
+      const partes = v.dataEmissao.split('T')[0].split('-').map(Number);
+      if (partes[0] === ano && partes[1] === mes) {
+        set.add(v.clienteNome.trim().toLowerCase());
+      }
+    });
+    return set;
+  })();
+
   // ── Retorno automático de negociação_perdida → qualificado após 3 dias ──────
   useEffect(() => {
     const hoje = new Date();
@@ -437,7 +453,10 @@ export default function Leads() {
                       ? new Date(lead.dataRetorno + 'T00:00:00') < new Date(new Date().toDateString())
                       : false;
                     const isNegociacao = col.id === 'negociacao';
-                    const isVendaFechada = lead.vendaFechada && lead.status === 'qualificado';
+                    // Troféu: venda fechada via botão OU empresa com venda registrada neste mês
+                    const isVendaFechada =
+                      (lead.vendaFechada) ||
+                      empresasComVendaMes.has(lead.empresa.trim().toLowerCase());
 
                     return (
                       <div
