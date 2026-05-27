@@ -11,72 +11,103 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
-  Filter, X, CalendarCheck, Search, Mail, AlertTriangle, Phone,
-  ShieldCheck, Settings2
+  Filter, X, Search, AlertTriangle,
+  ShieldCheck, Settings2, UserCheck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+// ─── Campos obrigatórios por coluna ──────────────────────────────────────────
 
-// Campos obrigatórios para qualificar um lead
-function camposFaltandoParaQualificar(lead: Lead): string[] {
+function camposFaltandoIdentificacao(lead: Lead): string[] {
   const faltando: string[] = [];
-  if (!lead.comprador?.trim()) faltando.push('Nome do comprador');
-  if (!lead.telefone?.trim()) faltando.push('Telefone');
-  if (!lead.condicaoPagamento?.trim()) faltando.push('Condição de pagamento');
-  if (!lead.volumeEstimado || lead.volumeEstimado <= 0) faltando.push('Volume estimado por mês');
-  if (!lead.materiais || lead.materiais.length === 0) faltando.push('Materiais que compra');
+  const temNome = lead.comprador?.trim();
+  const temTelefone = lead.telefone?.trim();
+  const temEmail = lead.email?.trim();
+  if (!temNome) faltando.push('Nome do comprador');
+  if (!temTelefone && !temEmail) faltando.push('Telefone ou e-mail de contato');
   return faltando;
 }
 
-// Retorna a data da segunda-feira da semana atual (início do dia, 00:00)
-function getInicioSemana(): Date {
-  const agora = new Date();
-  const diaSemana = agora.getDay(); // 0=Dom, 1=Seg, ..., 6=Sab
-  const diff = diaSemana === 0 ? -6 : 1 - diaSemana; // dias até a última segunda
-  const segundaFeira = new Date(agora);
-  segundaFeira.setDate(agora.getDate() + diff);
-  segundaFeira.setHours(0, 0, 0, 0); // início do dia — compatível com datas parseadas como 00:00
-  return segundaFeira;
+function camposFaltandoQualificado(lead: Lead): string[] {
+  const faltando: string[] = [];
+  if (!lead.comprador?.trim()) faltando.push('Nome do comprador');
+  if (!lead.telefone?.trim()) faltando.push('Telefone');
+  if (!lead.cidade?.trim()) faltando.push('Cidade');
+  if (!lead.materiais || lead.materiais.length === 0) faltando.push('Materiais que compra');
+  if (!lead.volumeEstimado || lead.volumeEstimado <= 0) faltando.push('Volume estimado por mês');
+  if (!lead.condicaoPagamento?.trim()) faltando.push('Condição de pagamento');
+  return faltando;
 }
 
-const COLUMNS: { id: LeadStatus; label: string; color: string; bodyColor: string }[] = [
-  { id: 'novo_lead', label: 'Novo Lead', color: 'bg-slate-200 dark:bg-slate-700', bodyColor: 'bg-slate-100 dark:bg-slate-800' },
-  { id: 'ligar_novamente', label: 'Ligar Novamente', color: 'bg-blue-200 dark:bg-blue-900', bodyColor: 'bg-blue-50 dark:bg-blue-950' },
-  { id: 'enviar_email', label: 'Enviar Email', color: 'bg-orange-200 dark:bg-orange-900', bodyColor: 'bg-orange-50 dark:bg-orange-950' },
-  { id: 'em_contato_comprador', label: 'Qualificado', color: 'bg-indigo-200 dark:bg-indigo-900', bodyColor: 'bg-indigo-50 dark:bg-indigo-950' },
-  { id: 'cotacao_enviada', label: 'Cotação Enviada', color: 'bg-cyan-200 dark:bg-cyan-900', bodyColor: 'bg-cyan-50 dark:bg-cyan-950' },
-  { id: 'visita_marcada', label: 'Visita Marcada', color: 'bg-violet-200 dark:bg-violet-900', bodyColor: 'bg-violet-50 dark:bg-violet-950' },
-  { id: 'cliente_ativo', label: 'Cliente Ativo', color: 'bg-emerald-200 dark:bg-emerald-900', bodyColor: 'bg-emerald-50 dark:bg-emerald-950' },
-  { id: 'cliente_inativo', label: 'Clientes Inativos', color: 'bg-amber-200 dark:bg-amber-900', bodyColor: 'bg-amber-50 dark:bg-amber-950' },
-  { id: 'perdido', label: 'Perdido', color: 'bg-red-200 dark:bg-red-900', bodyColor: 'bg-red-50 dark:bg-red-950' },
+// ─── Semana atual (segunda-feira) ─────────────────────────────────────────────
+
+function getInicioSemana(): Date {
+  const agora = new Date();
+  const diaSemana = agora.getDay();
+  const diff = diaSemana === 0 ? -6 : 1 - diaSemana;
+  const seg = new Date(agora);
+  seg.setDate(agora.getDate() + diff);
+  seg.setHours(0, 0, 0, 0);
+  return seg;
+}
+
+// ─── Colunas ──────────────────────────────────────────────────────────────────
+
+const COLUMNS: { id: LeadStatus; label: string; color: string; bodyColor: string; desc: string }[] = [
+  {
+    id: 'novo_lead',
+    label: 'Novo Lead',
+    color: 'bg-slate-200 dark:bg-slate-700',
+    bodyColor: 'bg-slate-100 dark:bg-slate-800',
+    desc: 'Não atendeu, caiu na recepção ou sem comprador identificado',
+  },
+  {
+    id: 'identificacao',
+    label: 'Identificação',
+    color: 'bg-blue-200 dark:bg-blue-900',
+    bodyColor: 'bg-blue-50 dark:bg-blue-950',
+    desc: 'Comprador identificado com telefone ou e-mail',
+  },
+  {
+    id: 'qualificado',
+    label: 'Qualificado',
+    color: 'bg-emerald-200 dark:bg-emerald-900',
+    bodyColor: 'bg-emerald-50 dark:bg-emerald-950',
+    desc: 'Todos os dados comerciais registrados',
+  },
+  {
+    id: 'negociacao',
+    label: 'Negociação',
+    color: 'bg-amber-200 dark:bg-amber-900',
+    bodyColor: 'bg-amber-50 dark:bg-amber-950',
+    desc: 'Cotação enviada ou preço em discussão',
+  },
+  {
+    id: 'negociacao_perdida',
+    label: 'Negociação Perdida',
+    color: 'bg-red-200 dark:bg-red-900',
+    bodyColor: 'bg-red-50 dark:bg-red-950',
+    desc: 'Volta para Qualificado automaticamente após 3 dias',
+  },
 ];
 
-const DIAS_INATIVIDADE = 40;
-
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
-
-
 const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
 const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   empresa: '', cidade: '', estado: 'SP', comprador: '', telefone: '', email: '',
-  condicaoPagamento: '30 DDL', materiais: [], volumeEstimado: 0, clienteNovo: true,
+  condicaoPagamento: '', materiais: [], volumeEstimado: 0, clienteNovo: true,
   analiseCredito: 'nao', observacoes: '', ultimoContato: '', proximaAcao: '',
   dataRetorno: '', responsavelId: '', status: 'novo_lead', emailEnviado: false,
   qualificado: false,
 };
 
-
-
-function getDiaSemana(dateStr: string): string {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
-  const nomes = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
-  return nomes[date.getDay()];
-}
+// ─── Componente principal ────────────────────────────────────────────────────
 
 export default function Leads() {
-  const { currentUser, data, addLead, updateLead, deleteLead, addVisita, deleteVisita, metaQualificadosSemana, updateMetaQualificadosSemana } = useApp();
+  const { currentUser, data, addLead, updateLead, deleteLead,
+    metaQualificadosSemana, updateMetaQualificadosSemana } = useApp();
+
   const [formOpen, setFormOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [editMetaSemanalOpen, setEditMetaSemanalOpen] = useState(false);
@@ -89,23 +120,30 @@ export default function Leads() {
   const [searchEmpresa, setSearchEmpresa] = useState('');
   const [filterMaterial, setFilterMaterial] = useState('');
 
-  // Modal de visita
-  const [visitaModalOpen, setVisitaModalOpen] = useState(false);
-  const [pendingDragLead, setPendingDragLead] = useState<Lead | null>(null);
-
-  // Modal de bloqueio — campos faltando para qualificar
-  const [bloqueioQualificadoOpen, setBloqueioQualificadoOpen] = useState(false);
+  // Modal de bloqueio
+  const [bloqueioOpen, setBloqueioOpen] = useState(false);
   const [camposFaltando, setCamposFaltando] = useState<string[]>([]);
   const [leadBloqueado, setLeadBloqueado] = useState<Lead | null>(null);
-  const [visitaForm, setVisitaForm] = useState({
-    data: '',
-    horario: '',
-    endereco: '',
-    cidade: '',
-    contatoRecebimento: '',
-  });
+  const [tituloBloqueio, setTituloBloqueio] = useState('');
 
   const isAdmin = currentUser?.role === 'gestor';
+
+  // ── Retorno automático de negociação_perdida → qualificado após 3 dias ──────
+  useEffect(() => {
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+
+    data.leads.forEach(lead => {
+      if (lead.status !== 'negociacao_perdida') return;
+      if (!lead.atualizadoEm) return;
+      const partes = lead.atualizadoEm.split('T')[0].split('-').map(Number);
+      const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
+      const dias = Math.floor((hoje.getTime() - atualizadoEm.getTime()) / (1000 * 60 * 60 * 24));
+      if (dias >= 3) {
+        updateLead(lead.id, { status: 'qualificado' });
+      }
+    });
+  }, []);
 
   const myLeads = data.leads.filter(l => {
     if (isAdmin) {
@@ -118,7 +156,7 @@ export default function Leads() {
     return true;
   });
 
-  // Barra de progresso semanal — conta leads qualificados esta semana
+  // Barra de progresso semanal — qualificados
   const inicioSemana = getInicioSemana();
   const progressUserId = filterVendedor || (!isAdmin ? currentUser?.id || '' : '');
   const progressUserName = filterVendedor
@@ -128,7 +166,6 @@ export default function Leads() {
     if (!l.qualificado) return false;
     if (progressUserId && l.responsavelId !== progressUserId) return false;
     if (!l.atualizadoEm) return false;
-    // Usa atualizadoEm pois é quando o lead foi qualificado
     const partes = l.atualizadoEm.split('T')[0].split('-').map(Number);
     const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
     return atualizadoEm >= inicioSemana;
@@ -149,30 +186,23 @@ export default function Leads() {
     setDetailOpen(false);
   };
 
-  // Detecta duplicados: verifica se a empresa já existe em leads ou clientes (correspondência exata)
-  function detectarDuplicado(nomeEmpresa: string, ignorarLeadId?: string): { tipo: 'lead' | 'cliente'; empresa: string; responsavel: string } | null {
+  // Detecção de duplicados
+  function detectarDuplicado(nomeEmpresa: string, ignorarLeadId?: string) {
     if (!nomeEmpresa.trim() || nomeEmpresa.trim().length < 3) return null;
     const q = nomeEmpresa.toLowerCase().trim();
-
-    // Verifica nos leads existentes (nome exato)
     const leadDup = data.leads.find(l => {
       if (ignorarLeadId && l.id === ignorarLeadId) return false;
       return l.empresa?.toLowerCase().trim() === q;
     });
     if (leadDup) {
       const responsavel = data.users.find(u => u.id === leadDup.responsavelId)?.name.split(' ')[0] || 'alguém';
-      return { tipo: 'lead', empresa: leadDup.empresa, responsavel };
+      return { tipo: 'lead' as const, empresa: leadDup.empresa, responsavel };
     }
-
-    // Verifica nos clientes existentes (nome exato)
-    const clienteDup = data.clientes.find(c =>
-      c.empresa?.toLowerCase().trim() === q
-    );
+    const clienteDup = data.clientes.find(c => c.empresa?.toLowerCase().trim() === q);
     if (clienteDup) {
       const responsavel = data.users.find(u => u.id === clienteDup.responsavelId)?.name.split(' ')[0] || 'alguém';
-      return { tipo: 'cliente', empresa: clienteDup.empresa, responsavel };
+      return { tipo: 'cliente' as const, empresa: clienteDup.empresa, responsavel };
     }
-
     return null;
   }
 
@@ -184,12 +214,9 @@ export default function Leads() {
     if (isEditing && selectedLead) {
       const statusMudou = form.status !== selectedLead.status;
       if (statusMudou) {
-        // Salva campos não-status primeiro
         const { status: _s, ...restForm } = form;
         updateLead(selectedLead.id, restForm);
         setFormOpen(false);
-        // Depois aplica a lógica de mudança de coluna (qualificado, visita, etc.)
-        // Usa setTimeout para garantir que o lead foi atualizado antes
         setTimeout(() => handleDropById(selectedLead.id, form.status), 100);
       } else {
         updateLead(selectedLead.id, form);
@@ -207,84 +234,52 @@ export default function Leads() {
     const lead = data.leads.find(l => l.id === id);
     if (!lead) return;
 
-    // Arrastar para "Qualificado" (em_contato_comprador): validar campos obrigatórios
-    if (status === 'em_contato_comprador') {
-      const faltando = camposFaltandoParaQualificar(lead);
-      if (faltando.length > 0) {
-        setCamposFaltando(faltando);
-        setLeadBloqueado(lead);
-        setBloqueioQualificadoOpen(true);
-        setDragId(null);
-        return;
-      }
-      // Campos OK — move e marca como qualificado (permanente)
-      if (lead.status === 'visita_marcada') {
-        const visita = (data.visitas || []).find(v => v.leadId === id);
-        if (visita) deleteVisita(visita.id);
-      }
-      updateLead(id, { status: 'em_contato_comprador', qualificado: true });
+    // Qualquer lead pode ir para novo_lead, negociação e negociacao_perdida sem restrição
+    if (status === 'novo_lead' || status === 'negociacao' || status === 'negociacao_perdida') {
+      updateLead(id, { status });
       setDragId(null);
       return;
     }
 
-    if (status === 'visita_marcada') {
-      setPendingDragLead(lead);
-      setVisitaForm({
-        data: '',
-        horario: '',
-        endereco: '',
-        cidade: lead.cidade || '',
-        contatoRecebimento: lead.comprador || '',
-      });
-      setVisitaModalOpen(true);
-      setDragId(null);
-    } else {
-      // Se saiu de visita_marcada, apaga a visita vinculada ao lead
-      if (lead.status === 'visita_marcada') {
-        const visita = (data.visitas || []).find(v => v.leadId === id);
-        if (visita) deleteVisita(visita.id);
+    // Identificação: precisa de nome do comprador + (telefone ou email)
+    if (status === 'identificacao') {
+      const faltando = camposFaltandoIdentificacao(lead);
+      if (faltando.length > 0) {
+        setCamposFaltando(faltando);
+        setLeadBloqueado(lead);
+        setTituloBloqueio('Identificação incompleta');
+        setBloqueioOpen(true);
+        setDragId(null);
+        return;
       }
-      // Nunca rebaixa qualificado para false
-      updateLead(id, { status });
+      updateLead(id, { status: 'identificacao' });
       setDragId(null);
+      return;
     }
+
+    // Qualificado: precisa de todos os campos comerciais
+    if (status === 'qualificado') {
+      const faltando = camposFaltandoQualificado(lead);
+      if (faltando.length > 0) {
+        setCamposFaltando(faltando);
+        setLeadBloqueado(lead);
+        setTituloBloqueio('Dados incompletos para Qualificado');
+        setBloqueioOpen(true);
+        setDragId(null);
+        return;
+      }
+      updateLead(id, { status: 'qualificado', qualificado: true });
+      setDragId(null);
+      return;
+    }
+
+    updateLead(id, { status });
+    setDragId(null);
   };
 
   const handleDrop = (status: LeadStatus) => {
     if (!dragId) return;
     handleDropById(dragId, status);
-  };
-
-  const handleVisitaCancel = () => {
-    setVisitaModalOpen(false);
-    setPendingDragLead(null);
-    setVisitaForm({ data: '', horario: '', endereco: '', cidade: '', contatoRecebimento: '' });
-  };
-
-  const handleVisitaConfirm = () => {
-    if (!pendingDragLead) return;
-    if (!visitaForm.data || !visitaForm.horario || !visitaForm.endereco || !visitaForm.cidade || !visitaForm.contatoRecebimento) return;
-
-    const diaSemana = getDiaSemana(visitaForm.data);
-    const responsavelId = pendingDragLead.responsavelId || currentUser?.id || '';
-
-    addVisita({
-      empresa: pendingDragLead.empresa,
-      diaSemana,
-      data: visitaForm.data,
-      horario: visitaForm.horario,
-      endereco: visitaForm.endereco,
-      cidade: visitaForm.cidade,
-      contatoRecebimento: visitaForm.contatoRecebimento,
-      realizada: false,
-      responsavelId,
-      leadId: pendingDragLead.id,
-    });
-
-    updateLead(pendingDragLead.id, { status: 'visita_marcada' });
-    setVisitaModalOpen(false);
-    setPendingDragLead(null);
-    setVisitaForm({ data: '', horario: '', endereco: '', cidade: '', contatoRecebimento: '' });
   };
 
   const toggleMaterial = (m: Material) => {
@@ -296,44 +291,11 @@ export default function Leads() {
 
   const statusColor: Record<LeadStatus, string> = {
     novo_lead: 'bg-muted text-muted-foreground',
-    ligar_novamente: 'bg-primary/10 text-primary',
-    em_contato_comprador: 'bg-primary/15 text-primary',
-    cotacao_enviada: 'bg-chart-2/20 text-chart-2',
-    enviar_email: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
-    visita_marcada: 'bg-accent text-accent-foreground',
-    cliente_ativo: 'bg-chart-3/30 text-chart-3',
-    cliente_inativo: 'bg-chart-4/20 text-chart-4',
-    perdido: 'bg-destructive/20 text-destructive',
+    identificacao: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+    qualificado: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
+    negociacao: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+    negociacao_perdida: 'bg-destructive/20 text-destructive',
   };
-
-  // Verifica automaticamente clientes ativos sem venda há +40 dias e move para inativo
-  useEffect(() => {
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-
-    data.leads.forEach(lead => {
-      if (lead.status !== 'cliente_ativo') return;
-
-      // Busca última venda da empresa (pelo nome do cliente no lead)
-      const vendasDaEmpresa = data.vendas.filter(v =>
-        v.clienteNome?.toLowerCase() === lead.empresa?.toLowerCase()
-      );
-
-      let ultimaVendaDate: Date | null = null;
-      if (vendasDaEmpresa.length > 0) {
-        const datas = vendasDaEmpresa.map(v => new Date(v.dataEmissao));
-        ultimaVendaDate = new Date(Math.max(...datas.map(d => d.getTime())));
-      }
-
-      const diasSemVenda = ultimaVendaDate
-        ? Math.floor((hoje.getTime() - ultimaVendaDate.getTime()) / (1000 * 60 * 60 * 24))
-        : Infinity;
-
-      if (diasSemVenda > DIAS_INATIVIDADE) {
-        updateLead(lead.id, { status: 'cliente_inativo' });
-      }
-    });
-  }, []);
 
   return (
     <div className="flex flex-col h-full">
@@ -351,7 +313,6 @@ export default function Leads() {
 
         {/* Filtros */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Pesquisa por empresa */}
           <div className="relative flex-1 min-w-40 max-w-64">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
             <Input
@@ -361,16 +322,12 @@ export default function Leads() {
               className="h-8 pl-8 text-xs"
             />
             {searchEmpresa && (
-              <button
-                onClick={() => setSearchEmpresa('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
+              <button onClick={() => setSearchEmpresa('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
                 <X className="w-3 h-3" />
               </button>
             )}
           </div>
 
-          {/* Filtro por material */}
           <Select value={filterMaterial || 'all'} onValueChange={v => setFilterMaterial(v === 'all' ? '' : v)}>
             <SelectTrigger className="h-8 w-44 text-xs">
               <Filter className="w-3 h-3 mr-1 shrink-0" />
@@ -378,13 +335,10 @@ export default function Leads() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos os materiais</SelectItem>
-              {MATERIAIS.map(m => (
-                <SelectItem key={m} value={m}>{m}</SelectItem>
-              ))}
+              {MATERIAIS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
             </SelectContent>
           </Select>
 
-          {/* Filtro por vendedor (só gestor) */}
           {isAdmin && (
             <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
               <SelectTrigger className="h-8 w-48 text-xs">
@@ -400,7 +354,6 @@ export default function Leads() {
             </Select>
           )}
 
-          {/* Botão limpar filtros */}
           {(searchEmpresa || filterMaterial || filterVendedor) && (
             <button
               onClick={() => { setSearchEmpresa(''); setFilterMaterial(''); setFilterVendedor(''); }}
@@ -411,11 +364,11 @@ export default function Leads() {
           )}
         </div>
 
-        {/* Barra de progresso semanal — qualificados */}
+        {/* Barra de progresso semanal */}
         <div className="bg-muted/40 rounded-lg px-4 py-3">
           <div className="flex items-center justify-between mb-1.5">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <ShieldCheck className="w-3.5 h-3.5 text-indigo-500" />
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
               <span>
                 Meta semanal de qualificados
                 {progressUserName ? ` — ${progressUserName}` : (isAdmin && !filterVendedor ? ' — Escritório' : '')}
@@ -432,7 +385,7 @@ export default function Leads() {
             </div>
             <span className={cn(
               "text-xs font-semibold",
-              progressPct >= 100 ? "text-chart-3" : progressPct >= 60 ? "text-primary" : "text-muted-foreground"
+              progressPct >= 100 ? "text-emerald-600" : progressPct >= 60 ? "text-primary" : "text-muted-foreground"
             )}>
               {qualificadosSemana} / {metaQualificadosSemana}
               {progressPct >= 100 && " ✓"}
@@ -449,7 +402,7 @@ export default function Leads() {
 
       {/* Kanban */}
       <div className="flex-1 overflow-x-auto overflow-y-auto">
-        <div className="flex gap-3 p-4" style={{ minWidth: `${COLUMNS.length * 224}px`, minHeight: '100%' }}>
+        <div className="flex gap-3 p-4" style={{ minWidth: `${COLUMNS.length * 240}px`, minHeight: '100%' }}>
           {COLUMNS.map(col => {
             const colLeads = myLeads.filter(l => l.status === col.id);
             const totalKgColuna = colLeads.reduce((s, l) => s + (l.volumeEstimado || 0), 0);
@@ -457,12 +410,11 @@ export default function Leads() {
             return (
               <div
                 key={col.id}
-                data-col-id={col.id}
-                className="flex flex-col w-52 shrink-0"
+                className="flex flex-col w-56 shrink-0"
                 onDragOver={e => e.preventDefault()}
                 onDrop={() => handleDrop(col.id)}
               >
-                {/* Column header */}
+                {/* Cabeçalho da coluna */}
                 <div className={cn("px-3 py-2 rounded-t-lg", col.color)}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 min-w-0">
@@ -473,103 +425,79 @@ export default function Leads() {
                     </div>
                     <span className="text-xs bg-background/60 rounded-full px-1.5 py-0.5 font-bold shrink-0 ml-1">{colLeads.length}</span>
                   </div>
+                  <p className="text-xs text-muted-foreground mt-0.5 leading-tight">{col.desc}</p>
                 </div>
 
                 {/* Cards */}
-                <div
-                  data-col-id={col.id}
-                  className={cn("flex-1 rounded-b-lg p-2 space-y-2 min-h-24", col.bodyColor)}
-                >
+                <div className={cn("flex-1 rounded-b-lg p-2 space-y-2 min-h-24", col.bodyColor)}>
                   {colLeads.map(lead => {
                     const followUpAtrasado = lead.dataRetorno
                       ? new Date(lead.dataRetorno + 'T00:00:00') < new Date(new Date().toDateString())
                       : false;
                     return (
-                    <div
-                      key={lead.id}
-                      draggable
-                      onDragStart={() => handleDragStart(lead.id)}
-                      className={cn(
-                        "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none",
-                        col.id === 'enviar_email' && lead.emailEnviado
-                          ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700"
-                          : followUpAtrasado
-                          ? "bg-card border-amber-400 dark:border-amber-500"
-                          : "bg-card border-border"
-                      )}
-                      onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
-                    >
-                      <div className="flex items-start justify-between gap-1">
-                        <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
-                        {followUpAtrasado && (
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                      <div
+                        key={lead.id}
+                        draggable
+                        onDragStart={() => handleDragStart(lead.id)}
+                        className={cn(
+                          "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none",
+                          followUpAtrasado
+                            ? "bg-card border-amber-400 dark:border-amber-500"
+                            : "bg-card border-border"
                         )}
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                        <User className="w-3 h-3" />{lead.comprador}
-                      </p>
-                      <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-                        <MapPin className="w-3 h-3" />{lead.cidade}/{lead.estado}
-                      </p>
-                      {lead.materiais.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-1.5">
-                          {lead.materiais.slice(0, 2).map(m => (
-                            <span key={m} className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">{m}</span>
-                          ))}
-                          {lead.materiais.length > 2 && (
-                            <span className="text-xs text-muted-foreground">+{lead.materiais.length - 2}</span>
+                        onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
+                      >
+                        <div className="flex items-start justify-between gap-1">
+                          <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
+                          {followUpAtrasado && (
+                            <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
                           )}
                         </div>
-                      )}
-                      {lead.qualificado && col.id !== 'em_contato_comprador' && (
-                        <div className="mt-1.5">
-                          <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 font-medium">
-                            <ShieldCheck className="w-3 h-3" /> Qualificado
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex items-center justify-between mt-2">
-                        <p className="text-xs text-muted-foreground">{lead.atualizadoEm}</p>
-                        {lead.volumeEstimado > 0 && (
-                          <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
+                        {lead.comprador && (
+                          <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                            <User className="w-3 h-3" />{lead.comprador}
+                          </p>
                         )}
-                      </div>
-                      {col.id === 'ligar_novamente' && lead.dataRetorno && (
-                        <div className="mt-2 flex items-center gap-1.5 px-2 py-1 rounded border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-xs font-medium">
-                          <Phone className="w-3 h-3 shrink-0" />
-                          Ligar {lead.dataRetorno.split('-').slice(1).reverse().join('/')}
-                        </div>
-                      )}
-                      {col.id === 'enviar_email' && (
-                        <button
-                          onClick={e => {
-                            e.stopPropagation();
-                            updateLead(lead.id, { emailEnviado: !lead.emailEnviado });
-                          }}
-                          className={cn(
-                            "mt-2 w-full flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium border transition-all",
-                            lead.emailEnviado
-                              ? "bg-emerald-100 dark:bg-emerald-900 border-emerald-400 dark:border-emerald-600 text-emerald-700 dark:text-emerald-300"
-                              : "bg-muted border-border text-muted-foreground hover:border-emerald-400 hover:text-emerald-700"
-                          )}
-                        >
-                          <div className={cn(
-                            "w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0",
-                            lead.emailEnviado
-                              ? "bg-emerald-500 border-emerald-500"
-                              : "border-muted-foreground bg-background"
-                          )}>
-                            {lead.emailEnviado && (
-                              <svg viewBox="0 0 10 8" className="w-2.5 h-2.5 text-white fill-current">
-                                <path d="M1 4l2.5 2.5L9 1" stroke="white" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-                              </svg>
+                        <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                          <MapPin className="w-3 h-3" />{lead.cidade}/{lead.estado}
+                        </p>
+                        {lead.materiais.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            {lead.materiais.slice(0, 2).map(m => (
+                              <span key={m} className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">{m}</span>
+                            ))}
+                            {lead.materiais.length > 2 && (
+                              <span className="text-xs text-muted-foreground">+{lead.materiais.length - 2}</span>
                             )}
                           </div>
-                          <Mail className="w-3 h-3 shrink-0" />
-                          Email enviado
-                        </button>
-                      )}
-                    </div>
+                        )}
+                        {lead.qualificado && lead.status !== 'qualificado' && (
+                          <div className="mt-1.5">
+                            <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-medium">
+                              <ShieldCheck className="w-3 h-3" /> Qualificado
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between mt-2">
+                          <p className="text-xs text-muted-foreground">{lead.atualizadoEm}</p>
+                          {lead.volumeEstimado > 0 && (
+                            <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
+                          )}
+                        </div>
+                        {/* Aviso de retorno automático para negociacao_perdida */}
+                        {col.id === 'negociacao_perdida' && lead.atualizadoEm && (() => {
+                          const partes = lead.atualizadoEm.split('T')[0].split('-').map(Number);
+                          const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
+                          const hoje = new Date(); hoje.setHours(0,0,0,0);
+                          const dias = Math.floor((hoje.getTime() - atualizadoEm.getTime()) / (1000 * 60 * 60 * 24));
+                          const restam = Math.max(0, 3 - dias);
+                          return restam > 0 ? (
+                            <div className="mt-1.5 text-xs text-red-600 dark:text-red-400 font-medium">
+                              Volta para Qualificado em {restam} dia{restam !== 1 ? 's' : ''}
+                            </div>
+                          ) : null;
+                        })()}
+                      </div>
                     );
                   })}
                 </div>
@@ -596,12 +524,12 @@ export default function Leads() {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-sm">
-                  <div><p className="text-xs text-muted-foreground">Comprador</p><p className="font-medium">{selectedLead.comprador}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Comprador</p><p className="font-medium">{selectedLead.comprador || '—'}</p></div>
                   <div><p className="text-xs text-muted-foreground">Cidade/Estado</p><p className="font-medium">{selectedLead.cidade}/{selectedLead.estado}</p></div>
                   <div><p className="text-xs text-muted-foreground">Telefone</p><p className="font-medium">{selectedLead.telefone || '—'}</p></div>
                   <div><p className="text-xs text-muted-foreground">Email</p><p className="font-medium truncate">{selectedLead.email || '—'}</p></div>
-                  <div><p className="text-xs text-muted-foreground">Pagamento</p><p className="font-medium">{selectedLead.condicaoPagamento}</p></div>
-                  <div><p className="text-xs text-muted-foreground">Volume Est.</p><p className="font-medium">{selectedLead.volumeEstimado.toLocaleString()} kg/mês</p></div>
+                  <div><p className="text-xs text-muted-foreground">Pagamento</p><p className="font-medium">{selectedLead.condicaoPagamento || '—'}</p></div>
+                  <div><p className="text-xs text-muted-foreground">Volume Est.</p><p className="font-medium">{selectedLead.volumeEstimado > 0 ? `${selectedLead.volumeEstimado.toLocaleString()} kg/mês` : '—'}</p></div>
                   <div><p className="text-xs text-muted-foreground">Análise Crédito</p><p className="font-medium capitalize">{selectedLead.analiseCredito.replace(/_/g, ' ')}</p></div>
                   <div><p className="text-xs text-muted-foreground">Tipo</p><p className="font-medium">{selectedLead.clienteNovo ? 'Novo' : 'Base'}</p></div>
                 </div>
@@ -647,111 +575,18 @@ export default function Leads() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal de Registrar Visita */}
-      <Dialog open={visitaModalOpen} onOpenChange={() => {}}>
-        <DialogContent className="max-w-md" onPointerDownOutside={e => e.preventDefault()}>
-          <DialogHeader>
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2">
-                <CalendarCheck className="w-5 h-5 text-primary" />
-                <DialogTitle>Registrar Visita</DialogTitle>
-              </div>
-              <button
-                onClick={handleVisitaCancel}
-                className="rounded-sm opacity-70 hover:opacity-100 transition-opacity p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </DialogHeader>
-
-          <div className="space-y-1 mb-1 p-3 bg-muted/50 rounded-lg">
-            <p className="text-xs text-muted-foreground">Empresa</p>
-            <p className="text-sm font-semibold text-foreground">{pendingDragLead?.empresa}</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="col-span-2 grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Vendedor responsável</Label>
-                <Input
-                  value={data.users.find(u => u.id === (pendingDragLead?.responsavelId || currentUser?.id))?.name || ''}
-                  disabled
-                  className="bg-muted text-muted-foreground text-sm"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Horário da visita *</Label>
-                <Input
-                  type="time"
-                  value={visitaForm.horario}
-                  onChange={e => setVisitaForm(f => ({ ...f, horario: e.target.value }))}
-                />
-              </div>
-            </div>
-
-            <div className="col-span-2 space-y-1.5">
-              <Label className="text-xs">Data da visita *</Label>
-              <Input
-                type="date"
-                value={visitaForm.data}
-                onChange={e => setVisitaForm(f => ({ ...f, data: e.target.value }))}
-              />
-            </div>
-
-            <div className="col-span-2 space-y-1.5">
-              <Label className="text-xs">Endereço completo *</Label>
-              <Input
-                placeholder="Rua, número, complemento..."
-                value={visitaForm.endereco}
-                onChange={e => setVisitaForm(f => ({ ...f, endereco: e.target.value }))}
-              />
-            </div>
-
-            <div className="col-span-2 space-y-1.5">
-              <Label className="text-xs">Cidade *</Label>
-              <Input
-                placeholder="Cidade"
-                value={visitaForm.cidade}
-                onChange={e => setVisitaForm(f => ({ ...f, cidade: e.target.value }))}
-              />
-            </div>
-
-            <div className="col-span-2 space-y-1.5">
-              <Label className="text-xs">Quem vai receber o vendedor? *</Label>
-              <Input
-                placeholder="Nome do contato"
-                value={visitaForm.contatoRecebimento}
-                onChange={e => setVisitaForm(f => ({ ...f, contatoRecebimento: e.target.value }))}
-              />
-            </div>
-          </div>
-
-          <DialogFooter className="gap-2 mt-2">
-            <Button variant="outline" onClick={handleVisitaCancel}>Cancelar</Button>
-            <Button
-              onClick={handleVisitaConfirm}
-              disabled={!visitaForm.data || !visitaForm.horario || !visitaForm.endereco || !visitaForm.cidade || !visitaForm.contatoRecebimento}
-            >
-              <CalendarCheck className="w-4 h-4 mr-1.5" />
-              Confirmar Visita
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal de bloqueio — campos faltando para qualificar */}
-      <Dialog open={bloqueioQualificadoOpen} onOpenChange={setBloqueioQualificadoOpen}>
+      {/* Modal de bloqueio */}
+      <Dialog open={bloqueioOpen} onOpenChange={setBloqueioOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-amber-500" />
-              Não é possível qualificar
+              {tituloBloqueio}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              O lead <strong className="text-foreground">{leadBloqueado?.empresa}</strong> precisa das seguintes informações antes de ser qualificado:
+              O lead <strong className="text-foreground">{leadBloqueado?.empresa}</strong> precisa das seguintes informações:
             </p>
             <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-lg p-3 space-y-1.5">
               {camposFaltando.map(campo => (
@@ -764,9 +599,9 @@ export default function Leads() {
             <p className="text-xs text-muted-foreground">Edite o lead, preencha os campos acima e tente novamente.</p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setBloqueioQualificadoOpen(false)}>Fechar</Button>
+            <Button variant="outline" onClick={() => setBloqueioOpen(false)}>Fechar</Button>
             <Button onClick={() => {
-              setBloqueioQualificadoOpen(false);
+              setBloqueioOpen(false);
               if (leadBloqueado) openEdit(leadBloqueado);
             }}>
               <Edit className="w-4 h-4 mr-1.5" /> Editar Lead
@@ -775,12 +610,12 @@ export default function Leads() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal — Editar meta semanal de qualificados (apenas gestor) */}
+      {/* Modal — Editar meta semanal */}
       <Dialog open={editMetaSemanalOpen} onOpenChange={setEditMetaSemanalOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Settings2 className="w-5 h-5 text-indigo-500" />
+              <Settings2 className="w-5 h-5 text-emerald-500" />
               Meta Semanal de Qualificados
             </DialogTitle>
           </DialogHeader>

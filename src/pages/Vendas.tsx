@@ -432,7 +432,7 @@ export default function Vendas() {
     }));
   };
 
-  const STATUS_VENDA: string[] = ['em_contato_comprador', 'cotacao_enviada', 'visita_marcada', 'cliente_ativo'];
+  const STATUS_VENDA: string[] = ['qualificado', 'negociacao', 'negociacao_perdida'];
 
   const leadsDisponiveis = data.leads.filter(l =>
     STATUS_VENDA.includes(l.status) &&

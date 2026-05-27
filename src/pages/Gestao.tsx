@@ -1611,8 +1611,8 @@ export default function Gestao() {
     const meta = data.metas.find(m => m.userId === v.id && m.month === MONTH && m.year === YEAR);
     const leads = data.leads.filter(l => l.responsavelId === v.id).length;
     const clientes = data.clientes.filter(c => c.responsavelId === v.id).length;
-    const visitas = data.leads.filter(l => l.responsavelId === v.id && l.status === 'visita_marcada').length;
-    const cotacoes = data.leads.filter(l => l.responsavelId === v.id && l.status === 'cotacao_enviada').length;
+    const visitas = data.leads.filter(l => l.responsavelId === v.id && l.status === 'negociacao').length;
+    const cotacoes = data.leads.filter(l => l.responsavelId === v.id && l.status === 'negociacao').length;
     const pct = meta ? Math.min(100, Math.round((reais / meta.metaReais) * 100)) : 0;
     return { user: v, reais, kg, meta, leads, clientes, visitas, cotacoes, pct };
   });
@@ -1625,14 +1625,10 @@ export default function Gestao() {
 
   const etapaLabels: Record<string, string> = {
     novo_lead: 'Novo Lead',
-    ligar_novamente: 'Ligar Novamente',
-    enviar_email: 'Enviar Email',
-    em_contato_comprador: 'Qualificado',
-    cotacao_enviada: 'Cotação Enviada',
-    visita_marcada: 'Visita Marcada',
-    cliente_ativo: 'Cliente Ativo',
-    cliente_inativo: 'Cliente Inativo',
-    perdido: 'Perdido',
+    identificacao: 'Identificação',
+    qualificado: 'Qualificado',
+    negociacao: 'Negociação',
+    negociacao_perdida: 'Negociação Perdida',
   };
   const leadsEtapa = Object.entries(etapaLabels).map(([status, label]) => ({
     name: label,
@@ -1757,7 +1753,7 @@ export default function Gestao() {
             <Card>
               <CardContent className="p-4">
                 <p className="text-xs text-muted-foreground">Leads Ativos</p>
-                <p className="text-xl font-bold text-foreground mt-1">{data.leads.filter(l => l.status !== 'perdido' && l.status !== 'cliente_ativo').length}</p>
+                <p className="text-xl font-bold text-foreground mt-1">{data.leads.filter(l => l.status !== 'negociacao_perdida').length}</p>
               </CardContent>
             </Card>
             <Card>
