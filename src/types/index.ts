@@ -75,6 +75,7 @@ export interface Lead {
   emailEnviado: boolean;
   qualificado: boolean;
   vendaFechada: boolean;
+  motivoPerda: string;
   criadoEm: string;
   atualizadoEm: string;
 }

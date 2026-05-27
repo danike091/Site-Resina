@@ -10,10 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Target, TrendingUp, Package, Users, Eye,
-  FileText, Star, Edit, Trophy, AlertTriangle, Clock, Building2, ChevronRight
+  FileText, Star, Edit, Trophy
 } from 'lucide-react';
 import { Meta, MetaEscritorio } from '@/types';
-import { useNavigate } from 'react-router-dom';
 
 const now = new Date();
 const MONTH = now.getMonth() + 1;
@@ -85,7 +84,6 @@ function MetricCard({ label, atual, meta, icon, format = 'number', color = 'bg-p
 
 export default function Metas() {
   const { currentUser, data, updateMeta, updateMetaEscritorio, getTotalVendidoReais, getTotalVendidoKg } = useApp();
-  const navigate = useNavigate();
   const [editMetaOpen, setEditMetaOpen] = useState(false);
   const [editEscritorioOpen, setEditEscritorioOpen] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState('');

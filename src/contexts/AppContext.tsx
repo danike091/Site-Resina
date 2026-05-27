@@ -59,6 +59,7 @@ function dbLeadToApp(row: Record<string, unknown>): Lead {
     emailEnviado: Boolean(row.email_enviado),
     qualificado: Boolean(row.qualificado),
     vendaFechada: Boolean(row.venda_fechada),
+    motivoPerda: (row.motivo_perda as string) || '',
     criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
     atualizadoEm: row.atualizado_em ? (row.atualizado_em as string).split('T')[0] : '',
   };
@@ -537,6 +538,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lead.emailEnviado !== undefined)    update.email_enviado = lead.emailEnviado;
     if (lead.qualificado !== undefined)     update.qualificado = lead.qualificado;
     if (lead.vendaFechada !== undefined)    update.venda_fechada = lead.vendaFechada;
+    if (lead.motivoPerda !== undefined)     update.motivo_perda = lead.motivoPerda || null;
 
     // Otimista: atualiza local imediatamente, incluindo atualizadoEm com a data de hoje
     const hoje = new Date().toISOString().split('T')[0];

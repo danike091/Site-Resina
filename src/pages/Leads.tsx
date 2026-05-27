@@ -97,6 +97,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   dataRetorno: '', responsavelId: '', status: 'novo_lead', emailEnviado: false,
   qualificado: false,
   vendaFechada: false,
+  motivoPerda: '',
 };
 
 // ─── Componente principal ────────────────────────────────────────────────────
@@ -123,6 +124,11 @@ export default function Leads() {
   const [camposFaltando, setCamposFaltando] = useState<string[]>([]);
   const [leadBloqueado, setLeadBloqueado] = useState<Lead | null>(null);
   const [tituloBloqueio, setTituloBloqueio] = useState('');
+
+  // Modal motivo da perda
+  const [motivoPerdaOpen, setMotivoPerdaOpen] = useState(false);
+  const [leadPerda, setLeadPerda] = useState<Lead | null>(null);
+  const [textoMotivo, setTextoMotivo] = useState('');
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -532,7 +538,7 @@ export default function Leads() {
                             <button
                               className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/60 transition-colors"
                               title="Negociação perdida"
-                              onClick={() => updateLead(lead.id, { status: 'negociacao_perdida' })}
+                              onClick={() => { setLeadPerda(lead); setTextoMotivo(''); setMotivoPerdaOpen(true); }}
                             >
                               <XCircle className="w-3.5 h-3.5" />
                               Perdemos
@@ -613,6 +619,16 @@ export default function Leads() {
                   </div>
                 )}
 
+                {selectedLead.motivoPerda && (
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1 flex items-center gap-1">
+                      <XCircle className="w-3.5 h-3.5 text-destructive" />
+                      Motivo da perda
+                    </p>
+                    <p className="text-sm bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 rounded-lg p-3">{selectedLead.motivoPerda}</p>
+                  </div>
+                )}
+
                 {selectedLead.observacoes && (
                   <div>
                     <p className="text-xs text-muted-foreground mb-1">Observações</p>
@@ -673,6 +689,50 @@ export default function Leads() {
               if (leadBloqueado) openEdit(leadBloqueado);
             }}>
               <Edit className="w-4 h-4 mr-1.5" /> Editar Lead
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal — Motivo da perda */}
+      <Dialog open={motivoPerdaOpen} onOpenChange={open => { if (!open) setMotivoPerdaOpen(false); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <XCircle className="w-5 h-5 text-destructive" />
+              Por que perdemos essa negociação?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-muted-foreground">
+              Conta o que aconteceu com <strong className="text-foreground">{leadPerda?.empresa}</strong>. Isso ajuda a melhorar nas próximas negociações.
+            </p>
+            <Textarea
+              placeholder="Ex: Preço acima do concorrente, prazo de entrega, cliente escolheu outro fornecedor..."
+              value={textoMotivo}
+              onChange={e => setTextoMotivo(e.target.value)}
+              rows={4}
+              className="resize-none"
+              autoFocus
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setMotivoPerdaOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={!textoMotivo.trim()}
+              onClick={() => {
+                if (!leadPerda) return;
+                updateLead(leadPerda.id, { status: 'negociacao_perdida', motivoPerda: textoMotivo.trim() });
+                setMotivoPerdaOpen(false);
+                setLeadPerda(null);
+                setTextoMotivo('');
+              }}
+            >
+              <XCircle className="w-4 h-4 mr-1.5" />
+              Confirmar perda
             </Button>
           </DialogFooter>
         </DialogContent>
