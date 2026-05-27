@@ -40,16 +40,11 @@ function camposFaltandoQualificado(lead: Lead): string[] {
   return faltando;
 }
 
-// ─── Semana atual (segunda-feira) ─────────────────────────────────────────────
+// ─── Início do mês atual ──────────────────────────────────────────────────────
 
-function getInicioSemana(): Date {
+function getInicioMes(): Date {
   const agora = new Date();
-  const diaSemana = agora.getDay();
-  const diff = diaSemana === 0 ? -6 : 1 - diaSemana;
-  const seg = new Date(agora);
-  seg.setDate(agora.getDate() + diff);
-  seg.setHours(0, 0, 0, 0);
-  return seg;
+  return new Date(agora.getFullYear(), agora.getMonth(), 1, 0, 0, 0, 0);
 }
 
 // ─── Colunas ──────────────────────────────────────────────────────────────────
@@ -174,21 +169,21 @@ export default function Leads() {
     return true;
   });
 
-  // Barra de progresso semanal — qualificados
-  const inicioSemana = getInicioSemana();
+  // Barra de progresso mensal — qualificados
+  const inicioMes = getInicioMes();
   const progressUserId = filterVendedor || (!isAdmin ? currentUser?.id || '' : '');
   const progressUserName = filterVendedor
     ? data.users.find(u => u.id === filterVendedor)?.name.split(' ')[0] || ''
     : (!isAdmin ? currentUser?.name?.split(' ')[0] || '' : '');
-  const qualificadosSemana = data.leads.filter(l => {
+  const qualificadosMes = data.leads.filter(l => {
     if (!l.qualificado) return false;
     if (progressUserId && l.responsavelId !== progressUserId) return false;
     if (!l.atualizadoEm) return false;
     const partes = l.atualizadoEm.split('T')[0].split('-').map(Number);
     const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
-    return atualizadoEm >= inicioSemana;
+    return atualizadoEm >= inicioMes;
   }).length;
-  const progressPct = Math.min(100, Math.round((qualificadosSemana / metaQualificadosSemana) * 100));
+  const progressPct = Math.min(100, Math.round((qualificadosMes / metaQualificadosSemana) * 100));
 
   const openNew = () => {
     setForm({ ...emptyLead, responsavelId: currentUser?.id || '' });
@@ -382,20 +377,20 @@ export default function Leads() {
           )}
         </div>
 
-        {/* Barra de progresso semanal */}
+        {/* Barra de progresso mensal */}
         <div className="bg-muted/40 rounded-lg px-4 py-3">
           <div className="flex items-center justify-between mb-1.5">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
               <span>
-                Meta semanal de qualificados
+                Meta mensal de qualificados
                 {progressUserName ? ` — ${progressUserName}` : (isAdmin && !filterVendedor ? ' — Escritório' : '')}
               </span>
               {isAdmin && (
                 <button
                   onClick={() => { setNovaMetaSemanal(metaQualificadosSemana); setEditMetaSemanalOpen(true); }}
                   className="ml-1 p-0.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-                  title="Editar meta semanal"
+                  title="Editar meta mensal"
                 >
                   <Settings2 className="w-3 h-3" />
                 </button>
@@ -405,15 +400,15 @@ export default function Leads() {
               "text-xs font-semibold",
               progressPct >= 100 ? "text-emerald-600" : progressPct >= 60 ? "text-primary" : "text-muted-foreground"
             )}>
-              {qualificadosSemana} / {metaQualificadosSemana}
+              {qualificadosMes} / {metaQualificadosSemana}
               {progressPct >= 100 && " ✓"}
             </span>
           </div>
           <Progress value={progressPct} className="h-2" />
           <p className="text-xs text-muted-foreground mt-1.5">
             {progressPct >= 100
-              ? "Meta semanal de qualificados atingida! Parabéns!"
-              : `Faltam ${metaQualificadosSemana - qualificadosSemana} qualificado${metaQualificadosSemana - qualificadosSemana !== 1 ? 's' : ''} para bater a meta desta semana`}
+              ? "Meta mensal de qualificados atingida! Parabéns!"
+              : `Faltam ${metaQualificadosSemana - qualificadosMes} qualificado${metaQualificadosSemana - qualificadosMes !== 1 ? 's' : ''} para bater a meta deste mês`}
           </p>
         </div>
       </div>
@@ -682,21 +677,21 @@ export default function Leads() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal — Editar meta semanal */}
+      {/* Modal — Editar meta mensal */}
       <Dialog open={editMetaSemanalOpen} onOpenChange={setEditMetaSemanalOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Settings2 className="w-5 h-5 text-emerald-500" />
-              Meta Semanal de Qualificados
+              Meta Mensal de Qualificados
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <p className="text-sm text-muted-foreground">
-              Defina quantos leads qualificados o escritório precisa atingir por semana.
+              Defina quantos leads qualificados o escritório precisa atingir por mês.
             </p>
             <div className="space-y-1.5">
-              <Label htmlFor="meta-semanal">Número de qualificados por semana</Label>
+              <Label htmlFor="meta-semanal">Número de qualificados por mês</Label>
               <Input
                 id="meta-semanal"
                 type="number"

@@ -905,7 +905,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       { onConflict: 'chave' }
     );
     if (error) { toast.error('Erro ao salvar meta'); }
-    else { toast.success('Meta semanal atualizada!'); }
+    else { toast.success('Meta mensal atualizada!'); }
   };
 
   // ─── Helpers ──────────────────────────────────────────────────────────────
