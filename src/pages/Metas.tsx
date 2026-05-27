@@ -194,27 +194,6 @@ export default function Metas() {
   const monthNames = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
-  // Follow ups atrasados do usuário atual
-  const hoje = new Date();
-  hoje.setHours(0, 0, 0, 0);
-  const userLeads = data.leads.filter(l =>
-    currentUser?.role === 'gestor' ? true : l.responsavelId === currentUser?.id
-  );
-  const followupsAtrasados = userLeads
-    .filter(l => {
-      if (!l.dataRetorno) return false;
-      const d = new Date(l.dataRetorno + 'T00:00:00');
-      return d <= hoje;
-    })
-    .map(l => {
-      const d = new Date(l.dataRetorno + 'T00:00:00');
-      const diffMs = hoje.getTime() - d.getTime();
-      const diasAtraso = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-      const responsavel = data.users.find(u => u.id === l.responsavelId);
-      return { ...l, diasAtraso, responsavelNome: responsavel?.name ?? '—' };
-    })
-    .sort((a, b) => b.diasAtraso - a.diasAtraso);
-
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -231,54 +210,6 @@ export default function Metas() {
           </div>
         )}
       </div>
-
-      {/* Follow ups atrasados */}
-      {followupsAtrasados.length > 0 && (
-        <section>
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-              <AlertTriangle className="w-3.5 h-3.5 text-destructive" />
-              Follow-ups Atrasados
-              <Badge variant="destructive" className="text-xs px-1.5 py-0">{followupsAtrasados.length}</Badge>
-            </h2>
-            <Button variant="ghost" size="sm" className="text-xs text-muted-foreground h-6 px-2" onClick={() => navigate('/leads')}>
-              Ver leads <ChevronRight className="w-3 h-3 ml-0.5" />
-            </Button>
-          </div>
-          <Card className="border-destructive/20">
-            <CardContent className="p-0">
-              <div className="overflow-y-auto max-h-44" style={{ scrollbarWidth: 'thin' }}>
-                <div className="divide-y divide-border">
-                  {followupsAtrasados.map(lead => (
-                    <div
-                      key={lead.id}
-                      className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40 transition-colors cursor-pointer"
-                      onClick={() => navigate('/leads')}
-                    >
-                      <Building2 className="w-3.5 h-3.5 text-destructive shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-foreground truncate">{lead.empresa}</p>
-                        {lead.proximaAcao && (
-                          <p className="text-xs text-muted-foreground truncate">{lead.proximaAcao}</p>
-                        )}
-                        {currentUser?.role === 'gestor' && (
-                          <p className="text-xs text-muted-foreground truncate">{lead.responsavelNome}</p>
-                        )}
-                      </div>
-                      <div className="shrink-0 flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-destructive" />
-                        <span className="text-xs font-medium text-destructive whitespace-nowrap">
-                          {lead.diasAtraso === 0 ? 'Hoje' : `${lead.diasAtraso}d`}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </section>
-      )}
 
       {/* Minhas metas */}
       <section>
