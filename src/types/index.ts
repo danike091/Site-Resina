@@ -74,6 +74,7 @@ export interface Lead {
   status: LeadStatus;
   emailEnviado: boolean;
   qualificado: boolean;
+  vendaFechada: boolean;
   criadoEm: string;
   atualizadoEm: string;
 }
@@ -100,6 +101,7 @@ export interface Cliente {
 
 export interface Venda {
   id: string;
+  leadId?: string;
   clienteId: string;
   clienteNome: string;
   valorTotal: number;

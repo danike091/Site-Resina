@@ -58,6 +58,7 @@ function dbLeadToApp(row: Record<string, unknown>): Lead {
     status: (row.status as LeadStatus) || 'novo_lead',
     emailEnviado: Boolean(row.email_enviado),
     qualificado: Boolean(row.qualificado),
+    vendaFechada: Boolean(row.venda_fechada),
     criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
     atualizadoEm: row.atualizado_em ? (row.atualizado_em as string).split('T')[0] : '',
   };
@@ -508,6 +509,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       vendedor_responsavel: lead.responsavelId || null,
       email_enviado: lead.emailEnviado ?? false,
       qualificado: lead.qualificado ?? false,
+      venda_fechada: lead.vendaFechada ?? false,
     }).select().single();
     if (error) { console.error('Erro addLead:', error); toast.error('Erro ao criar lead: ' + error.message); return; }
     setData(d => ({ ...d, leads: [dbLeadToApp(row as Record<string, unknown>), ...d.leads] }));
@@ -534,6 +536,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lead.responsavelId !== undefined)   update.vendedor_responsavel = lead.responsavelId || null;
     if (lead.emailEnviado !== undefined)    update.email_enviado = lead.emailEnviado;
     if (lead.qualificado !== undefined)     update.qualificado = lead.qualificado;
+    if (lead.vendaFechada !== undefined)    update.venda_fechada = lead.vendaFechada;
 
     // Otimista: atualiza local imediatamente, incluindo atualizadoEm com a data de hoje
     const hoje = new Date().toISOString().split('T')[0];
@@ -658,6 +661,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }).select().single();
     if (error) { toast.error('Erro ao registrar venda'); return; }
     setData(d => ({ ...d, vendas: [dbVendaToApp(row as Record<string, unknown>), ...d.vendas] }));
+
+    // 4. Se o leadId foi informado e o lead estava em negociação, mover para qualificado com troféu
+    if (venda.leadId) {
+      const leadNeg = data.leads.find(l => l.id === venda.leadId && l.status === 'negociacao');
+      if (leadNeg) {
+        await supabase.from('leads').update({ status: 'qualificado', qualificado: true, venda_fechada: true }).eq('id', venda.leadId);
+        const hoje = new Date().toISOString().split('T')[0];
+        setData(d => ({
+          ...d,
+          leads: d.leads.map(l =>
+            l.id === venda.leadId
+              ? { ...l, status: 'qualificado' as LeadStatus, qualificado: true, vendaFechada: true, atualizadoEm: hoje }
+              : l
+          ),
+        }));
+      }
+    }
+
     toast.success('Venda registrada com sucesso!');
   };
 

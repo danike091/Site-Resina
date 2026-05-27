@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
 import { Lead, LeadStatus, Material } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
   Filter, X, Search, AlertTriangle,
-  ShieldCheck, Settings2, UserCheck
+  ShieldCheck, Settings2, CheckCircle2, XCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -105,6 +106,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
 // ─── Componente principal ────────────────────────────────────────────────────
 
 export default function Leads() {
+  const navigate = useNavigate();
   const { currentUser, data, addLead, updateLead, deleteLead,
     metaQualificadosSemana, updateMetaQualificadosSemana } = useApp();
 
@@ -434,22 +436,40 @@ export default function Leads() {
                     const followUpAtrasado = lead.dataRetorno
                       ? new Date(lead.dataRetorno + 'T00:00:00') < new Date(new Date().toDateString())
                       : false;
+                    const isNegociacao = col.id === 'negociacao';
+                    const isVendaFechada = lead.vendaFechada && lead.status === 'qualificado';
+
                     return (
                       <div
                         key={lead.id}
                         draggable
                         onDragStart={() => handleDragStart(lead.id)}
                         className={cn(
-                          "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none",
-                          followUpAtrasado
+                          "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
+                          isVendaFechada
+                            ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-400 dark:border-emerald-600"
+                            : followUpAtrasado
                             ? "bg-card border-amber-400 dark:border-amber-500"
                             : "bg-card border-border"
                         )}
                         onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
                       >
+                        {/* Troféu para vendas fechadas */}
+                        {isVendaFechada && (
+                          <span
+                            className="absolute top-2 right-2 text-base leading-none select-none pointer-events-none"
+                            title="Venda fechada!"
+                          >
+                            🏆
+                          </span>
+                        )}
+
                         <div className="flex items-start justify-between gap-1">
-                          <p className="text-xs font-semibold text-foreground truncate">{lead.empresa}</p>
-                          {followUpAtrasado && (
+                          <p className={cn(
+                            "text-xs font-semibold truncate",
+                            isVendaFechada ? "text-emerald-700 dark:text-emerald-300 pr-5" : "text-foreground"
+                          )}>{lead.empresa}</p>
+                          {!isVendaFechada && followUpAtrasado && (
                             <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
                           )}
                         </div>
@@ -484,6 +504,33 @@ export default function Leads() {
                             <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
                           )}
                         </div>
+
+                        {/* Botões de ação para Negociação */}
+                        {isNegociacao && (
+                          <div className="flex gap-2 mt-2" onClick={e => e.stopPropagation()}>
+                            <button
+                              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/60 transition-colors"
+                              title="Negociação perdida"
+                              onClick={() => updateLead(lead.id, { status: 'negociacao_perdida' })}
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              Perdemos
+                            </button>
+                            <button
+                              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-emerald-400 dark:border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
+                              title="Venda fechada — registrar"
+                              onClick={() => {
+                                navigate('/vendas', {
+                                  state: { openForm: true, leadId: lead.id, empresa: lead.empresa, condicaoPagamento: lead.condicaoPagamento },
+                                });
+                              }}
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              Fechamos!
+                            </button>
+                          </div>
+                        )}
+
                         {/* Aviso de retorno automático para negociacao_perdida */}
                         {col.id === 'negociacao_perdida' && lead.atualizadoEm && (() => {
                           const partes = lead.atualizadoEm.split('T')[0].split('-').map(Number);

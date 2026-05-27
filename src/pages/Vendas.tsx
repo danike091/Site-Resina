@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
 import { Material, Venda } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -371,6 +372,7 @@ type FormState = {
 
 export default function Vendas() {
   const { currentUser, data, addVenda, deleteVenda, updateVenda } = useApp();
+  const location = useLocation();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingVenda, setEditingVenda] = useState<Venda | null>(null);
@@ -395,6 +397,22 @@ export default function Vendas() {
   });
 
   const [form, setForm] = useState<FormState>(emptyForm());
+
+  // Abre o form de nova venda automaticamente quando vem da tela de Leads (botão "Fechamos!")
+  useEffect(() => {
+    const state = location.state as { openForm?: boolean; leadId?: string; empresa?: string; condicaoPagamento?: string } | null;
+    if (state?.openForm && state.leadId) {
+      setForm(f => ({
+        ...f,
+        leadId: state.leadId!,
+        clienteNome: state.empresa || '',
+        prazoPagamento: state.condicaoPagamento || f.prazoPagamento,
+      }));
+      setFormOpen(true);
+      // Limpa o state para não reabrir ao voltar para a página
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
 
   const valorBase = calcTotal(form.materiais);
   const valorIPI = valorBase * IPI;
