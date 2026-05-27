@@ -422,7 +422,13 @@ export default function Leads() {
       <div className="flex-1 overflow-x-auto overflow-y-auto">
         <div className="flex gap-3 p-4" style={{ minWidth: `${COLUMNS.length * 240}px`, minHeight: '100%' }}>
           {COLUMNS.map(col => {
-            const colLeads = myLeads.filter(l => l.status === col.id);
+            const colLeads = myLeads
+              .filter(l => l.status === col.id)
+              .sort((a, b) => {
+                const aVenda = a.vendaFechada || empresasComVendaMes.has(a.empresa.trim().toLowerCase()) ? 1 : 0;
+                const bVenda = b.vendaFechada || empresasComVendaMes.has(b.empresa.trim().toLowerCase()) ? 1 : 0;
+                return bVenda - aVenda;
+              });
             const totalKgColuna = colLeads.reduce((s, l) => s + (l.volumeEstimado || 0), 0);
             const totalToneladas = (totalKgColuna / 1000).toFixed(1);
             return (
