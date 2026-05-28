@@ -552,34 +552,17 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           <Card>
             <CardContent className="pt-4 pb-4">
               <div className="space-y-1">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Conversão geral (base: novos leads)</p>
                 {[
-                  { label: `${rel.pipeline.novoLead} leads → Identificação`, pct: rel.conversao.novoParaIdentificacao },
-                  { label: `${rel.pipeline.novoLead} leads → Qualificado`,   pct: rel.conversao.novoParaQualificado },
-                  { label: `${rel.pipeline.novoLead} leads → Negociação`,    pct: rel.conversao.novoParaNegociacao },
-                  { label: `${rel.pipeline.novoLead} leads → Venda`,         pct: rel.conversao.novoParaVenda },
+                  { label: 'Novo Lead → Identificação',   pct: rel.conversao.novoParaIdentificacao,          danger: false },
+                  { label: 'Identificação → Qualificado', pct: rel.conversao.identificacaoParaQualificado,   danger: false },
+                  { label: 'Qualificado → Negociação',    pct: rel.conversao.qualificadoParaNegociacao,      danger: false },
+                  { label: 'Negociação → Venda',          pct: rel.conversao.negociacaoParaVenda,            danger: false },
+                  { label: 'Negociação → Perda',          pct: rel.conversao.taxaPerda,                      danger: true  },
                 ].map(item => (
                   <div key={item.label} className="flex items-center gap-3 py-1.5">
                     <span className="text-sm text-muted-foreground flex-1 min-w-0 truncate">{item.label}</span>
                     <div className="w-24 h-2 bg-muted rounded-full overflow-hidden shrink-0">
-                      <div className="h-full bg-primary rounded-full" style={{ width: `${Math.min(100, item.pct)}%` }} />
-                    </div>
-                    <span className="text-sm font-semibold text-foreground w-12 text-right shrink-0">{item.pct}%</span>
-                  </div>
-                ))}
-              </div>
-              <div className="border-t border-border mt-4 pt-4 space-y-1">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">Conversão entre etapas</p>
-                {[
-                  { label: 'Identificação → Qualificado', pct: rel.conversao.identificacaoParaQualificado },
-                  { label: 'Qualificado → Negociação',    pct: rel.conversao.qualificadoParaNegociacao },
-                  { label: 'Negociação → Venda',          pct: rel.conversao.negociacaoParaVenda },
-                  { label: 'Negociação → Perda',          pct: rel.conversao.taxaPerda, danger: true },
-                ].map(item => (
-                  <div key={item.label} className="flex items-center gap-3 py-1.5">
-                    <span className="text-sm text-muted-foreground flex-1 min-w-0 truncate">{item.label}</span>
-                    <div className="w-24 h-2 bg-muted rounded-full overflow-hidden shrink-0">
-                      <div className={`h-full ${item.danger ? 'bg-destructive' : 'bg-emerald-500'} rounded-full`} style={{ width: `${Math.min(100, item.pct)}%` }} />
+                      <div className={`h-full ${item.danger ? 'bg-destructive' : 'bg-primary'} rounded-full`} style={{ width: `${Math.min(100, item.pct)}%` }} />
                     </div>
                     <span className={`text-sm font-semibold w-12 text-right shrink-0 ${item.danger ? 'text-destructive' : 'text-foreground'}`}>{item.pct}%</span>
                   </div>
@@ -707,11 +690,11 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
               const vd  = v.vendasFechadas  ?? 0;
 
               const taxas = [
-                { label: 'Lead → Qualificado', valor: pctV(ql, nl),  cor: 'text-green-600',  bg: 'bg-green-500/10'  },
-                { label: 'Lead → Venda',        valor: pctV(vd, nl),  cor: 'text-emerald-700', bg: 'bg-emerald-500/10' },
-                { label: 'Qualif. → Negoc.',    valor: pctV(ng, ql),  cor: 'text-orange-600', bg: 'bg-orange-500/10' },
-                { label: 'Negoc. → Venda',      valor: pctV(vd, ng),  cor: 'text-blue-600',   bg: 'bg-blue-500/10'   },
-                { label: 'Taxa de Perda',        valor: pctV(pd, ng),  cor: 'text-red-500',    bg: 'bg-red-500/10'    },
+                { label: 'Novo Lead → Identificação',   valor: pctV(id, nl),  cor: 'text-blue-600',    bg: 'bg-blue-500/10',    danger: false },
+                { label: 'Identificação → Qualificado', valor: pctV(ql, id),  cor: 'text-yellow-600',  bg: 'bg-yellow-500/10',  danger: false },
+                { label: 'Qualificado → Negociação',    valor: pctV(ng, ql),  cor: 'text-orange-600',  bg: 'bg-orange-500/10',  danger: false },
+                { label: 'Negociação → Venda',          valor: pctV(vd, ng),  cor: 'text-emerald-700', bg: 'bg-emerald-500/10', danger: false },
+                { label: 'Negociação → Perda',          valor: pctV(pd, ng),  cor: 'text-red-500',     bg: 'bg-red-500/10',     danger: true  },
               ];
 
               const user = data.users.find(u => u.id === v.userId);
