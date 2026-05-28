@@ -74,7 +74,7 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
       setLoadingRelFin(true);
       try {
         const [{ data: lancs }, { data: sals }] = await Promise.all([
-          supabase.from('financeiro_lancamentos').select('*').like('data', `${mesChave}%`),
+          supabase.from('financeiro_lancamentos').select('*').gte('data', `${mesChave}-01`).lt('data', (() => { const [a, m] = mesChave.split('-'); return Number(m) === 12 ? `${Number(a)+1}-01-01` : `${a}-${String(Number(m)+1).padStart(2,'0')}-01`; })()),
           supabase.from('financeiro_salarios').select('*').eq('mes_comissao', mesChave),
         ]);
         setLancamentosMes((lancs || []).map(r => ({
@@ -1472,7 +1472,7 @@ function FinanceiroMesViewer({ mesPublicado, onBack }: { mesPublicado: MesPublic
     async function carregar() {
       setLoading(true);
       const [{ data: lancs }, { data: sals }] = await Promise.all([
-        supabase.from('financeiro_lancamentos').select('*').like('data', `${mesChave}%`).order('data', { ascending: false }),
+        supabase.from('financeiro_lancamentos').select('*').gte('data', `${mesChave}-01`).lt('data', (() => { const [a, m] = mesChave.split('-'); return Number(m) === 12 ? `${Number(a)+1}-01-01` : `${a}-${String(Number(m)+1).padStart(2,'0')}-01`; })()).order('data', { ascending: false }),
         supabase.from('financeiro_salarios').select('*').eq('mes_comissao', mesChave),
       ]);
       setLancamentos((lancs || []).map(r => ({
