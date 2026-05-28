@@ -651,6 +651,8 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
             <ShieldCheck className="w-4 h-4 text-primary" />
             <h3 className="text-sm font-semibold text-foreground">Produtividade por Vendedor</h3>
           </div>
+
+          {/* Tabela de volumes por etapa */}
           <Card>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
@@ -692,6 +694,56 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
               </div>
             </CardContent>
           </Card>
+
+          {/* Cards de taxas de conversão individuais */}
+          <div className="space-y-3">
+            {rel.vendedores.filter(v => (v.novoLead ?? 0) > 0).map(v => {
+              const pctV = (n: number, d: number) => d > 0 ? Math.round((n / d) * 1000) / 10 : 0;
+              const nl  = v.novoLead        ?? 0;
+              const id  = v.identificacao   ?? 0;
+              const ql  = v.qualificado     ?? 0;
+              const ng  = v.negociacao      ?? 0;
+              const pd  = v.negociacaoPerdida ?? 0;
+              const vd  = v.vendasFechadas  ?? 0;
+
+              const taxas = [
+                { label: 'Lead → Qualificado', valor: pctV(ql, nl),  cor: 'text-green-600',  bg: 'bg-green-500/10'  },
+                { label: 'Lead → Venda',        valor: pctV(vd, nl),  cor: 'text-emerald-700', bg: 'bg-emerald-500/10' },
+                { label: 'Qualif. → Negoc.',    valor: pctV(ng, ql),  cor: 'text-orange-600', bg: 'bg-orange-500/10' },
+                { label: 'Negoc. → Venda',      valor: pctV(vd, ng),  cor: 'text-blue-600',   bg: 'bg-blue-500/10'   },
+                { label: 'Taxa de Perda',        valor: pctV(pd, ng),  cor: 'text-red-500',    bg: 'bg-red-500/10'    },
+              ];
+
+              const user = data.users.find(u => u.id === v.userId);
+
+              return (
+                <Card key={v.userId} className="border-border">
+                  <CardHeader className="pb-2 pt-4 px-4">
+                    <CardTitle className="text-xs font-semibold flex items-center gap-2 text-foreground">
+                      <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+                        {user?.avatar
+                          ? <img src={user.avatar} alt={v.nome} className="w-full h-full object-cover" />
+                          : <span className="text-primary-foreground font-bold text-xs">{v.nome.charAt(0)}</span>
+                        }
+                      </div>
+                      Taxas de Conversão — {v.nome}
+                      <span className="ml-auto text-muted-foreground font-normal">{nl} leads · {vd} vendas</span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="pb-4 px-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                      {taxas.map(t => (
+                        <div key={t.label} className={`rounded-lg p-2.5 ${t.bg} text-center`}>
+                          <p className={`text-lg font-bold ${t.cor}`}>{t.valor}%</p>
+                          <p className="text-xs text-muted-foreground mt-0.5 leading-tight">{t.label}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
