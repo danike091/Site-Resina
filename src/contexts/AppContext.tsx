@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
-import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, LeadStatus } from '@/types';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, RelatorioMetaVendedor, LeadStatus } from '@/types';
 
 // Extrai mês e ano diretamente da string "YYYY-MM-DD" sem usar new Date()
 // (new Date("YYYY-MM-DD") interpreta como UTC e pode deslocar o mês por fuso horário)
@@ -169,6 +169,7 @@ function dbRelatorioToApp(row: Record<string, unknown>): Relatorio {
     pipeline: (row.pipeline as Relatorio['pipeline']) || PIPELINE_VAZIO,
     conversao: (row.conversao as Relatorio['conversao']) || CONVERSAO_VAZIA,
     metas: (row.metas as Relatorio['metas']) || METAS_VAZIAS,
+    metasPorVendedor: (row.metas_por_vendedor as Relatorio['metasPorVendedor']) || undefined,
   };
 }
 
@@ -913,6 +914,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
     }).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0 || u.novoLead > 0);
 
+    // ── Metas por vendedor ──────────────────────────────────────────────────
+    const metasPorVendedor: RelatorioMetaVendedor[] = data.users
+      .map(u => {
+        const metaUser = data.metas.find(m => m.userId === u.id && m.month === mes && m.year === ano);
+        if (!metaUser) return null;
+
+        const histVend = hist.filter(h => h.vendedor === u.id);
+        const realizadoReais = vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.valorTotal, 0);
+        const realizadoKg = vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.totalKg, 0);
+        const realizadoClientes = data.clientes.filter(c => c.responsavelId === u.id && isDoMes(c.criadoEm, mes, ano)).length;
+        const realizadoLeads = histVend.filter(h => h.status_para === 'qualificado').length;
+        const realizadoVisitas = data.visitas.filter(v => v.responsavelId === u.id && isDoMes(v.data, mes, ano) && v.realizada).length;
+        const realizadoCotacoes = data.leads.filter(l => l.responsavelId === u.id && l.status === 'negociacao').length;
+
+        return {
+          userId: u.id,
+          nome: u.name,
+          metaReais: metaUser.metaReais ?? 0,
+          metaKg: metaUser.metaKg ?? 0,
+          metaClientes: metaUser.metaClientes ?? 0,
+          metaLeads: metaUser.metaLeads ?? 0,
+          metaVisitas: metaUser.metaVisitas ?? 0,
+          metaCotacoes: metaUser.metaCotacoes ?? 0,
+          realizadoReais,
+          realizadoKg,
+          realizadoClientes,
+          realizadoLeads,
+          realizadoVisitas,
+          realizadoCotacoes,
+        } as RelatorioMetaVendedor;
+      })
+      .filter((m): m is RelatorioMetaVendedor => m !== null);
+
     // ── Top clientes ────────────────────────────────────────────────────────
     const clienteMap: Record<string, { empresa: string; total: number; kg: number; vendedorId: string }> = {};
     vendasMes.forEach(v => {
@@ -927,6 +961,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       mes, ano, faturamento_total: faturamentoTotal, kg_total: kgTotal,
       vendedores, top_clientes: topClientes,
       pipeline, conversao, metas,
+      metas_por_vendedor: metasPorVendedor.length > 0 ? metasPorVendedor : null,
     }).select().single();
 
     if (error) { toast.error('Erro ao gerar relatório'); return; }

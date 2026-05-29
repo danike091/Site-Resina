@@ -188,6 +188,23 @@ export interface RelatorioMetas {
   realizadoLeads: number;
 }
 
+export interface RelatorioMetaVendedor {
+  userId: string;
+  nome: string;
+  metaReais: number;
+  metaKg: number;
+  metaClientes: number;
+  metaLeads: number;
+  metaVisitas: number;
+  metaCotacoes: number;
+  realizadoReais: number;
+  realizadoKg: number;
+  realizadoClientes: number;
+  realizadoLeads: number;
+  realizadoVisitas: number;
+  realizadoCotacoes: number;
+}
+
 export interface Relatorio {
   id: string;
   mes: number;
@@ -200,6 +217,7 @@ export interface Relatorio {
   pipeline: RelatorioPipeline;
   conversao: RelatorioConversao;
   metas: RelatorioMetas;
+  metasPorVendedor?: RelatorioMetaVendedor[];
 }
 
 export interface AppData {

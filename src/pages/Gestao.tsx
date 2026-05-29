@@ -480,8 +480,8 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
         </CardContent>
       </Card>
 
-      {/* ─── Movimentação do Funil ─── */}
-      {rel.pipeline && (rel.pipeline.novoLead > 0 || rel.pipeline.vendasFechadas > 0) && (
+      {/* ─── Movimentação do Funil — oculto para maio/2026 (sistema implantado no final do mês) ─── */}
+      {rel.pipeline && (rel.pipeline.novoLead > 0 || rel.pipeline.vendasFechadas > 0) && !(rel.mes === 5 && rel.ano === 2026) && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-primary" />
@@ -542,8 +542,8 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
         </div>
       )}
 
-      {/* ─── Conversão ─── */}
-      {rel.conversao && rel.pipeline?.novoLead > 0 && (
+      {/* ─── Conversão — oculto para maio/2026 ─── */}
+      {rel.conversao && rel.pipeline?.novoLead > 0 && !(rel.mes === 5 && rel.ano === 2026) && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-primary" />
@@ -627,8 +627,65 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
         </div>
       )}
 
-      {/* ─── Produtividade por Vendedor ─── */}
-      {rel.vendedores.length > 0 && rel.vendedores.some(v => v.novoLead > 0 || v.negociacao > 0) && (
+      {/* ─── Metas por Vendedor ─── */}
+      {rel.metasPorVendedor && rel.metasPorVendedor.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Target className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Metas por Vendedor</h3>
+          </div>
+          <div className="space-y-4">
+            {rel.metasPorVendedor.map(mv => {
+              const user = data.users.find(u => u.id === mv.userId);
+              const metricas = [
+                { label: 'Faturamento', realizado: mv.realizadoReais, meta: mv.metaReais, format: (v: number) => formatCurrency(v), show: mv.metaReais > 0 },
+                { label: 'Volume (kg)', realizado: mv.realizadoKg, meta: mv.metaKg, format: (v: number) => formatKg(v), show: mv.metaKg > 0 },
+                { label: 'Novos Clientes', realizado: mv.realizadoClientes, meta: mv.metaClientes, format: (v: number) => `${v}`, show: mv.metaClientes > 0 },
+                { label: 'Leads Qualificados', realizado: mv.realizadoLeads, meta: mv.metaLeads, format: (v: number) => `${v}`, show: mv.metaLeads > 0 },
+                { label: 'Visitas', realizado: mv.realizadoVisitas, meta: mv.metaVisitas, format: (v: number) => `${v}`, show: mv.metaVisitas > 0 },
+                { label: 'Cotações', realizado: mv.realizadoCotacoes, meta: mv.metaCotacoes, format: (v: number) => `${v}`, show: mv.metaCotacoes > 0 },
+              ].filter(m => m.show);
+              return (
+                <Card key={mv.userId}>
+                  <CardHeader className="pb-2 pt-4 px-4">
+                    <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                      <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+                        {user?.avatar
+                          ? <img src={user.avatar} alt={mv.nome} className="w-full h-full object-cover" />
+                          : <span className="text-primary-foreground font-bold text-xs">{mv.nome.charAt(0)}</span>
+                        }
+                      </div>
+                      {mv.nome}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="pb-4 px-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {metricas.map(m => {
+                        const p = m.meta > 0 ? Math.min(100, Math.round((m.realizado / m.meta) * 100)) : 0;
+                        const atingido = m.realizado >= m.meta;
+                        return (
+                          <div key={m.label} className="bg-muted/30 rounded-lg p-3">
+                            <p className="text-xs text-muted-foreground mb-1">{m.label}</p>
+                            <p className="text-base font-bold text-foreground">{m.format(m.realizado)}</p>
+                            <p className="text-xs text-muted-foreground">meta: {m.format(m.meta)}</p>
+                            <Progress value={p} className="mt-2 h-1.5" />
+                            <p className={`text-xs mt-1 font-medium ${atingido ? 'text-emerald-600' : 'text-muted-foreground'}`}>
+                              {atingido ? '✓ Meta atingida' : `${p}%`}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ─── Produtividade por Vendedor — oculto para maio/2026 ─── */}
+      {rel.vendedores.length > 0 && rel.vendedores.some(v => v.novoLead > 0 || v.negociacao > 0) && !(rel.mes === 5 && rel.ano === 2026) && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-primary" />
