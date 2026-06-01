@@ -247,7 +247,7 @@ export default function Metas() {
       </section>
 
       {/* Meta do Escritório */}
-      {isAdmin && metaEsc && (
+      {metaEsc && (
         <section>
           <h2 className="text-base font-semibold text-foreground flex items-center gap-2 mb-4">
             <Trophy className="w-4 h-4 text-primary" /> Meta do Escritório
