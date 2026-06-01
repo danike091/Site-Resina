@@ -184,7 +184,7 @@ interface AppContextType {
   login: (username: string, password: string) => boolean;
   logout: () => void;
   addLead: (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => Promise<void>;
-  updateLead: (id: string, lead: Partial<Lead>) => Promise<void>;
+  updateLead: (id: string, lead: Partial<Lead>, atualizarData?: boolean) => Promise<void>;
   deleteLead: (id: string) => Promise<void>;
   addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => Promise<void>;
   updateCliente: (id: string, cliente: Partial<Cliente>) => Promise<void>;
@@ -512,7 +512,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const updateLead = async (id: string, lead: Partial<Lead>) => {
+  const updateLead = async (id: string, lead: Partial<Lead>, atualizarData: boolean = true) => {
     const update: Record<string, unknown> = {};
     if (lead.empresa !== undefined)         update.nome_empresa = lead.empresa;
     if (lead.status !== undefined)          update.status = lead.status;
@@ -550,9 +550,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    // Otimista: atualiza local imediatamente, incluindo atualizadoEm com a data de hoje
+    // Otimista: atualiza local imediatamente
+    // Só atualiza atualizadoEm quando atualizarData=true (primeira vez na coluna qualificado ou outros movimentos)
     const hoje = new Date().toISOString().split('T')[0];
-    setData(d => ({ ...d, leads: d.leads.map(l => l.id === id ? { ...l, ...lead, atualizadoEm: hoje } : l) }));
+    setData(d => ({
+      ...d,
+      leads: d.leads.map(l =>
+        l.id === id
+          ? { ...l, ...lead, ...(atualizarData ? { atualizadoEm: hoje } : {}) }
+          : l
+      ),
+    }));
+
+    if (atualizarData) update.atualizado_em = hoje;
 
     const { error } = await supabase.from('leads').update(update).eq('id', id);
     if (error) { toast.error('Erro ao atualizar lead'); loadAll(); }

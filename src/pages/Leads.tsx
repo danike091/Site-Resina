@@ -288,7 +288,9 @@ export default function Leads() {
         setDragId(null);
         return;
       }
-      updateLead(id, { status: 'qualificado', qualificado: true });
+      // Só conta como novo qualificado se nunca passou pela coluna antes
+      const jaEraQualificado = lead.qualificado === true;
+      updateLead(id, { status: 'qualificado', qualificado: true }, !jaEraQualificado);
       setDragId(null);
       return;
     }
