@@ -149,14 +149,17 @@ export default function Metas() {
 
   // Escritório
   const metaEsc = data.metaEscritorio.find(m => m.month === MONTH && m.year === YEAR);
-  const totalReais = data.vendas.filter(v => {
-    const d = new Date(v.dataEmissao);
-    return d.getMonth() + 1 === MONTH && d.getFullYear() === YEAR;
-  }).reduce((s, v) => s + v.valorTotal, 0);
-  const totalKg = data.vendas.filter(v => {
-    const d = new Date(v.dataEmissao);
-    return d.getMonth() + 1 === MONTH && d.getFullYear() === YEAR;
-  }).reduce((s, v) => s + v.totalKg, 0);
+  function isDoMes(dataStr: string, mes: number, ano: number): boolean {
+    if (!dataStr) return false;
+    const p = dataStr.split('T')[0].split('-');
+    return parseInt(p[1]) === mes && parseInt(p[0]) === ano;
+  }
+  const totalReais = data.vendas
+    .filter(v => isDoMes(v.dataEmissao, MONTH, YEAR))
+    .reduce((s, v) => s + v.valorTotal, 0);
+  const totalKg = data.vendas
+    .filter(v => isDoMes(v.dataEmissao, MONTH, YEAR))
+    .reduce((s, v) => s + v.totalKg, 0);
 
   // Ranking — inclui gestores que também vendem
   const vendedores = data.users;
