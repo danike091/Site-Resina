@@ -6,9 +6,9 @@ import { ThemeProvider } from "next-themes"
 import "./index.css"
 import { seedFinanceiroAbril } from "./lib/seed-financeiro-abril"
 import { ErrorBoundary } from "./components/error-boundary"
-
-seedFinanceiroAbril()
 import { Spinner } from "@/components/ui/spinner"
+
+seedFinanceiroAbril().catch((err) => console.error('seed error:', err))
 
 // --- Encaminha todos os logs do console para o painel de Debug do pai ---
 ;(function () {
