@@ -20,7 +20,7 @@ function isDoMes(dataStr: string, mes: number, ano: number): boolean {
 const defaultUsers: User[] = [
   { id: '1', name: 'Juan Hurtado',  username: 'juan.hurtado',  password: 'JHp2532009',  role: 'gestor'   },
   { id: '2', name: 'Miguel Conde',  username: 'miguel.conde',  password: 'miguel2026',  role: 'vendedor' },
-  { id: '3', name: 'Gian Luca',     username: 'gian.luca',     password: 'gianluca1234',role: 'vendedor' },
+  { id: '3', name: 'Gianluca Amaral', username: 'gian.luca',   password: 'gianluca1234',role: 'vendedor' },
 ];
 
 const emptyAppData = (): AppData => ({
