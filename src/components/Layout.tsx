@@ -138,7 +138,6 @@ const navItems = [
   { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor'] },
   { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
   { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
-  { path: '/ferias', label: 'Férias', icon: Umbrella, roles: ['vendedor', 'gestor'] },
 ];
 
 export default function Layout() {
@@ -398,15 +397,30 @@ export default function Layout() {
 
           <ThemeToggle />
 
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-              <span className="text-primary-foreground font-bold text-xs">
-                {currentUser?.name.charAt(0)}
-              </span>
-            </div>
-            <div className="hidden sm:block text-right">
-              <p className="text-xs font-semibold text-foreground leading-tight">{currentUser?.name.split(' ')[0]}</p>
-              <p className="text-xs text-muted-foreground">{roleLabel}</p>
+          <div className="flex items-center gap-3">
+            <NavLink
+              to="/ferias"
+              title="Férias"
+              className={({ isActive }) => cn(
+                "w-8 h-8 rounded-full flex items-center justify-center transition-colors",
+                isActive
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              )}
+            >
+              <Umbrella className="w-4 h-4" />
+            </NavLink>
+
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
+                <span className="text-primary-foreground font-bold text-xs">
+                  {currentUser?.name.charAt(0)}
+                </span>
+              </div>
+              <div className="hidden sm:block text-right">
+                <p className="text-xs font-semibold text-foreground leading-tight">{currentUser?.name.split(' ')[0]}</p>
+                <p className="text-xs text-muted-foreground">{roleLabel}</p>
+              </div>
             </div>
           </div>
         </header>
