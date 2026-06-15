@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
-import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, RelatorioMetaVendedor, LeadStatus } from '@/types';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, RelatorioMetaVendedor, LeadStatus, Ferias } from '@/types';
 
 // Extrai mês e ano diretamente da string "YYYY-MM-DD" sem usar new Date()
 // (new Date("YYYY-MM-DD") interpreta como UTC e pode deslocar o mês por fuso horário)
@@ -32,6 +32,7 @@ const emptyAppData = (): AppData => ({
   vendas: [],
   visitas: [],
   relatorios: [],
+  ferias: [],
 });
 
 // ─── Helpers de conversão banco → app ────────────────────────────────────────
@@ -152,6 +153,18 @@ function dbMetaEscToApp(row: Record<string, unknown>): MetaEscritorio {
   };
 }
 
+function dbFeriasToApp(row: Record<string, unknown>): Ferias {
+  return {
+    id: row.id as string,
+    userId: row.user_id as string,
+    tipo: row.tipo as 'fixas' | 'livre',
+    dataInicio: (row.data_inicio as string) || '',
+    dataFim: (row.data_fim as string) || '',
+    periodoNum: Number(row.periodo_num) || 1,
+    criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
+  };
+}
+
 const PIPELINE_VAZIO = { novoLead: 0, identificacao: 0, qualificado: 0, negociacao: 0, negociacaoPerdida: 0, vendasFechadas: 0, clientesNovos: 0 };
 const CONVERSAO_VAZIA = { novoParaIdentificacao: 0, novoParaQualificado: 0, novoParaNegociacao: 0, novoParaVenda: 0, identificacaoParaQualificado: 0, qualificadoParaNegociacao: 0, negociacaoParaVenda: 0, taxaPerda: 0 };
 const METAS_VAZIAS = { metaReais: 0, metaKg: 0, metaVisitas: 0, metaLeads: 0, realizadoReais: 0, realizadoKg: 0, realizadoVisitas: 0, realizadoLeads: 0 };
@@ -205,6 +218,7 @@ interface AppContextType {
   deleteVisita: (id: string) => Promise<void>;
   gerarRelatorio: (mes: number, ano: number) => Promise<void>;
   forcarResetMes: (mes: number, ano: number) => Promise<void>;
+  saveFerias: (userId: string, periodos: { inicio: string; fim: string }[]) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -228,7 +242,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs] = await Promise.all([
+      const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes] = await Promise.all([
         supabase.from('leads').select('*').order('criado_em', { ascending: false }),
         supabase.from('clientes').select('*').order('data_criacao', { ascending: false }),
         supabase.from('vendas').select('*').order('criado_em', { ascending: false }),
@@ -237,6 +251,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         supabase.from('meta_escritorio').select('*'),
         supabase.from('relatorios').select('*').order('ano', { ascending: false }),
         supabase.from('configuracoes').select('*'),
+        supabase.from('ferias').select('*').order('data_inicio', { ascending: true }),
       ]);
 
       // Log de erros por tabela para diagnóstico
@@ -289,6 +304,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         metas:          (metas.data || []).map(r => dbMetaToApp(r as Record<string, unknown>)),
         metaEscritorio: (metaEsc.data || []).map(r => dbMetaEscToApp(r as Record<string, unknown>)),
         relatorios:     (relatorios.data || []).map(r => dbRelatorioToApp(r as Record<string, unknown>)),
+        ferias:         (feriasRes.data || []).map(r => dbFeriasToApp(r as Record<string, unknown>)),
       }));
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
@@ -1037,7 +1053,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     else { toast.success('Meta mensal atualizada!'); }
   };
 
-  // ─── Helpers ──────────────────────────────────────────────────────────────
+  // ─── Férias ───────────────────────────────────────────────────────────────
+  const saveFerias = async (userId: string, periodos: { inicio: string; fim: string }[]) => {
+    // Remove todos os períodos livres do usuário e re-insere
+    const { error: delError } = await supabase.from('ferias').delete().eq('user_id', userId).eq('tipo', 'livre');
+    if (delError) { toast.error('Erro ao salvar férias'); return; }
+
+    if (periodos.length > 0) {
+      const rows = periodos.map((p, i) => ({
+        user_id: userId,
+        tipo: 'livre',
+        data_inicio: p.inicio,
+        data_fim: p.fim,
+        periodo_num: i + 1,
+      }));
+      const { error: insError } = await supabase.from('ferias').insert(rows);
+      if (insError) { toast.error('Erro ao salvar férias'); return; }
+    }
+
+    // Atualiza estado local
+    const { data: feriasRes } = await supabase.from('ferias').select('*').eq('user_id', userId).order('data_inicio', { ascending: true });
+    setData(d => ({
+      ...d,
+      ferias: [
+        ...d.ferias.filter(f => f.userId !== userId),
+        ...(feriasRes || []).map(r => dbFeriasToApp(r as Record<string, unknown>)),
+      ],
+    }));
+    toast.success('Férias salvas com sucesso!');
+  };
+
+    // ─── Helpers ──────────────────────────────────────────────────────────────
   const getVendasByUser = (userId: string) => {
     const user = data.users.find(u => u.id === userId);
     if (user?.role === 'gestor') return data.vendas;
@@ -1072,6 +1118,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addVisita, updateVisita, deleteVisita,
       gerarRelatorio,
       forcarResetMes,
+      saveFerias,
     }}>
       {children}
     </AppContext.Provider>

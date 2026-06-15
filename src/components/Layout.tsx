@@ -6,7 +6,7 @@ import {
   Target, Users, ShoppingCart, BarChart3,
   LogOut, Package, Menu, X, Bell, ChevronRight, MapPin,
   Clock, AlertTriangle, Building2, CalendarClock, BookOpen,
-  Tag, ChevronDown, ChevronUp
+  Tag, ChevronDown, ChevronUp, Umbrella
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
@@ -138,6 +138,7 @@ const navItems = [
   { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor'] },
   { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
   { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
+  { path: '/ferias', label: 'Férias', icon: Umbrella, roles: ['vendedor', 'gestor'] },
 ];
 
 export default function Layout() {

@@ -220,6 +220,16 @@ export interface Relatorio {
   metasPorVendedor?: RelatorioMetaVendedor[];
 }
 
+export interface Ferias {
+  id: string;
+  userId: string;
+  tipo: 'fixas' | 'livre';
+  dataInicio: string;
+  dataFim: string;
+  periodoNum: number;
+  criadoEm: string;
+}
+
 export interface AppData {
   users: User[];
   metas: Meta[];
@@ -229,4 +239,5 @@ export interface AppData {
   vendas: Venda[];
   visitas: Visita[];
   relatorios: Relatorio[];
+  ferias: Ferias[];
 }
