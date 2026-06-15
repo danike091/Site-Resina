@@ -118,6 +118,7 @@ export default function Leads() {
   const [filterVendedor, setFilterVendedor] = useState('');
   const [searchEmpresa, setSearchEmpresa] = useState('');
   const [filterMaterial, setFilterMaterial] = useState('');
+  const [filterCidade, setFilterCidade] = useState('');
 
   // Modal de bloqueio
   const [bloqueioOpen, setBloqueioOpen] = useState(false);
@@ -165,6 +166,11 @@ export default function Leads() {
     });
   }, []);
 
+  // Lista de cidades únicas dos leads (para o filtro)
+  const cidadesDisponiveis = Array.from(
+    new Set(data.leads.map(l => l.cidade?.trim()).filter(Boolean))
+  ).sort() as string[];
+
   const myLeads = data.leads.filter(l => {
     if (isAdmin) {
       if (filterVendedor && l.responsavelId !== filterVendedor) return false;
@@ -173,6 +179,7 @@ export default function Leads() {
     }
     if (searchEmpresa.trim() && !l.empresa.toLowerCase().includes(searchEmpresa.toLowerCase())) return false;
     if (filterMaterial && !l.materiais.includes(filterMaterial as Material)) return false;
+    if (filterCidade && l.cidade?.trim().toLowerCase() !== filterCidade.toLowerCase()) return false;
     return true;
   });
 
@@ -361,6 +368,17 @@ export default function Leads() {
             </SelectContent>
           </Select>
 
+          <Select value={filterCidade || 'all'} onValueChange={v => setFilterCidade(v === 'all' ? '' : v)}>
+            <SelectTrigger className="h-8 w-44 text-xs">
+              <MapPin className="w-3 h-3 mr-1 shrink-0" />
+              <SelectValue placeholder="Todas as cidades" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as cidades</SelectItem>
+              {cidadesDisponiveis.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+            </SelectContent>
+          </Select>
+
           {isAdmin && (
             <Select value={filterVendedor || 'all'} onValueChange={v => setFilterVendedor(v === 'all' ? '' : v)}>
               <SelectTrigger className="h-8 w-48 text-xs">
@@ -376,9 +394,9 @@ export default function Leads() {
             </Select>
           )}
 
-          {(searchEmpresa || filterMaterial || filterVendedor) && (
+          {(searchEmpresa || filterMaterial || filterVendedor || filterCidade) && (
             <button
-              onClick={() => { setSearchEmpresa(''); setFilterMaterial(''); setFilterVendedor(''); }}
+              onClick={() => { setSearchEmpresa(''); setFilterMaterial(''); setFilterVendedor(''); setFilterCidade(''); }}
               className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-lg border border-border hover:bg-muted"
             >
               <X className="w-3 h-3" /> Limpar filtros
