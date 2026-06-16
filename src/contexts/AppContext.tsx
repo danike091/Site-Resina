@@ -263,6 +263,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (metas.error)      erros.push(`metas: ${metas.error.message}`);
       if (metaEsc.error)    erros.push(`meta_escritorio: ${metaEsc.error.message}`);
       if (relatorios.error) erros.push(`relatorios: ${relatorios.error.message}`);
+      if (configs.error)    erros.push(`configuracoes: ${configs.error.message}`);
+      if (feriasRes.error)  erros.push(`ferias: ${feriasRes.error.message}`);
       if (erros.length > 0) {
         console.error('Erros ao carregar tabelas:', erros);
         toast.error('Erro ao carregar dados: ' + erros[0]);
