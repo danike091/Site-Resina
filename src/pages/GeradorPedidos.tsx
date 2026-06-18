@@ -181,7 +181,7 @@ Retorne APENAS o texto das observações formatadas, sem prefixos ou explicaçõ
   return data.choices?.[0]?.message?.content?.trim() || obsRaw;
 }
 
-// ─── Canvas — Layout moderno LORD (fiel à referência) ───────────────────────
+// ─── Canvas — Layout fiel ao modelo PDF de referência ───────────────────────
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number): number {
   const words = text.split(' ');
@@ -201,8 +201,7 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
   return curY;
 }
 
-// Desenha um retângulo com bordas arredondadas e stroke
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill: string, stroke?: string, sw = 1) {
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number | number[], fill: string, stroke?: string, sw = 1) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
   ctx.fillStyle = fill;
@@ -210,41 +209,29 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = sw; ctx.stroke(); }
 }
 
-// Ícone de círculo com símbolo dentro
-function drawIcon(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, bg: string, symbol: string, fg = '#FFFFFF') {
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.fillStyle = fg;
-  ctx.font = `bold ${Math.round(r * 1.1)}px Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(symbol, cx, cy + 1);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-}
-
 function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement {
-  // ── Paleta fiel à referência ─────────────────────────────────────────────
+  // Paleta exata do modelo de referência
   const C = {
-    azulEscuro:  '#0A2D6E',   // header / botões escuros
-    azulMedio:   '#1A4A9E',   // seção headers
-    azulClaro:   '#2563EB',   // destaques / ícones
-    azulLinha:   '#BFDBFE',   // bordas leves
-    azulBg:      '#EFF6FF',   // fundo seções claras
-    azulSec:     '#DBEAFE',   // fundo seção header
+    azulEscuro:  '#0D2B5E',  // header / seção headers / tabela header
+    azulMedio:   '#1a3a6b',  // gradiente header
+    azulClaro:   '#2B5EAF',  // label azul, badge frete azul
+    azulLabel:   '#3B82F6',  // texto label (CNPJ, DATA, etc)
+    azulLinha:   '#6B9FD4',  // linha separadora header
+    azulBg:      '#E8F0FB',  // fundo seção dados cliente
     branco:      '#FFFFFF',
-    cinzaLeve:   '#F9FAFB',
-    cinzaMedio:  '#F3F4F6',
-    cinzaBorda:  '#E5E7EB',
-    cinzaTexto:  '#6B7280',
-    preto:       '#111827',
-    textoSec:    '#374151',
-    verde:       '#166534',
-    verdeBg:     '#DCFCE7',
-    laranja:     '#92400E',
-    laranjaBg:   '#FEF3C7',
+    cinzaLeve:   '#F5F7FA',  // fundo alternado linhas
+    cinzaBorda:  '#D1D9E6',  // borda suave
+    cinzaTexto:  '#666E7A',  // texto label pequeno
+    pretoTexto:  '#1A1A2E',  // texto principal
+    azulTotal:   '#1B4F9B',  // total c/ IPI na tabela (negrito azul)
+    verde:       '#1E6B35',  // texto badge CIF
+    verdeBg:     '#27AE60',  // fundo badge CIF (verde sólido)
+    verdeBadge:  '#FFFFFF',  // texto dentro badge CIF
+    ipiAzul:     '#2563EB',  // texto IPI% (azul)
+    icmsGray:    '#9CA3AF',  // ICMS% (cinza)
+    resumoBg:    '#EBF2FF',  // fundo resumo financeiro lado esquerdo
+    totalBg:     '#0D2B5E',  // fundo total geral
+    rodapeBg:    '#F0F5FF',  // fundo rodapé resumo
   };
 
   const t = calcTotaisGerais(form);
@@ -252,207 +239,227 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
   const hasICMS = itensValidos.some(i => parseFloat(i.icms) > 0);
   const OBS_TEXT = obsFormatada.trim();
 
-  // ── Dimensões ────────────────────────────────────────────────────────────
-  const W       = 900;   // A4-like largura
-  const PAD     = 36;
-  const HEADER_H = 110;
-  const INFO_H   = 130;  // bloco dados do cliente
-  const SEC_H    = 32;   // cabeçalho de seção
-  const TH_H     = 34;   // header tabela
-  const ROW_H    = 38;   // linha tabela
-  // Cada item tem um bloco de detalhamento
-  const DET_H    = 36 + 28 * 4 + 12; // ~152 por item
-  const GAP      = 14;
+  // Escala 2x para alta resolução
+  const SCALE = 2;
+  const W = 1200;
+  const PAD = 40;
+
+  // Alturas das seções
+  const HEADER_H = 100;
+  const INFO_H = 145;
+  const SEC_H = 34;   // cabeçalho de seção ("• DADOS DO CLIENTE")
+  const TH_H = 36;    // header da tabela de itens
+  const ROW_H = 42;   // linha de item
+  const NOTA_H = 24;  // nota ICMS*
+  const GAP = 16;
+
   // Resumo financeiro
-  const FIN_LINES = 2 + (hasICMS ? 1 : 0); // subtotal produtos + ipi total + [icms]
-  const FIN_H    = 32 + FIN_LINES * 30 + 10 + 44 + 50; // header + linhas + divider + total + total geral
+  const FIN_LINHAS = 3 + (hasICMS ? 1 : 0); // subtotal + ipi + total c/ipi + [icms]
+  const FIN_H = Math.max(170, 40 + FIN_LINHAS * 34 + 50);
+
   // Observações
-  const OBS_H    = OBS_TEXT ? SEC_H + 60 + GAP : 0;
-  // Rodapé
-  const FOOTER_H = 64;
+  const OBS_LINHAS = OBS_TEXT ? Math.ceil(OBS_TEXT.length / 120) + 1 : 0;
+  const OBS_BODY_H = OBS_TEXT ? Math.max(70, OBS_LINHAS * 22 + 30) : 0;
+  const OBS_TOTAL_H = OBS_TEXT ? SEC_H + OBS_BODY_H + GAP : 0;
+
+  // Rodapé resumo (PAGAMENTO / FRETE / ENTREGA / ENDEREÇO)
+  const RODAPE_H = 64;
+  const FOOTER_H = 52;
 
   const H =
     HEADER_H +
-    INFO_H + GAP +
-    SEC_H + TH_H + itensValidos.length * ROW_H + GAP +
-    SEC_H + itensValidos.length * DET_H + GAP +
+    SEC_H + INFO_H +
+    SEC_H + TH_H + itensValidos.length * ROW_H + (hasICMS ? NOTA_H : 0) + GAP +
     FIN_H + GAP +
-    OBS_H +
-    FOOTER_H + 16;
+    OBS_TOTAL_H +
+    RODAPE_H +
+    FOOTER_H;
 
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = W * SCALE;
+  canvas.height = H * SCALE;
+  canvas.style.width = `${W}px`;
+  canvas.style.height = `${H}px`;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(SCALE, SCALE);
 
-  // ── Fundo ────────────────────────────────────────────────────────────────
-  // ── Fundo branco total ────────────────────────────────────────────────────
+  // Fundo branco total
   ctx.fillStyle = C.branco;
   ctx.fillRect(0, 0, W, H);
 
-  // Helpers locais
-  const hLine = (x1: number, y: number, x2: number, color: string, w = 1) => {
-    ctx.strokeStyle = color; ctx.lineWidth = w;
-    ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+  // Helpers
+  const hLine = (x1: number, yy: number, x2: number, color: string, lw = 1) => {
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke(); ctx.restore();
   };
-  const vLine = (x: number, y1: number, y2: number, color: string, w = 1) => {
-    ctx.strokeStyle = color; ctx.lineWidth = w;
-    ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke();
+  const vLine = (xx: number, y1: number, y2: number, color: string, lw = 1) => {
+    ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(xx, y1); ctx.lineTo(xx, y2); ctx.stroke(); ctx.restore();
   };
 
-  // ── HEADER ────────────────────────────────────────────────────────────────
-  // Fundo azul escuro
-  ctx.fillStyle = C.azulEscuro;
+  // ─── HEADER ──────────────────────────────────────────────────────────────
+  // Fundo azul escuro com leve degradê
+  const grad = ctx.createLinearGradient(0, 0, 0, HEADER_H);
+  grad.addColorStop(0, '#0D2B5E');
+  grad.addColorStop(1, '#112F68');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, HEADER_H);
 
-  // Logo LORD — apenas texto, bold, branco, sem "Polímeros"
-  ctx.font = 'bold 60px Arial Black, Arial, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.letterSpacing = '4px';
-  ctx.fillText('LORD', PAD, HEADER_H / 2 - 10);
-  // Logo LORD — apenas texto, sem "Polímeros"
+  // Linha azul brilhante na base do header
+  ctx.fillStyle = '#4A90D9';
+  ctx.fillRect(0, HEADER_H - 3, W, 3);
+
+  // ── Logo LORD ──
+  ctx.font = 'bold 58px "Arial Black", Arial, sans-serif';
   ctx.fillStyle = C.branco;
-  ctx.textBaseline = 'middle';
+  ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
-  ctx.fillText('LORD', PAD, HEADER_H / 2 - 6);
+  ctx.fillText('LORD', PAD, 68);
 
-  // Subtítulo abaixo do LORD
-  ctx.font = '12px Arial, sans-serif';
-  ctx.fillStyle = C.azulLinha;
-  ctx.fillText('SOLUÇÕES EM EMBALAGENS PLÁSTICAS', PAD, HEADER_H / 2 + 26);
+  // POLÍMEROS abaixo do LORD
+  ctx.font = '13px Arial, sans-serif';
+  ctx.fillStyle = '#7EB3E0';
+  ctx.letterSpacing = '3px';
+  ctx.fillText('POLÍMEROS', PAD + 2, 86);
+  ctx.letterSpacing = '0px';
 
-  // Divisor vertical no header
-  vLine(W / 2, 24, HEADER_H - 24, C.azulLinha, 1);
+  // Divisor vertical no centro
+  vLine(W / 2, 20, HEADER_H - 20, 'rgba(255,255,255,0.25)', 1);
 
-  // Título do documento — lado direito
-  ctx.font = 'bold 11px Arial, sans-serif';
-  ctx.fillStyle = C.azulLinha;
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
-  ctx.fillText('PEDIDO', W - PAD, 22);
-
-  ctx.font = 'bold 30px Arial, sans-serif';
+  // ── Lado direito: PEDIDO COMERCIAL ──
+  ctx.font = 'bold 28px Arial, sans-serif';
   ctx.fillStyle = C.branco;
-  ctx.fillText('COMERCIAL', W - PAD, 36);
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('PEDIDO COMERCIAL', W - PAD, 52);
 
-  // Nº do pedido e data — lado direito em bloquinhos
-  const numPedido = `PC-${form.dataEmissao.replace(/-/g, '').slice(2)}`;
-  const boxW = 190; const boxH = 26; const boxY = HEADER_H - 38;
-  // box nº pedido
-  roundRect(ctx, W / 2 + 14, boxY, boxW, boxH, 4, 'rgba(255,255,255,0.12)');
-  ctx.font = 'bold 9px Arial, sans-serif'; ctx.fillStyle = C.azulLinha;
-  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillText('Nº DO PEDIDO', W / 2 + 22, boxY + 4);
-  ctx.font = 'bold 11px Arial, sans-serif'; ctx.fillStyle = C.branco;
-  ctx.fillText(numPedido, W / 2 + 22, boxY + 14);
-  // box data
-  roundRect(ctx, W / 2 + 14 + boxW + 8, boxY, boxW, boxH, 4, 'rgba(255,255,255,0.12)');
-  ctx.font = 'bold 9px Arial, sans-serif'; ctx.fillStyle = C.azulLinha;
-  ctx.fillText('DATA DE EMISSÃO', W / 2 + 22 + boxW + 8, boxY + 4);
-  ctx.font = 'bold 11px Arial, sans-serif'; ctx.fillStyle = C.branco;
-  ctx.fillText(fmtData(form.dataEmissao), W / 2 + 22 + boxW + 8, boxY + 14);
+  // Emissão
+  ctx.font = '13px Arial, sans-serif';
+  ctx.fillStyle = '#A8C8E8';
+  ctx.fillText(`Emissão: ${fmtData(form.dataEmissao)}`, W - PAD, 72);
+
+  ctx.textAlign = 'left';
 
   let y = HEADER_H;
 
-  // ── BLOCO DADOS DO CLIENTE ───────────────────────────────────────────────
-  // Fundo cinza muito leve com borda
-  ctx.fillStyle = C.cinzaLeve;
-  ctx.fillRect(0, y, W, INFO_H);
-  hLine(0, y + INFO_H, W, C.cinzaBorda, 1);
-
-  // Ícone e título seção
-  drawIcon(ctx, PAD - 2, y + 22, 11, C.azulClaro, '◉', C.branco);
-  ctx.font = 'bold 12px Arial, sans-serif';
-  ctx.fillStyle = C.azulEscuro;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText('DADOS DO CLIENTE', PAD + 14, y + 22);
-
-  hLine(PAD, y + 36, W - PAD, C.cinzaBorda, 1);
-
-  // Grid de dados do cliente: 2 colunas
-  const CLx1 = PAD;
-  const CLx2 = W / 2 + 10;
-  const CLy1 = y + 44;
-  const CLy2 = CLy1 + 36;
-  const CLy3 = CLy2 + 36;
-
-  const infoLbl = (t: string, x: number, y: number) => {
-    ctx.font = 'bold 9px Arial, sans-serif';
-    ctx.fillStyle = C.cinzaTexto;
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
-    ctx.fillText(t, x, y);
-  };
-  const infoVal = (t: string, x: number, y: number, size = 12, bold = false) => {
-    ctx.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
-    ctx.fillStyle = C.preto;
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
-    ctx.fillText(t, x, y);
-  };
-
-  infoLbl('EMPRESA / RAZÃO SOCIAL', CLx1, CLy1);
-  infoVal(form.nomeEmpresa.toUpperCase(), CLx1, CLy1 + 12, 13, true);
-
-  infoLbl('CNPJ', CLx2, CLy1);
-  infoVal(form.cnpj, CLx2, CLy1 + 12, 12);
-
-  infoLbl('ENDEREÇO DE ENTREGA', CLx1, CLy2);
-  infoVal(form.enderecoEntrega, CLx1, CLy2 + 12);
-
-  infoLbl('DATA DE ENTREGA', CLx1, CLy3);
-  infoVal(fmtData(form.dataEntrega), CLx1, CLy3 + 12);
-
-  infoLbl('PERÍODO', CLx1 + 170, CLy3);
-  infoVal(form.periodoEntrega, CLx1 + 170, CLy3 + 12);
-
-  infoLbl('FRETE', CLx2, CLy3);
-  // Badge frete
-  const fBadgeColor = form.tipoFrete === 'CIF' ? C.verdeBg : C.azulBg;
-  const fBadgeText = form.tipoFrete === 'CIF' ? C.verde : C.azulClaro;
-  roundRect(ctx, CLx2, CLy3 + 10, 52, 20, 10, fBadgeColor);
-  ctx.font = 'bold 10px Arial, sans-serif';
-  ctx.fillStyle = fBadgeText;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  ctx.fillText(form.tipoFrete, CLx2 + 26, CLy3 + 20);
-
-  infoLbl('CONDIÇÃO DE PAGAMENTO', CLx2 + 80, CLy3);
-  infoVal(form.condicaoPagamento, CLx2 + 80, CLy3 + 12);
-
-  y += INFO_H + GAP;
-
-  // ── SEÇÃO: ITENS DO PEDIDO ────────────────────────────────────────────────
-  // Header seção
-  ctx.fillStyle = C.azulSec;
+  // ─── SEÇÃO: DADOS DO CLIENTE ─────────────────────────────────────────────
+  // Cabeçalho da seção
+  ctx.fillStyle = C.azulBg;
   ctx.fillRect(0, y, W, SEC_H);
-  drawIcon(ctx, PAD - 2, y + SEC_H / 2, 11, C.azulClaro, '☰', C.branco);
-  ctx.font = 'bold 12px Arial, sans-serif';
-  ctx.fillStyle = C.azulEscuro;
+  hLine(0, y, W, C.cinzaBorda, 1);
+  // Bullet point •
+  ctx.fillStyle = C.azulClaro;
+  ctx.font = 'bold 14px Arial';
   ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText('ITENS DO PEDIDO', PAD + 14, y + SEC_H / 2);
+  ctx.fillText('•', PAD, y + SEC_H / 2);
+  ctx.font = 'bold 11px Arial, sans-serif';
+  ctx.fillStyle = C.azulEscuro;
+  ctx.fillText(' DADOS DO CLIENTE', PAD + 14, y + SEC_H / 2);
+  hLine(0, y + SEC_H, W, C.cinzaBorda, 1);
   y += SEC_H;
 
-  // Header tabela
+  // Corpo dados do cliente
+  ctx.fillStyle = C.branco;
+  ctx.fillRect(0, y, W, INFO_H);
+
+  const lbl = (txt: string, lx: number, ly: number) => {
+    ctx.font = 'bold 9px Arial, sans-serif';
+    ctx.fillStyle = C.azulLabel;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillText(txt, lx, ly);
+  };
+  const val = (txt: string, lx: number, ly: number, size = 13, bold = false, color = C.pretoTexto) => {
+    ctx.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillText(txt, lx, ly);
+  };
+
+  // Layout: col1 (empresa/endereço) | col2 (CNPJ) à direita
+  const col1x = PAD;
+  const col2x = W - PAD - 260;
+  const r1y = y + 16;
+  const r2y = r1y + 46;
+  const r3y = r2y + 44;
+
+  // EMPRESA / CLIENTE
+  lbl('EMPRESA / CLIENTE', col1x, r1y);
+  val(form.nomeEmpresa.toUpperCase(), col1x, r1y + 13, 16, true);
+
+  // CNPJ
+  lbl('CNPJ', col2x, r1y);
+  val(form.cnpj, col2x, r1y + 13, 13);
+
+  // ENDEREÇO DE ENTREGA
+  lbl('ENDEREÇO DE ENTREGA', col1x, r2y);
+  val(form.enderecoEntrega, col1x, r2y + 13, 13);
+
+  // Linha 3: DATA DE ENTREGA | PERÍODO | CONDIÇÃO DE PAGAMENTO | FRETE
+  const c3a = col1x;
+  const c3b = col1x + 180;
+  const c3c = col1x + 380;
+  const c3d = W - PAD - 100;
+
+  lbl('DATA DE ENTREGA', c3a, r3y);
+  val(fmtData(form.dataEntrega), c3a, r3y + 13, 13);
+
+  lbl('PERÍODO', c3b, r3y);
+  val(form.periodoEntrega, c3b, r3y + 13, 13);
+
+  lbl('CONDIÇÃO DE PAGAMENTO', c3c, r3y);
+  val(form.condicaoPagamento, c3c, r3y + 13, 13);
+
+  // FRETE — badge verde (CIF) ou azul (FOB)
+  lbl('FRETE', c3d, r3y);
+  const freteBg = form.tipoFrete === 'CIF' ? C.verdeBg : C.azulClaro;
+  roundRect(ctx, c3d, r3y + 11, 52, 22, 4, freteBg);
+  ctx.font = 'bold 11px Arial, sans-serif';
+  ctx.fillStyle = C.branco;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText(form.tipoFrete, c3d + 26, r3y + 22);
+  ctx.textAlign = 'left';
+
+  hLine(0, y + INFO_H, W, C.cinzaBorda, 1);
+  y += INFO_H;
+
+  // ─── SEÇÃO: ITENS DO PEDIDO ───────────────────────────────────────────────
+  ctx.fillStyle = C.azulBg;
+  ctx.fillRect(0, y, W, SEC_H);
+  hLine(0, y, W, C.cinzaBorda, 1);
+  ctx.fillStyle = C.azulClaro;
+  ctx.font = 'bold 14px Arial';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('•', PAD, y + SEC_H / 2);
+  ctx.font = 'bold 11px Arial, sans-serif';
+  ctx.fillStyle = C.azulEscuro;
+  ctx.fillText(' ITENS DO PEDIDO', PAD + 14, y + SEC_H / 2);
+  y += SEC_H;
+
+  // Cabeçalho da tabela
   ctx.fillStyle = C.azulEscuro;
   ctx.fillRect(0, y, W, TH_H);
 
-  const COLS = [
-    { label: 'MATERIAL',      x: PAD,            w: 160 },
-    { label: 'CÓDIGO INTERNO',x: PAD + 160,       w: 130 },
-    { label: 'QUANTIDADE',    x: PAD + 290,       w: 110 },
-    { label: 'VALOR UNIT (R$)',x: PAD + 400,      w: 120 },
-    { label: 'IPI (%)',       x: PAD + 520,       w: 80  },
-    { label: 'VALOR TOTAL (R$)', x: PAD + 600,   w: W - PAD - 600 },
+  // Colunas da tabela — exatamente como no PDF
+  // MATERIAL | CÓD. | QTD (kg) | VLR UNIT/kg | IPI % | VALOR IPI | ICMS % | TOTAL C/ IPI
+  const TCOLS = [
+    { label: 'MATERIAL',      x: PAD,           w: 155 },
+    { label: 'CÓD.',          x: PAD + 155,     w: 90  },
+    { label: 'QTD (kg)',      x: PAD + 245,     w: 95  },
+    { label: 'VLR UNIT/kg',   x: PAD + 340,     w: 110 },
+    { label: 'IPI %',         x: PAD + 450,     w: 70  },
+    { label: 'VALOR IPI',     x: PAD + 520,     w: 130 },
+    { label: 'ICMS %',        x: PAD + 650,     w: 80  },
+    { label: 'TOTAL C/ IPI',  x: PAD + 730,     w: W - PAD - 730 },
   ];
 
   ctx.font = 'bold 9.5px Arial, sans-serif';
   ctx.fillStyle = C.branco;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  COLS.forEach(c => ctx.fillText(c.label, c.x, y + TH_H / 2));
+  TCOLS.forEach(c => ctx.fillText(c.label, c.x, y + TH_H / 2));
   y += TH_H;
 
   itensValidos.forEach((item, idx) => {
@@ -460,262 +467,260 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
     const bg = idx % 2 === 0 ? C.branco : C.cinzaLeve;
     ctx.fillStyle = bg;
     ctx.fillRect(0, y, W, ROW_H);
-    hLine(0, y + ROW_H - 1, W, C.cinzaBorda, 0.5);
+    hLine(0, y + ROW_H, W, C.cinzaBorda, 0.5);
 
+    const ry2 = y + ROW_H / 2;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
 
-    ctx.font = 'bold 12px Arial, sans-serif';
-    ctx.fillStyle = C.preto;
-    ctx.fillText(item.material, COLS[0].x, y + ROW_H / 2);
-
-    ctx.font = '11px Arial, sans-serif';
-    ctx.fillStyle = C.textoSec;
-    ctx.fillText(item.codigoInterno || '—', COLS[1].x, y + ROW_H / 2);
-    ctx.fillText(
-      `${(parseFloat(item.quantidade) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg`,
-      COLS[2].x, y + ROW_H / 2
-    );
-    ctx.fillText(
-      `R$ ${parseCurrency(item.valorUnitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-      COLS[3].x, y + ROW_H / 2
-    );
-
-    const ipiNum = parseFloat(item.ipi) || 0;
-    if (ipiNum > 0) {
-      roundRect(ctx, COLS[4].x, y + ROW_H / 2 - 10, 46, 20, 10, C.laranjaBg);
-      ctx.font = 'bold 10px Arial, sans-serif';
-      ctx.fillStyle = C.laranja;
-      ctx.textAlign = 'center';
-      ctx.fillText(`${ipiNum}%`, COLS[4].x + 23, y + ROW_H / 2);
-      ctx.textAlign = 'left';
-    } else {
-      ctx.font = '11px Arial, sans-serif';
-      ctx.fillStyle = C.cinzaTexto;
-      ctx.fillText('—', COLS[4].x, y + ROW_H / 2);
-    }
-
+    // MATERIAL
     ctx.font = 'bold 13px Arial, sans-serif';
-    ctx.fillStyle = C.azulClaro;
-    ctx.fillText(fmtR(ci.totalComIPI), COLS[5].x, y + ROW_H / 2);
+    ctx.fillStyle = C.pretoTexto;
+    ctx.fillText(item.material, TCOLS[0].x, ry2);
+
+    // CÓD.
+    ctx.font = '12px Arial, sans-serif';
+    ctx.fillStyle = C.cinzaTexto;
+    ctx.fillText(item.codigoInterno || '—', TCOLS[1].x, ry2);
+
+    // QTD
+    const qtd = parseFloat(item.quantidade) || 0;
+    ctx.fillStyle = C.pretoTexto;
+    ctx.fillText(qtd.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }), TCOLS[2].x, ry2);
+
+    // VLR UNIT
+    ctx.fillText(
+      `R$ ${parseCurrency(item.valorUnitario).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+      TCOLS[3].x, ry2
+    );
+
+    // IPI %
+    const ipiNum = parseFloat(item.ipi) || 0;
+    ctx.font = 'bold 12px Arial, sans-serif';
+    ctx.fillStyle = C.ipiAzul;
+    ctx.fillText(ipiNum > 0 ? `${ipiNum}%` : '—', TCOLS[4].x, ry2);
+
+    // VALOR IPI
+    ctx.font = '12px Arial, sans-serif';
+    ctx.fillStyle = C.pretoTexto;
+    ctx.fillText(fmtR(ci.valorIPI), TCOLS[5].x, ry2);
+
+    // ICMS %
+    const icmsNum = parseFloat(item.icms) || 0;
+    ctx.font = '11px Arial, sans-serif';
+    ctx.fillStyle = C.icmsGray;
+    ctx.fillText(icmsNum > 0 ? `${icmsNum}%*` : '—', TCOLS[6].x, ry2);
+
+    // TOTAL C/ IPI — negrito azul
+    ctx.font = 'bold 13px Arial, sans-serif';
+    ctx.fillStyle = C.azulTotal;
+    ctx.fillText(fmtR(ci.totalComIPI), TCOLS[7].x, ry2);
 
     y += ROW_H;
   });
 
-  y += GAP;
-
-  // ── SEÇÃO: DETALHAMENTO DOS VALORES ───────────────────────────────────────
-  ctx.fillStyle = C.azulSec;
-  ctx.fillRect(0, y, W, SEC_H);
-  drawIcon(ctx, PAD - 2, y + SEC_H / 2, 11, C.azulClaro, '≡', C.branco);
-  ctx.font = 'bold 12px Arial, sans-serif';
-  ctx.fillStyle = C.azulEscuro;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText('DETALHAMENTO DOS VALORES', PAD + 14, y + SEC_H / 2);
-  y += SEC_H;
-
-  // Uma coluna por item (até 3 colunas lado a lado)
-  const maxCols = Math.min(itensValidos.length, 3);
-  const colW = (W - PAD * 2 - GAP * (maxCols - 1)) / maxCols;
-  const DET_ITEM_H = DET_H;
-
-  itensValidos.forEach((item, idx) => {
-    const ci = calcItem(item);
-    const col = idx % maxCols;
-    const row = Math.floor(idx / maxCols);
-    const bx = PAD + col * (colW + GAP);
-    const by = y + row * (DET_ITEM_H + GAP);
-
-    roundRect(ctx, bx, by, colW, DET_ITEM_H, 8, C.cinzaLeve, C.cinzaBorda, 1);
-    // header do card
-    ctx.fillStyle = C.azulEscuro;
-    ctx.beginPath();
-    ctx.roundRect(bx, by, colW, 36, [8, 8, 0, 0]);
-    ctx.fill();
-    ctx.font = 'bold 11px Arial, sans-serif';
-    ctx.fillStyle = C.branco;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText(`${item.material}${item.codigoInterno ? '  —  ' + item.codigoInterno : ''}`, bx + 12, by + 18);
-
-    // linhas de detalhes
-    const detRow = (lbl: string, val: string, iy: number, highlight = false) => {
-      ctx.font = '10px Arial, sans-serif';
-      ctx.fillStyle = C.cinzaTexto;
-      ctx.textBaseline = 'top';
-      ctx.textAlign = 'left';
-      ctx.fillText(lbl, bx + 12, iy);
-      ctx.font = highlight ? 'bold 11px Arial, sans-serif' : '11px Arial, sans-serif';
-      ctx.fillStyle = highlight ? C.azulClaro : C.preto;
-      ctx.textAlign = 'right';
-      ctx.fillText(val, bx + colW - 12, iy);
-      ctx.textAlign = 'left';
-    };
-
-    const kg = parseFloat(item.quantidade) || 0;
-    const vUnit = parseCurrency(item.valorUnitario);
-    const ipiNum = parseFloat(item.ipi) || 0;
-
-    let ry = by + 44;
-    detRow('Quantidade', `${kg.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg`, ry);
-    ry += 26;
-    detRow('Valor Unitário', `R$ ${vUnit.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, ry);
-    ry += 26;
-    detRow('Subtotal', fmtR(ci.subtotal), ry);
-    ry += 26;
-    if (ipiNum > 0) {
-      detRow(`IPI (${ipiNum}%)`, fmtR(ci.valorIPI), ry);
-      ry += 26;
-    }
-    // linha total
-    hLine(bx + 12, ry - 2, bx + colW - 12, C.cinzaBorda, 1);
-    ctx.fillStyle = C.azulEscuro;
-    ctx.fillRect(bx, ry + 4, colW, 28);
-    if (bx > PAD) {
-      ctx.beginPath();
-      ctx.roundRect(bx, ry + 4, colW, 28, [0, 0, 8, 8]);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.roundRect(bx, ry + 4, colW, 28, [0, 0, 8, 8]);
-      ctx.fill();
-    }
-    ctx.font = 'bold 10px Arial, sans-serif';
-    ctx.fillStyle = C.branco;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText('TOTAL', bx + 12, ry + 18);
-    ctx.font = 'bold 13px Arial, sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(fmtR(ci.totalComIPI), bx + colW - 12, ry + 18);
-  });
-
-  const detRows = Math.ceil(itensValidos.length / maxCols);
-  y += detRows * (DET_ITEM_H + GAP);
-
-  // ── RESUMO FINANCEIRO ─────────────────────────────────────────────────────
-  // Coluna esquerda: resumo | Coluna direita: total geral
-  const RF_W = (W - PAD * 2 - GAP) * 0.55;
-  const TG_W = (W - PAD * 2 - GAP) * 0.43;
-  const RF_X = PAD;
-  const TG_X = PAD + RF_W + GAP;
-  const RF_PAD = 14;
-
-  // Caixa resumo financeiro
-  roundRect(ctx, RF_X, y, RF_W, FIN_H, 8, C.cinzaLeve, C.cinzaBorda, 1);
-  // header
-  ctx.fillStyle = C.azulSec;
-  ctx.beginPath(); ctx.roundRect(RF_X, y, RF_W, 32, [8, 8, 0, 0]); ctx.fill();
-  ctx.font = 'bold 10px Arial, sans-serif';
-  ctx.fillStyle = C.azulEscuro;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillText('RESUMO FINANCEIRO', RF_X + RF_PAD, y + 16);
-  // ícone $
-  drawIcon(ctx, RF_X + RF_W - 20, y + 16, 10, C.azulClaro, '$');
-
-  let fy = y + 32 + 8;
-  const finLine = (lbl: string, val: string, bold = false, color = C.preto) => {
-    ctx.font = bold ? 'bold 11px Arial, sans-serif' : '11px Arial, sans-serif';
+  // Nota ICMS
+  if (hasICMS) {
+    ctx.fillStyle = C.cinzaLeve;
+    ctx.fillRect(0, y, W, NOTA_H);
+    ctx.font = 'italic 10px Arial, sans-serif';
     ctx.fillStyle = C.cinzaTexto;
     ctx.textBaseline = 'middle';
+    ctx.fillText('* ICMS já incluso no preço unitário — valor apresentado para fins informativos', PAD, y + NOTA_H / 2);
+    y += NOTA_H;
+  }
+
+  hLine(0, y, W, C.cinzaBorda, 1);
+  y += GAP;
+
+  // ─── RESUMO FINANCEIRO + TOTAL GERAL ─────────────────────────────────────
+  // Layout exato do PDF: esquerda — caixa "TOTAL EM KG + TIPO DE FRETE" | direita — tabela RESUMO FINANCEIRO + TOTAL GERAL
+  const LEFT_W = 300;
+  const RIGHT_W = W - PAD - LEFT_W - GAP - PAD;
+  const LEFT_X = PAD;
+  const RIGHT_X = PAD + LEFT_W + GAP;
+
+  // Caixa esquerda — TOTAL EM KG
+  roundRect(ctx, LEFT_X, y, LEFT_W, FIN_H, 6, C.resumoBg, C.cinzaBorda, 1);
+  const KG_PAD = 20;
+
+  ctx.font = '10px Arial, sans-serif';
+  ctx.fillStyle = C.azulLabel;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillText('TOTAL EM KG', LEFT_X + KG_PAD, y + KG_PAD);
+
+  ctx.font = 'bold 34px Arial, sans-serif';
+  ctx.fillStyle = C.pretoTexto;
+  ctx.fillText(
+    `${t.totalKg.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`,
+    LEFT_X + KG_PAD, y + KG_PAD + 16
+  );
+
+  ctx.font = '10px Arial, sans-serif';
+  ctx.fillStyle = C.azulLabel;
+  ctx.fillText('TIPO DE FRETE', LEFT_X + KG_PAD, y + KG_PAD + 62);
+
+  // Badge frete na caixa esquerda
+  const freteBg2 = form.tipoFrete === 'CIF' ? C.verdeBg : C.azulClaro;
+  roundRect(ctx, LEFT_X + KG_PAD, y + KG_PAD + 78, 60, 26, 4, freteBg2);
+  ctx.font = 'bold 12px Arial, sans-serif';
+  ctx.fillStyle = C.branco;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText(form.tipoFrete, LEFT_X + KG_PAD + 30, y + KG_PAD + 91);
+  ctx.textAlign = 'left';
+
+  // Caixa direita — RESUMO FINANCEIRO
+  roundRect(ctx, RIGHT_X, y, RIGHT_W, FIN_H, 6, C.branco, C.cinzaBorda, 1);
+
+  // Header "RESUMO FINANCEIRO"
+  ctx.fillStyle = C.azulEscuro;
+  ctx.beginPath();
+  ctx.roundRect(RIGHT_X, y, RIGHT_W, 36, [6, 6, 0, 0]);
+  ctx.fill();
+  ctx.font = 'bold 11px Arial, sans-serif';
+  ctx.fillStyle = C.branco;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('RESUMO FINANCEIRO', RIGHT_X + 16, y + 18);
+
+  let fy = y + 36 + 10;
+  const finRow = (label: string, valor: string, negrito = false, cor = C.pretoTexto) => {
+    ctx.textBaseline = 'top';
+    ctx.font = '11px Arial, sans-serif';
+    ctx.fillStyle = C.cinzaTexto;
     ctx.textAlign = 'left';
-    ctx.fillText(lbl, RF_X + RF_PAD, fy + 15);
-    ctx.font = bold ? 'bold 13px Arial, sans-serif' : '12px Arial, sans-serif';
-    ctx.fillStyle = color;
+    ctx.fillText(label, RIGHT_X + 16, fy);
+    ctx.font = negrito ? 'bold 13px Arial, sans-serif' : '12px Arial, sans-serif';
+    ctx.fillStyle = cor;
     ctx.textAlign = 'right';
-    ctx.fillText(val, RF_X + RF_W - RF_PAD, fy + 15);
+    ctx.fillText(valor, RIGHT_X + RIGHT_W - 16, fy);
     ctx.textAlign = 'left';
-    fy += 30;
+    fy += 32;
   };
 
-  finLine('Subtotal Produtos', fmtR(t.subtotal));
-  finLine('IPI Total', fmtR(t.totalIPI));
+  finRow('Subtotal de materiais', fmtR(t.subtotal));
+  finRow('Total IPI', fmtR(t.totalIPI));
+  finRow('Total com IPI', fmtR(t.totalComIPI), true, C.azulTotal);
   if (hasICMS) {
-    finLine('ICMS (informativo — incluso no preço)', fmtR(t.totalICMS), false, C.cinzaTexto);
+    finRow('ICMS (informativo — incluso no preço)', fmtR(t.totalICMS), false, C.icmsGray);
   }
-  hLine(RF_X + RF_PAD, fy, RF_X + RF_W - RF_PAD, C.cinzaBorda, 1);
-  fy += 8;
-  finLine('Total com IPI', fmtR(t.totalComIPI), true, C.azulClaro);
 
-  // Caixa TOTAL GERAL DO PEDIDO
-  roundRect(ctx, TG_X, y, TG_W, FIN_H, 8, C.azulEscuro);
-  // Ícone cifrão no centro
-  drawIcon(ctx, TG_X + TG_W / 2, y + FIN_H * 0.3, 22, 'rgba(255,255,255,0.15)', '$');
+  // Linha divisória
+  hLine(RIGHT_X + 16, fy - 4, RIGHT_X + RIGHT_W - 16, C.cinzaBorda, 1);
+
+  // TOTAL GERAL DO PEDIDO — caixa azul escuro
+  const TG_H = 50;
+  roundRect(ctx, RIGHT_X, fy + 4, RIGHT_W, TG_H, [0, 0, 6, 6], C.azulEscuro);
   ctx.font = 'bold 11px Arial, sans-serif';
-  ctx.fillStyle = C.azulLinha;
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'center';
-  ctx.fillText('TOTAL GERAL DO PEDIDO', TG_X + TG_W / 2, y + FIN_H * 0.52);
-  ctx.font = 'bold 28px Arial, sans-serif';
+  ctx.fillStyle = '#A8C8E8';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('TOTAL GERAL DO PEDIDO', RIGHT_X + 16, fy + 4 + TG_H / 2);
+  ctx.font = 'bold 20px Arial, sans-serif';
   ctx.fillStyle = C.branco;
-  ctx.textBaseline = 'top';
-  ctx.fillText(fmtR(t.totalComIPI), TG_X + TG_W / 2, y + FIN_H * 0.62);
+  ctx.textAlign = 'right';
+  ctx.fillText(fmtR(t.totalComIPI), RIGHT_X + RIGHT_W - 16, fy + 4 + TG_H / 2);
+  ctx.textAlign = 'left';
 
   y += FIN_H + GAP;
 
-  // ── OBSERVAÇÕES ───────────────────────────────────────────────────────────
+  // ─── OBSERVAÇÕES ──────────────────────────────────────────────────────────
   if (OBS_TEXT) {
-    ctx.fillStyle = C.azulSec;
+    // Header
+    ctx.fillStyle = C.azulBg;
     ctx.fillRect(0, y, W, SEC_H);
-    drawIcon(ctx, PAD - 2, y + SEC_H / 2, 11, C.azulClaro, '✎', C.branco);
-    ctx.font = 'bold 12px Arial, sans-serif';
-    ctx.fillStyle = C.azulEscuro;
+    hLine(0, y, W, C.cinzaBorda, 1);
+    ctx.fillStyle = C.azulClaro;
+    ctx.font = 'bold 14px Arial';
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText('OBSERVAÇÕES', PAD + 14, y + SEC_H / 2);
+    ctx.fillText('•', PAD, y + SEC_H / 2);
+    ctx.font = 'bold 11px Arial, sans-serif';
+    ctx.fillStyle = C.azulEscuro;
+    ctx.fillText(' OBSERVAÇÕES', PAD + 14, y + SEC_H / 2);
+    hLine(0, y + SEC_H, W, C.cinzaBorda, 1);
     y += SEC_H;
 
-    ctx.fillStyle = C.cinzaLeve;
-    ctx.fillRect(0, y, W, OBS_H - SEC_H);
-    ctx.fillStyle = C.azulClaro;
-    ctx.fillRect(0, y, 4, OBS_H - SEC_H);
+    // Corpo observações
+    ctx.fillStyle = C.branco;
+    ctx.fillRect(0, y, W, OBS_BODY_H);
     ctx.font = '12px Arial, sans-serif';
-    ctx.fillStyle = C.textoSec;
+    ctx.fillStyle = '#333344';
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    wrapText(ctx, OBS_TEXT, PAD + 4, y + 12, W - PAD * 2, 20);
-    y += (OBS_H - SEC_H) + GAP;
+    wrapText(ctx, OBS_TEXT, PAD, y + 16, W - PAD * 2, 22);
+    hLine(0, y + OBS_BODY_H, W, C.cinzaBorda, 1);
+    y += OBS_BODY_H + GAP;
   }
 
-  // ── FOOTER ────────────────────────────────────────────────────────────────
-  ctx.fillStyle = C.azulEscuro;
-  ctx.fillRect(0, y, W, FOOTER_H);
-  ctx.fillStyle = C.azulLinha;
-  ctx.fillRect(0, y, W, 2);
+  // ─── RODAPÉ RESUMO (PAGAMENTO / FRETE / ENTREGA / ENDEREÇO) ──────────────
+  ctx.fillStyle = C.rodapeBg;
+  ctx.fillRect(0, y, W, RODAPE_H);
+  hLine(0, y, W, C.cinzaBorda, 1);
+  hLine(0, y + RODAPE_H, W, C.cinzaBorda, 1);
 
-  // Logos/links footer — 4 blocos como na referência
-  const footerItems = [
-    { lbl: 'PARCEIROS', val: 'www.lord.com.br' },
-    { lbl: 'QUALIDADE', val: 'ISO certificado' },
-    { lbl: 'RESULTADOS', val: 'Desde 1995' },
-    { lbl: 'COMPROMISSO', val: 'Entrega garantida' },
+  const rodCols = [
+    { lbl: 'PAGAMENTO',  val: form.condicaoPagamento },
+    { lbl: 'FRETE',      val: form.tipoFrete },
+    { lbl: 'ENTREGA',    val: `${fmtData(form.dataEntrega)}${form.periodoEntrega ? ' — ' + form.periodoEntrega : ''}` },
+    { lbl: 'ENDEREÇO',   val: form.enderecoEntrega },
   ];
-  const fW2 = W / footerItems.length;
-  footerItems.forEach((fi, idx) => {
-    const fx = idx * fW2;
-    // ícone círculo
-    drawIcon(ctx, fx + 22, y + FOOTER_H / 2, 12, 'rgba(255,255,255,0.18)', '★');
+  const rcW = (W - PAD * 2) / rodCols.length;
+  rodCols.forEach((rc, idx) => {
+    const rx = PAD + idx * rcW;
     ctx.font = 'bold 9px Arial, sans-serif';
-    ctx.fillStyle = C.azulLinha;
+    ctx.fillStyle = C.azulLabel;
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
-    ctx.fillText(fi.lbl, fx + 40, y + FOOTER_H / 2 - 12);
-    ctx.font = '10px Arial, sans-serif';
-    ctx.fillStyle = C.branco;
-    ctx.fillText(fi.val, fx + 40, y + FOOTER_H / 2 + 2);
-    if (idx < footerItems.length - 1) {
-      vLine(fx + fW2 - 1, y + 14, y + FOOTER_H - 14, 'rgba(255,255,255,0.15)', 1);
+    ctx.fillText(rc.lbl, rx, y + 14);
+    ctx.font = '12px Arial, sans-serif';
+    ctx.fillStyle = C.pretoTexto;
+    // Trunca o texto se muito longo
+    const maxW2 = rcW - 10;
+    let txt = rc.val;
+    while (ctx.measureText(txt).width > maxW2 && txt.length > 0) {
+      txt = txt.slice(0, -1);
+    }
+    if (txt !== rc.val) txt += '…';
+    ctx.fillText(txt, rx, y + 27);
+    if (idx < rodCols.length - 1) {
+      vLine(rx + rcW, y + 10, y + RODAPE_H - 10, C.cinzaBorda, 1);
     }
   });
+  y += RODAPE_H;
 
-  // www.lord.com.br centralizado
-  ctx.font = '9px Arial, sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  // ─── FOOTER ──────────────────────────────────────────────────────────────
+  ctx.fillStyle = C.azulEscuro;
+  ctx.fillRect(0, y, W, FOOTER_H);
+
+  // LORD POLÍMEROS + site — lado esquerdo
+  ctx.font = 'bold 13px Arial, sans-serif';
+  ctx.fillStyle = C.branco;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('LORD POLÍMEROS', PAD, y + FOOTER_H / 2 - 8);
+  ctx.font = '11px Arial, sans-serif';
+  ctx.fillStyle = '#7EB3E0';
+  ctx.fillText('www.lord.com.br', PAD, y + FOOTER_H / 2 + 10);
+
+  // Texto central
+  const dataGeracao = new Date().toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+  ctx.font = '10px Arial, sans-serif';
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillText(`www.lord.com.br  |  Gerado em ${new Date().toLocaleDateString('pt-BR')}`, W / 2, y + FOOTER_H - 6);
+  ctx.fillText(`Documento gerado em ${dataGeracao} | BlueResin CRM`, W / 2, y + FOOTER_H / 2);
+
+  // Pedido Comercial + emissão — lado direito
+  ctx.font = 'bold 11px Arial, sans-serif';
+  ctx.fillStyle = C.branco;
+  ctx.textAlign = 'right';
+  ctx.fillText('Pedido Comercial', W - PAD, y + FOOTER_H / 2 - 8);
+  ctx.font = '10px Arial, sans-serif';
+  ctx.fillStyle = '#7EB3E0';
+  ctx.fillText(`Emissão: ${fmtData(form.dataEmissao)}`, W - PAD, y + FOOTER_H / 2 + 10);
+
+  ctx.textAlign = 'left';
 
   return canvas;
 }
