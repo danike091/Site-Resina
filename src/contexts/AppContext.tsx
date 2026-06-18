@@ -425,7 +425,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await executarReset(mesAlvo, anoAlvo);
     }
 
-    verificarResetMensal();
+    verificarResetMensal().catch(err => console.error('[Reset Mensal] Erro:', err));
   }, [loading, loadAll]);
 
   // ── Sync usuários padrão ─────────────────────────────────────────────────
