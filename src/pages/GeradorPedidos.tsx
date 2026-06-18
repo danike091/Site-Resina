@@ -291,18 +291,6 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
   ctx.fillRect(0, 0, W, H);
 
   // Helpers locais
-  const txtL = (t: string, x: number, y: number, font: string, color: string) => {
-    ctx.font = font; ctx.fillStyle = color; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
-    ctx.fillText(t, x, y);
-  };
-  const txtR = (t: string, x: number, y: number, font: string, color: string) => {
-    ctx.font = font; ctx.fillStyle = color; ctx.textBaseline = 'top'; ctx.textAlign = 'right';
-    ctx.fillText(t, x, y);
-  };
-  const txtC = (t: string, x: number, y: number, font: string, color: string) => {
-    ctx.font = font; ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
-    ctx.fillText(t, x, y);
-  };
   const hLine = (x1: number, y: number, x2: number, color: string, w = 1) => {
     ctx.strokeStyle = color; ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
