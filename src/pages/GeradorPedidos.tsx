@@ -3,7 +3,7 @@ import {
   FileText, Plus, Trash2, ChevronRight, AlertCircle,
   Building2, Package, Truck, CreditCard, Calendar,
   Hash, MapPin, DollarSign, ClipboardList, X,
-  Download, ImageIcon, Eye
+  Download, ImageIcon, Eye, Sparkles
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,15 +20,14 @@ const MATERIAIS_LISTA = [
   'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'
 ];
 
-// IPI e ICMS ficam por item agora
 interface ItemPedido {
   id: string;
   material: string;
   codigoInterno: string;
   quantidade: string;
   valorUnitario: string;
-  ipi: string;   // % IPI deste material
-  icms: string;  // % ICMS informativo deste material
+  ipi: string;
+  icms: string;
 }
 
 interface FormPedido {
@@ -37,7 +36,7 @@ interface FormPedido {
   dataEmissao: string;
   enderecoEntrega: string;
   itens: ItemPedido[];
-  tipoFrete: string;  // 'FOB' | 'CIF'
+  tipoFrete: string;
   condicaoPagamento: string;
   dataEntrega: string;
   periodoEntrega: string;
@@ -80,7 +79,6 @@ function novoItem(): ItemPedido {
   return { id: Date.now().toString(), material: '', codigoInterno: '', quantidade: '', valorUnitario: '', ipi: '', icms: '' };
 }
 
-// Calcula subtotal, IPI e total de um único item
 function calcItem(item: ItemPedido) {
   const kg = parseFloat(item.quantidade) || 0;
   const vUnit = parseCurrency(item.valorUnitario);
@@ -89,7 +87,7 @@ function calcItem(item: ItemPedido) {
   const icmsPct = (parseFloat(item.icms) || 0) / 100;
   const valorIPI = subtotal * ipiPct;
   const totalComIPI = subtotal + valorIPI;
-  const valorICMS = subtotal * icmsPct; // apenas informativo
+  const valorICMS = subtotal * icmsPct;
   return { kg, subtotal, valorIPI, totalComIPI, valorICMS };
 }
 
@@ -121,8 +119,7 @@ function calcTotaisGerais(form: FormPedido) {
   const totalIPI = itensValidos.reduce((acc, i) => acc + calcItem(i).valorIPI, 0);
   const totalComIPI = subtotal + totalIPI;
   const totalICMS = itensValidos.reduce((acc, i) => acc + calcItem(i).valorICMS, 0);
-  const totalGeral = totalComIPI; // frete é FOB/CIF, não soma valor
-  return { totalKg, subtotal, totalIPI, totalComIPI, totalICMS, totalGeral };
+  return { totalKg, subtotal, totalIPI, totalComIPI, totalICMS };
 }
 
 function fmtR(v: number) {
@@ -135,353 +132,528 @@ function fmtData(iso: string) {
   return `${d}/${m}/${y}`;
 }
 
-// ─── Canvas rendering ────────────────────────────────────────────────────────
+// ─── Geração via IA (OpenAI) — gera observações formatadas ──────────────────
 
-function gerarCanvas(form: FormPedido): HTMLCanvasElement {
-  const W = 1240;
-  const t = calcTotaisGerais(form);
-
-  const HEADER_H = 130;
-  const SECTION_TITLE_H = 36;
-  const CLIENT_H = 120;
-  const TABLE_HEADER_H = 38;
-  const ROW_H = 42;
-  const FOOTER_H = 80;
-  const PAD = 44;
+async function gerarObservacoesIA(form: FormPedido, obsRaw: string): Promise<string> {
+  const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
+  if (!apiKey) throw new Error('Chave da OpenAI não configurada.');
 
   const itensValidos = form.itens.filter(i => i.material && i.quantidade && i.valorUnitario);
+  const resumoItens = itensValidos.map(i =>
+    `${i.material}${i.codigoInterno ? ` (cód. ${i.codigoInterno})` : ''}: ${i.quantidade} kg a R$ ${i.valorUnitario}/kg, IPI ${i.ipi || 0}%${parseFloat(i.icms) > 0 ? `, ICMS ${i.icms}% incluso` : ''}`
+  ).join('; ');
 
-  // Totals box height: cabeçalho + linhas + total geral
+  const prompt = `Você é um assistente de vendas comerciais de polímeros (plásticos).
+Formate e melhore o texto de observações para um pedido comercial profissional da empresa LORD Polímeros.
+Seja objetivo, claro e profissional. Máximo 3 frases curtas. Não invente informações.
+
+Dados do pedido:
+- Cliente: ${form.nomeEmpresa} (CNPJ: ${form.cnpj})
+- Itens: ${resumoItens}
+- Entrega: ${fmtData(form.dataEntrega)}, período ${form.periodoEntrega}
+- Frete: ${form.tipoFrete}
+- Pagamento: ${form.condicaoPagamento}
+- Endereço de entrega: ${form.enderecoEntrega}
+- Observações do vendedor: ${obsRaw || '(nenhuma)'}
+
+Retorne APENAS o texto das observações formatadas, sem prefixos ou explicações.`;
+
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: 200,
+      temperature: 0.3,
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `Erro OpenAI: ${res.status}`);
+  }
+
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content?.trim() || obsRaw;
+}
+
+// ─── Canvas — Layout profissional do Pedido Comercial LORD ──────────────────
+
+function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lineH: number): number {
+  const words = text.split(' ');
+  let line = '';
+  let curY = y;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxW && line) {
+      ctx.fillText(line, x, curY);
+      line = word;
+      curY += lineH;
+    } else {
+      line = test;
+    }
+  }
+  if (line) { ctx.fillText(line, x, curY); curY += lineH; }
+  return curY;
+}
+
+function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement {
+  const W = 1240;
+  const PAD = 50;
+  const t = calcTotaisGerais(form);
+  const itensValidos = form.itens.filter(i => i.material && i.quantidade && i.valorUnitario);
   const hasICMS = itensValidos.some(i => parseFloat(i.icms) > 0);
-  const TOT_LINES = 3 + (hasICMS ? 1 : 0); // subtotal, ipi, totalComIPI, [icms informativo]
-  const TOTALS_H = 34 + TOT_LINES * 30 + 10 + 34 + 16; // header + lines + divider + totalGeral + padding
 
-  const OBS_EXTRA = form.observacoes.trim() ? 28 + 60 + 12 : 0;
+  // Cores LORD
+  const C = {
+    azulEscuro:  '#0A1F3D',
+    azulMedio:   '#0D3473',
+    azulClaro:   '#1565C0',
+    azulAccent:  '#1E88E5',
+    azulBg:      '#E8F0FE',
+    azulLinha:   '#BBDEFB',
+    branco:      '#FFFFFF',
+    cinzaLeve:   '#F8FAFF',
+    cinzaMedio:  '#F0F4F8',
+    cinzaTexto:  '#546E7A',
+    preto:       '#1A1A2E',
+    verde:       '#2E7D32',
+  };
 
-  const H = HEADER_H + 5
-    + SECTION_TITLE_H + CLIENT_H + 16
-    + SECTION_TITLE_H + TABLE_HEADER_H + itensValidos.length * ROW_H + 16
-    + TOTALS_H + OBS_EXTRA
-    + FOOTER_H + 24;
+  // Medidas fixas
+  const HEADER_H     = 120;
+  const ACCENT_H     = 6;
+  const SEC_H        = 34;
+  const CLIENT_H     = 118;
+  const TH_H         = 36;
+  const ROW_H        = 40;
+  const SUMMARY_H    = 34 + (3 + (hasICMS ? 1 : 0)) * 32 + 44; // header + linhas + total
+  const OBS_TEXT     = obsFormatada.trim();
+  const OBS_H        = OBS_TEXT ? 28 + 68 : 0;
+  const INFO_H       = 72; // frete/pagamento/entrega em rodapé
+  const FOOTER_H     = 60;
+  const GAP          = 16;
+
+  const H =
+    HEADER_H + ACCENT_H +
+    SEC_H + CLIENT_H + GAP +
+    SEC_H + TH_H + itensValidos.length * ROW_H + GAP +
+    SUMMARY_H + GAP +
+    (OBS_H ? OBS_H + GAP : 0) +
+    INFO_H + GAP +
+    FOOTER_H + 20;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
 
-  const AZUL_ESCURO = '#0B2E5F';
-  const AZUL_MEDIO = '#1A4A8A';
-  const AZUL_CLARO = '#2E6BB8';
-  const AZUL_LINHA = '#C8D8EE';
-  const BRANCO = '#FFFFFF';
-  const CINZA_LEVE = '#F4F7FB';
-  const CINZA_TEXTO = '#555555';
-  const PRETO = '#1A1A1A';
-
-  ctx.fillStyle = BRANCO;
+  // ── Fundo ────────────────────────────────────────────────────────────────
+  ctx.fillStyle = C.branco;
   ctx.fillRect(0, 0, W, H);
 
-  // ── HEADER ──────────────────────────────────────────────────────────────
-  ctx.fillStyle = AZUL_ESCURO;
-  ctx.fillRect(0, 0, W, HEADER_H);
+  // Faixa lateral esquerda decorativa
+  ctx.fillStyle = C.azulEscuro;
+  ctx.fillRect(0, 0, 8, H);
 
-  ctx.fillStyle = BRANCO;
-  ctx.font = 'bold 54px Arial, sans-serif';
+  // ── HEADER ───────────────────────────────────────────────────────────────
+  ctx.fillStyle = C.azulEscuro;
+  ctx.fillRect(8, 0, W - 8, HEADER_H);
+
+  // LORD — logotipo em texto
+  ctx.save();
+  ctx.fillStyle = C.branco;
+  ctx.font = 'bold 62px Arial Black, Arial, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText('LORD', PAD, HEADER_H / 2 - 8);
-  ctx.fillStyle = AZUL_CLARO;
-  ctx.font = '14px Arial, sans-serif';
-  ctx.fillText('POLÍMEROS', PAD, HEADER_H / 2 + 22);
+  ctx.letterSpacing = '4px';
+  ctx.fillText('LORD', PAD, HEADER_H / 2 - 10);
+  ctx.restore();
 
-  ctx.fillStyle = BRANCO;
-  ctx.font = 'bold 26px Arial, sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillText('PEDIDO DE COMPRA', W - PAD, HEADER_H / 2 - 14);
-  ctx.fillStyle = AZUL_CLARO;
+  ctx.fillStyle = C.azulAccent;
   ctx.font = '13px Arial, sans-serif';
-  ctx.fillText(`Data de Emissão: ${fmtData(form.dataEmissao)}`, W - PAD, HEADER_H / 2 + 12);
+  ctx.textBaseline = 'middle';
+  ctx.fillText('P O L Í M E R O S', PAD + 2, HEADER_H / 2 + 22);
+
+  // Linha separadora vertical no header
+  ctx.fillStyle = C.azulAccent;
+  ctx.fillRect(W / 2 - 1, 20, 1, HEADER_H - 40);
+
+  // Título do documento (direita)
+  ctx.fillStyle = C.branco;
+  ctx.font = 'bold 28px Arial, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PEDIDO COMERCIAL', W - PAD, HEADER_H / 2 - 16);
+
+  ctx.fillStyle = C.azulLinha;
+  ctx.font = '13px Arial, sans-serif';
+  ctx.fillText(`Emissão: ${fmtData(form.dataEmissao)}`, W - PAD, HEADER_H / 2 + 10);
+
   ctx.textAlign = 'left';
 
-  ctx.fillStyle = AZUL_CLARO;
-  ctx.fillRect(0, HEADER_H, W, 5);
+  // ── ACCENT LINE ──────────────────────────────────────────────────────────
+  // Gradiente visual com 3 faixas
+  ctx.fillStyle = C.azulAccent;
+  ctx.fillRect(8, HEADER_H, (W - 8) * 0.6, ACCENT_H);
+  ctx.fillStyle = C.azulMedio;
+  ctx.fillRect(8 + (W - 8) * 0.6, HEADER_H, (W - 8) * 0.25, ACCENT_H);
+  ctx.fillStyle = C.azulClaro;
+  ctx.fillRect(8 + (W - 8) * 0.85, HEADER_H, (W - 8) * 0.15, ACCENT_H);
 
-  let y = HEADER_H + 5;
+  let y = HEADER_H + ACCENT_H;
 
-  // ── DADOS DO CLIENTE ────────────────────────────────────────────────────
-  ctx.fillStyle = AZUL_MEDIO;
-  ctx.fillRect(0, y, W, SECTION_TITLE_H);
-  ctx.fillStyle = BRANCO;
-  ctx.font = 'bold 13px Arial, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('  DADOS DO CLIENTE', PAD - 20, y + SECTION_TITLE_H / 2);
-  y += SECTION_TITLE_H;
-
-  ctx.fillStyle = CINZA_LEVE;
-  ctx.fillRect(0, y, W, CLIENT_H);
-  ctx.strokeStyle = AZUL_LINHA;
-  ctx.lineWidth = 1;
-  ctx.strokeRect(0, y, W, CLIENT_H);
-
-  const cx = PAD;
-  const cy = y + 16;
-  const lH = 28;
-
-  const label = (text: string, lx: number, ly: number) => {
-    ctx.fillStyle = AZUL_MEDIO;
-    ctx.font = 'bold 10px Arial, sans-serif';
-    ctx.textBaseline = 'top';
-    ctx.fillText(text, lx, ly);
-  };
-  const value = (text: string, lx: number, ly: number, size = 13) => {
-    ctx.fillStyle = PRETO;
-    ctx.font = `${size}px Arial, sans-serif`;
-    ctx.textBaseline = 'top';
-    ctx.fillText(text, lx, ly);
+  // ── Helper: section title ─────────────────────────────────────────────────
+  const secTitle = (title: string, yPos: number) => {
+    ctx.fillStyle = C.azulMedio;
+    ctx.fillRect(8, yPos, W - 8, SEC_H);
+    // acento lateral
+    ctx.fillStyle = C.azulAccent;
+    ctx.fillRect(8, yPos, 4, SEC_H);
+    ctx.fillStyle = C.branco;
+    ctx.font = 'bold 12px Arial, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, PAD, yPos + SEC_H / 2);
   };
 
-  label('EMPRESA:', cx, cy);
-  value(form.nomeEmpresa.toUpperCase(), cx + 72, cy, 14);
-  label('CNPJ:', W / 2 + 20, cy);
-  value(form.cnpj, W / 2 + 58, cy, 13);
+  // ── DADOS DO CLIENTE ──────────────────────────────────────────────────────
+  secTitle('● DADOS DO CLIENTE', y);
+  y += SEC_H;
 
-  label('ENDEREÇO ENTREGA:', cx, cy + lH);
-  value(form.enderecoEntrega, cx + 138, cy + lH);
+  ctx.fillStyle = C.cinzaLeve;
+  ctx.fillRect(8, y, W - 8, CLIENT_H);
+  // borda inferior
+  ctx.fillStyle = C.azulLinha;
+  ctx.fillRect(8, y + CLIENT_H - 1, W - 8, 1);
 
-  label('DATA ENTREGA:', cx, cy + lH * 2);
-  value(fmtData(form.dataEntrega), cx + 98, cy + lH * 2);
-  label('PERÍODO:', cx + 280, cy + lH * 2);
-  value(form.periodoEntrega, cx + 330, cy + lH * 2);
-  label('PAGAMENTO:', W / 2 + 20, cy + lH * 2);
-  value(form.condicaoPagamento, W / 2 + 88, cy + lH * 2);
-  label('FRETE:', W * 0.82, cy + lH * 2);
-  value(form.tipoFrete, W * 0.82 + 44, cy + lH * 2);
+  const lbl = (t: string, lx: number, ly: number) => {
+    ctx.fillStyle = C.azulClaro;
+    ctx.font = 'bold 9px Arial, sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(t.toUpperCase(), lx, ly);
+  };
+  const val = (t: string, lx: number, ly: number, size = 13, bold = false) => {
+    ctx.fillStyle = C.preto;
+    ctx.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
+    ctx.textBaseline = 'top';
+    ctx.fillText(t, lx, ly);
+  };
 
-  y += CLIENT_H + 16;
+  const row1y = y + 16;
+  const row2y = row1y + 34;
+  const row3y = row2y + 34;
 
-  // ── ITENS DO PEDIDO ─────────────────────────────────────────────────────
-  ctx.fillStyle = AZUL_MEDIO;
-  ctx.fillRect(0, y, W, SECTION_TITLE_H);
-  ctx.fillStyle = BRANCO;
-  ctx.font = 'bold 13px Arial, sans-serif';
+  // Row 1
+  lbl('Empresa / Cliente', PAD, row1y);
+  val(form.nomeEmpresa.toUpperCase(), PAD, row1y + 13, 15, true);
+
+  lbl('CNPJ', W * 0.62, row1y);
+  val(form.cnpj, W * 0.62, row1y + 13, 14);
+
+  // Row 2
+  lbl('Endereço de Entrega', PAD, row2y);
+  val(form.enderecoEntrega, PAD, row2y + 13);
+
+  // Row 3
+  lbl('Data de Entrega', PAD, row3y);
+  val(fmtData(form.dataEntrega), PAD, row3y + 13);
+
+  lbl('Período', PAD + 200, row3y);
+  val(form.periodoEntrega, PAD + 200, row3y + 13);
+
+  lbl('Condição de Pagamento', W * 0.45, row3y);
+  val(form.condicaoPagamento, W * 0.45, row3y + 13);
+
+  lbl('Frete', W * 0.72, row3y);
+  // Badge visual para FOB/CIF
+  const freteBg = form.tipoFrete === 'CIF' ? C.verde : C.azulClaro;
+  ctx.fillStyle = freteBg;
+  ctx.beginPath();
+  ctx.roundRect(W * 0.72, row3y + 11, 52, 20, 4);
+  ctx.fill();
+  ctx.fillStyle = C.branco;
+  ctx.font = 'bold 11px Arial, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText('  ITENS DO PEDIDO', PAD - 20, y + SECTION_TITLE_H / 2);
-  y += SECTION_TITLE_H;
+  ctx.fillText(form.tipoFrete, W * 0.72 + 10, row3y + 21);
+  ctx.textBaseline = 'top';
 
-  // Colunas: Material | Cód | Qtde | Vlr Unit | IPI% | IPI R$ | ICMS% | Subtotal c/IPI
+  y += CLIENT_H + GAP;
+
+  // ── TABELA DE ITENS ───────────────────────────────────────────────────────
+  secTitle('● ITENS DO PEDIDO', y);
+  y += SEC_H;
+
+  // Colunas
   const COLS = [
-    { label: 'MATERIAL',      x: PAD,       w: 160 },
-    { label: 'CÓD. INTERNO',  x: PAD + 160, w: 120 },
-    { label: 'QTDE (kg)',     x: PAD + 280, w: 100 },
-    { label: 'VLR UNIT/kg',   x: PAD + 380, w: 120 },
-    { label: 'IPI %',         x: PAD + 500, w: 80  },
-    { label: 'VALOR IPI',     x: PAD + 580, w: 120 },
-    { label: 'ICMS %',        x: PAD + 700, w: 80  },
-    { label: 'TOTAL c/ IPI',  x: PAD + 780, w: 160 },
+    { label: 'MATERIAL',       x: PAD,       w: 148 },
+    { label: 'CÓD.',           x: PAD + 148, w: 100 },
+    { label: 'QTD (kg)',       x: PAD + 248, w: 104 },
+    { label: 'VLR UNIT/kg',    x: PAD + 352, w: 120 },
+    { label: 'IPI %',          x: PAD + 472, w: 70  },
+    { label: 'VALOR IPI',      x: PAD + 542, w: 120 },
+    { label: 'ICMS %',         x: PAD + 662, w: 74  },
+    { label: 'TOTAL C/ IPI',   x: PAD + 736, w: 160 },
   ];
 
-  ctx.fillStyle = AZUL_ESCURO;
-  ctx.fillRect(0, y, W, TABLE_HEADER_H);
-  ctx.fillStyle = BRANCO;
+  // Header da tabela
+  ctx.fillStyle = C.azulEscuro;
+  ctx.fillRect(8, y, W - 8, TH_H);
+  ctx.fillStyle = C.branco;
   ctx.font = 'bold 10px Arial, sans-serif';
   ctx.textBaseline = 'middle';
-  COLS.forEach(c => ctx.fillText(c.label, c.x, y + TABLE_HEADER_H / 2));
-  y += TABLE_HEADER_H;
+  COLS.forEach(c => ctx.fillText(c.label, c.x, y + TH_H / 2));
+  y += TH_H;
 
+  // Linhas
   itensValidos.forEach((item, idx) => {
-    const bg = idx % 2 === 0 ? BRANCO : CINZA_LEVE;
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, y, W, ROW_H);
-    ctx.strokeStyle = AZUL_LINHA;
-    ctx.lineWidth = 0.5;
-    ctx.strokeRect(0, y, W, ROW_H);
-
     const ci = calcItem(item);
-    const ipiPct = parseFloat(item.ipi) || 0;
-    const icmsPct = parseFloat(item.icms) || 0;
+    const bg = idx % 2 === 0 ? C.branco : C.cinzaMedio;
+    ctx.fillStyle = bg;
+    ctx.fillRect(8, y, W - 8, ROW_H);
 
-    ctx.fillStyle = PRETO;
-    ctx.font = '12px Arial, sans-serif';
+    // borda inferior leve
+    ctx.fillStyle = C.azulLinha;
+    ctx.fillRect(8, y + ROW_H - 1, W - 8, 1);
+
+    ctx.fillStyle = C.preto;
+    ctx.font = 'bold 12px Arial, sans-serif';
     ctx.textBaseline = 'middle';
     ctx.fillText(item.material, COLS[0].x, y + ROW_H / 2);
+
+    ctx.font = '12px Arial, sans-serif';
     ctx.fillText(item.codigoInterno || '—', COLS[1].x, y + ROW_H / 2);
     ctx.fillText(
-      `${(parseFloat(item.quantidade) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg`,
+      `${(parseFloat(item.quantidade) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`,
       COLS[2].x, y + ROW_H / 2
     );
     ctx.fillText(
       `R$ ${parseCurrency(item.valorUnitario).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
       COLS[3].x, y + ROW_H / 2
     );
-    ctx.fillText(`${ipiPct}%`, COLS[4].x, y + ROW_H / 2);
+
+    const ipiNum = parseFloat(item.ipi) || 0;
+    ctx.fillStyle = ipiNum > 0 ? C.azulMedio : C.cinzaTexto;
+    ctx.fillText(`${ipiNum}%`, COLS[4].x, y + ROW_H / 2);
+
+    ctx.fillStyle = C.preto;
     ctx.fillText(fmtR(ci.valorIPI), COLS[5].x, y + ROW_H / 2);
 
-    // ICMS em cinza — informativo
-    ctx.fillStyle = CINZA_TEXTO;
-    ctx.font = 'italic 12px Arial, sans-serif';
-    ctx.fillText(icmsPct > 0 ? `${icmsPct}% *` : '—', COLS[6].x, y + ROW_H / 2);
+    // ICMS em itálico cinza
+    const icmsNum = parseFloat(item.icms) || 0;
+    ctx.fillStyle = C.cinzaTexto;
+    ctx.font = 'italic 11px Arial, sans-serif';
+    ctx.fillText(icmsNum > 0 ? `${icmsNum}%*` : '—', COLS[6].x, y + ROW_H / 2);
 
-    ctx.fillStyle = AZUL_MEDIO;
-    ctx.font = 'bold 12px Arial, sans-serif';
+    // Total com IPI em destaque
+    ctx.fillStyle = C.azulMedio;
+    ctx.font = 'bold 13px Arial, sans-serif';
     ctx.fillText(fmtR(ci.totalComIPI), COLS[7].x, y + ROW_H / 2);
+
     y += ROW_H;
   });
 
   // Nota ICMS
   if (hasICMS) {
-    ctx.fillStyle = CINZA_TEXTO;
+    ctx.fillStyle = C.cinzaTexto;
     ctx.font = 'italic 10px Arial, sans-serif';
     ctx.textBaseline = 'top';
-    ctx.fillText('* ICMS já incluso no preço — informativo', PAD, y + 4);
+    ctx.fillText('* ICMS já incluso no preço unitário — valor apresentado para fins informativos', PAD, y + 5);
+    y += 18;
   }
 
-  y += 16;
+  y += GAP;
 
-  // ── RESUMO FINANCEIRO ───────────────────────────────────────────────────
-  const TOT_X = W - 400 - PAD;
-  const TOT_W = 400;
-  const TOT_PAD = 16;
-  const TOT_LINE = 30;
+  // ── RESUMO FINANCEIRO ─────────────────────────────────────────────────────
+  const TOT_W = 420;
+  const TOT_X = W - PAD - TOT_W;
+  const TOT_PAD = 18;
 
-  ctx.fillStyle = CINZA_LEVE;
-  ctx.fillRect(TOT_X, y, TOT_W, TOTALS_H);
-  ctx.strokeStyle = AZUL_LINHA;
+  // Info kg + frete no lado esquerdo
+  ctx.fillStyle = C.azulBg;
+  ctx.beginPath();
+  ctx.roundRect(PAD, y, 320, SUMMARY_H, 8);
+  ctx.fill();
+  ctx.fillStyle = C.azulMedio;
+  ctx.fillRect(PAD, y, 4, SUMMARY_H);
+
+  ctx.fillStyle = C.azulMedio;
+  ctx.font = 'bold 11px Arial, sans-serif';
+  ctx.textBaseline = 'top';
+  ctx.fillText('TOTAL EM KG', PAD + 16, y + 16);
+  ctx.fillStyle = C.preto;
+  ctx.font = 'bold 22px Arial, sans-serif';
+  ctx.fillText(
+    `${t.totalKg.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg`,
+    PAD + 16, y + 32
+  );
+
+  ctx.fillStyle = C.azulMedio;
+  ctx.font = 'bold 11px Arial, sans-serif';
+  ctx.fillText('TIPO DE FRETE', PAD + 16, y + 68);
+  const fBg = form.tipoFrete === 'CIF' ? C.verde : C.azulClaro;
+  ctx.fillStyle = fBg;
+  ctx.beginPath();
+  ctx.roundRect(PAD + 16, y + 82, 70, 24, 5);
+  ctx.fill();
+  ctx.fillStyle = C.branco;
+  ctx.font = 'bold 13px Arial, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(form.tipoFrete, PAD + 33, y + 82 + 12);
+
+  // Caixa resumo financeiro
+  ctx.fillStyle = C.cinzaLeve;
+  ctx.beginPath();
+  ctx.roundRect(TOT_X, y, TOT_W, SUMMARY_H, 8);
+  ctx.fill();
+  ctx.strokeStyle = C.azulLinha;
   ctx.lineWidth = 1;
-  ctx.strokeRect(TOT_X, y, TOT_W, TOTALS_H);
+  ctx.beginPath();
+  ctx.roundRect(TOT_X, y, TOT_W, SUMMARY_H, 8);
+  ctx.stroke();
 
-  ctx.fillStyle = AZUL_ESCURO;
-  ctx.fillRect(TOT_X, y, TOT_W, 34);
-  ctx.fillStyle = BRANCO;
+  // Header resumo
+  ctx.fillStyle = C.azulMedio;
+  ctx.beginPath();
+  ctx.roundRect(TOT_X, y, TOT_W, 34, [8, 8, 0, 0]);
+  ctx.fill();
+  ctx.fillStyle = C.branco;
   ctx.font = 'bold 12px Arial, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.fillText('RESUMO FINANCEIRO', TOT_X + TOT_PAD, y + 17);
 
-  // Total kg (lado esquerdo do resumo)
-  ctx.fillStyle = CINZA_TEXTO;
-  ctx.font = '12px Arial, sans-serif';
-  ctx.textBaseline = 'top';
-  ctx.fillText(
-    `Total em kg: ${t.totalKg.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg`,
-    PAD, y + 10
-  );
-  ctx.fillStyle = CINZA_TEXTO;
-  ctx.font = '12px Arial, sans-serif';
-  ctx.fillText(`Frete: ${form.tipoFrete}`, PAD, y + 30);
-
   let ty = y + 34 + 6;
-
-  const addLine = (lbl: string, val: string, bold = false, color = PRETO) => {
-    ctx.fillStyle = AZUL_MEDIO;
-    ctx.font = bold ? 'bold 11px Arial, sans-serif' : '11px Arial, sans-serif';
+  const addLine = (lbl: string, val: string, bold = false, color = C.preto) => {
+    ctx.fillStyle = C.cinzaTexto;
+    ctx.font = `${bold ? 'bold ' : ''}10px Arial, sans-serif`;
     ctx.textBaseline = 'middle';
-    ctx.fillText(lbl, TOT_X + TOT_PAD, ty + TOT_LINE / 2);
+    ctx.fillText(lbl, TOT_X + TOT_PAD, ty + 16);
     ctx.fillStyle = color;
-    ctx.font = bold ? 'bold 14px Arial, sans-serif' : '13px Arial, sans-serif';
+    ctx.font = `${bold ? 'bold ' : ''}${bold ? '14' : '13'}px Arial, sans-serif`;
     ctx.textAlign = 'right';
-    ctx.fillText(val, TOT_X + TOT_W - TOT_PAD, ty + TOT_LINE / 2);
+    ctx.fillText(val, TOT_X + TOT_W - TOT_PAD, ty + 16);
     ctx.textAlign = 'left';
-    ty += TOT_LINE;
+    ty += 32;
   };
 
-  addLine('Subtotal de Materiais:', fmtR(t.subtotal));
-  addLine('Total IPI:', fmtR(t.totalIPI));
+  addLine('Subtotal de materiais', fmtR(t.subtotal));
+  addLine('Total IPI', fmtR(t.totalIPI));
 
-  // divider
-  ctx.strokeStyle = AZUL_LINHA;
+  // Divider
+  ctx.strokeStyle = C.azulLinha;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(TOT_X + TOT_PAD, ty);
-  ctx.lineTo(TOT_X + TOT_W - TOT_PAD, ty);
+  ctx.moveTo(TOT_X + TOT_PAD, ty - 4);
+  ctx.lineTo(TOT_X + TOT_W - TOT_PAD, ty - 4);
   ctx.stroke();
-  ty += 6;
 
-  addLine('Total com IPI:', fmtR(t.totalComIPI), true);
+  addLine('Total com IPI', fmtR(t.totalComIPI), true, C.azulMedio);
 
   if (hasICMS) {
-    addLine('ICMS (informativo — incluso):', fmtR(t.totalICMS), false, '#888888');
+    addLine('ICMS (informativo — incluso no preço)', fmtR(t.totalICMS), false, C.cinzaTexto);
   }
 
-  // divider forte
-  ctx.strokeStyle = AZUL_MEDIO;
-  ctx.lineWidth = 1.5;
+  // Total geral — caixa azul escuro
+  ctx.fillStyle = C.azulEscuro;
   ctx.beginPath();
-  ctx.moveTo(TOT_X + TOT_PAD, ty);
-  ctx.lineTo(TOT_X + TOT_W - TOT_PAD, ty);
-  ctx.stroke();
-  ty += 6;
-
-  // total geral box
-  ctx.fillStyle = AZUL_ESCURO;
-  ctx.fillRect(TOT_X, ty, TOT_W, 34);
-  ctx.fillStyle = BRANCO;
+  ctx.roundRect(TOT_X, ty, TOT_W, 44, [0, 0, 8, 8]);
+  ctx.fill();
+  ctx.fillStyle = C.branco;
   ctx.font = 'bold 12px Arial, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText('TOTAL GERAL:', TOT_X + TOT_PAD, ty + 17);
-  ctx.font = 'bold 17px Arial, sans-serif';
+  ctx.fillText('TOTAL GERAL DO PEDIDO', TOT_X + TOT_PAD, ty + 22);
+  ctx.font = 'bold 20px Arial, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(fmtR(t.totalGeral), TOT_X + TOT_W - TOT_PAD, ty + 17);
+  ctx.fillText(fmtR(t.totalComIPI), TOT_X + TOT_W - TOT_PAD, ty + 22);
   ctx.textAlign = 'left';
 
-  y += TOTALS_H;
+  y += SUMMARY_H + GAP;
 
-  // ── OBSERVAÇÕES ──────────────────────────────────────────────────────────
-  if (form.observacoes.trim()) {
-    ctx.fillStyle = AZUL_MEDIO;
-    ctx.fillRect(0, y, W, 28);
-    ctx.fillStyle = BRANCO;
-    ctx.font = 'bold 12px Arial, sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('  OBSERVAÇÕES', PAD - 20, y + 14);
-    y += 28;
+  // ── OBSERVAÇÕES ───────────────────────────────────────────────────────────
+  if (OBS_TEXT) {
+    secTitle('● OBSERVAÇÕES', y);
+    y += SEC_H;
 
-    ctx.fillStyle = CINZA_LEVE;
-    ctx.fillRect(0, y, W, 60);
-    ctx.strokeStyle = AZUL_LINHA;
-    ctx.lineWidth = 0.5;
-    ctx.strokeRect(0, y, W, 60);
-    ctx.fillStyle = CINZA_TEXTO;
+    ctx.fillStyle = C.cinzaLeve;
+    ctx.fillRect(8, y, W - 8, OBS_H - SEC_H);
+    ctx.fillStyle = C.azulAccent;
+    ctx.fillRect(8, y, 4, OBS_H - SEC_H);
+
+    ctx.fillStyle = C.cinzaTexto;
     ctx.font = '13px Arial, sans-serif';
     ctx.textBaseline = 'top';
-    const maxW = W - PAD * 2;
-    const words = form.observacoes.split(' ');
-    let line = '';
-    let oy = y + 10;
-    for (const word of words) {
-      const test = line ? `${line} ${word}` : word;
-      if (ctx.measureText(test).width > maxW && line) {
-        ctx.fillText(line, PAD, oy);
-        line = word;
-        oy += 18;
-      } else {
-        line = test;
-      }
-    }
-    if (line) ctx.fillText(line, PAD, oy);
-    y += 60 + 12;
+    wrapText(ctx, OBS_TEXT, PAD, y + 12, W - PAD * 2, 20);
+    y += (OBS_H - SEC_H) + GAP;
   }
 
-  // ── FOOTER ───────────────────────────────────────────────────────────────
-  ctx.fillStyle = AZUL_ESCURO;
-  ctx.fillRect(0, H - FOOTER_H, W, FOOTER_H);
-  ctx.fillStyle = AZUL_CLARO;
-  ctx.fillRect(0, H - FOOTER_H, W, 4);
+  // ── FAIXA DE INFO COMERCIAL ───────────────────────────────────────────────
+  ctx.fillStyle = C.azulBg;
+  ctx.fillRect(8, y, W - 8, INFO_H);
+  ctx.fillStyle = C.azulLinha;
+  ctx.fillRect(8, y, W - 8, 1);
+  ctx.fillRect(8, y + INFO_H - 1, W - 8, 1);
 
-  ctx.fillStyle = BRANCO;
-  ctx.font = '11px Arial, sans-serif';
+  const infoItems = [
+    { icon: '💳', label: 'PAGAMENTO', val: form.condicaoPagamento },
+    { icon: '🚛', label: 'FRETE', val: form.tipoFrete },
+    { icon: '📅', label: 'ENTREGA', val: `${fmtData(form.dataEntrega)} — ${form.periodoEntrega}` },
+    { icon: '📍', label: 'ENDEREÇO', val: form.enderecoEntrega },
+  ];
+  const infoW = (W - 8 - PAD * 2) / infoItems.length;
+  infoItems.forEach((item, idx) => {
+    const ix = PAD + idx * infoW;
+    ctx.fillStyle = C.azulClaro;
+    ctx.font = 'bold 9px Arial, sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(item.label, ix, y + 12);
+    ctx.fillStyle = C.preto;
+    ctx.font = '11px Arial, sans-serif';
+    // truncar texto longo
+    let txt = item.val;
+    while (ctx.measureText(txt).width > infoW - 16 && txt.length > 8) {
+      txt = txt.slice(0, -4) + '...';
+    }
+    ctx.fillText(txt, ix, y + 26);
+    // separador vertical
+    if (idx < infoItems.length - 1) {
+      ctx.fillStyle = C.azulLinha;
+      ctx.fillRect(ix + infoW - 1, y + 8, 1, INFO_H - 16);
+    }
+  });
+
+  y += INFO_H + GAP;
+
+  // ── FOOTER ────────────────────────────────────────────────────────────────
+  ctx.fillStyle = C.azulEscuro;
+  ctx.fillRect(8, y, W - 8, FOOTER_H);
+  ctx.fillStyle = C.azulAccent;
+  ctx.fillRect(8, y, W - 8, 3);
+
+  ctx.fillStyle = C.branco;
+  ctx.font = 'bold 13px Arial, sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.fillText('LORD Polímeros  |  Documento gerado automaticamente', PAD, H - FOOTER_H / 2 - 8);
-  ctx.fillStyle = AZUL_CLARO;
+  ctx.fillText('LORD POLÍMEROS', PAD, y + FOOTER_H / 2 - 8);
+  ctx.fillStyle = C.azulLinha;
   ctx.font = '11px Arial, sans-serif';
+  ctx.fillText('www.lord.com.br', PAD, y + FOOTER_H / 2 + 10);
+
+  ctx.fillStyle = C.azulLinha;
+  ctx.font = '10px Arial, sans-serif';
+  ctx.textAlign = 'center';
   ctx.fillText(
-    `Gerado em ${new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}`,
-    PAD, H - FOOTER_H / 2 + 10
+    `Documento gerado em ${new Date().toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })} | BlueResin CRM`,
+    W / 2, y + FOOTER_H / 2
   );
-  ctx.fillStyle = BRANCO;
-  ctx.textAlign = 'right';
+
+  ctx.fillStyle = C.branco;
   ctx.font = 'bold 11px Arial, sans-serif';
-  ctx.fillText('BlueResin CRM', W - PAD, H - FOOTER_H / 2 - 8);
-  ctx.fillStyle = AZUL_CLARO;
-  ctx.font = '11px Arial, sans-serif';
-  ctx.fillText('www.blueresin.com.br', W - PAD, H - FOOTER_H / 2 + 10);
+  ctx.textAlign = 'right';
+  ctx.fillText('Pedido Comercial', W - PAD, y + FOOTER_H / 2 - 8);
+  ctx.fillStyle = C.azulLinha;
+  ctx.font = '10px Arial, sans-serif';
+  ctx.fillText(`Emissão: ${fmtData(form.dataEmissao)}`, W - PAD, y + FOOTER_H / 2 + 10);
   ctx.textAlign = 'left';
 
   return canvas;
@@ -494,6 +666,7 @@ export default function GeradorPedidos() {
   const [form, setForm] = useState<FormPedido>(formVazio());
   const [erros, setErros] = useState<ErrosCampos>({});
   const [gerando, setGerando] = useState(false);
+  const [etapaGeracao, setEtapaGeracao] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -533,18 +706,33 @@ export default function GeradorPedidos() {
       toast.error('Preencha todos os campos obrigatórios antes de gerar o pedido.');
       return;
     }
+
     setGerando(true);
+    let obsFormatada = form.observacoes;
+
     try {
-      await new Promise(r => setTimeout(r, 80));
-      const canvas = gerarCanvas(form);
+      // Etapa 1: IA formata as observações
+      setEtapaGeracao('Processando com IA...');
+      try {
+        obsFormatada = await gerarObservacoesIA(form, form.observacoes);
+      } catch (err) {
+        // Se IA falhar, usa o texto original sem bloquear
+        console.warn('IA indisponível, usando observações originais:', err);
+      }
+
+      // Etapa 2: Gerar imagem no canvas
+      setEtapaGeracao('Montando o pedido...');
+      await new Promise(r => setTimeout(r, 60));
+      const canvas = gerarCanvas(form, obsFormatada);
       canvasRef.current = canvas;
       setPreviewUrl(canvas.toDataURL('image/png'));
       setFormularioAberto(false);
-      toast.success('Arte do pedido gerada com sucesso!');
+      toast.success('Pedido gerado com sucesso!');
     } catch {
-      toast.error('Erro ao gerar arte. Tente novamente.');
+      toast.error('Erro ao gerar o pedido. Tente novamente.');
     } finally {
       setGerando(false);
+      setEtapaGeracao('');
     }
   };
 
@@ -583,7 +771,7 @@ export default function GeradorPedidos() {
         <div>
           <h1 className="text-2xl font-bold text-foreground">Gerador de Pedidos</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Gere artes de pedidos comerciais automaticamente no padrão LORD
+            Gere pedidos comerciais profissionais no padrão LORD com IA
           </p>
         </div>
         {!formularioAberto && (
@@ -604,7 +792,7 @@ export default function GeradorPedidos() {
             <div className="text-center">
               <p className="text-base font-semibold text-foreground">Nenhum pedido gerado</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Clique em "Gerar Arte" para criar a imagem do seu pedido comercial
+                Preencha os dados e gere seu pedido comercial com IA
               </p>
             </div>
             <Button onClick={abrirFormulario} variant="outline" className="gap-2">
@@ -646,31 +834,22 @@ export default function GeradorPedidos() {
                   className={cn(erros.nomeEmpresa && 'border-destructive')} />
                 {erros.nomeEmpresa && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{erros.nomeEmpresa}</p>}
               </div>
-
               <div className="space-y-1.5">
-                <Label htmlFor="cnpj" className="flex items-center gap-1">
-                  <Hash className="w-3.5 h-3.5 text-muted-foreground" />CNPJ <span className="text-destructive">*</span>
-                </Label>
+                <Label htmlFor="cnpj" className="flex items-center gap-1"><Hash className="w-3.5 h-3.5 text-muted-foreground" />CNPJ <span className="text-destructive">*</span></Label>
                 <Input id="cnpj" placeholder="00.000.000/0000-00" value={form.cnpj}
                   onChange={e => atualizar('cnpj', formatCNPJ(e.target.value))}
                   className={cn(erros.cnpj && 'border-destructive')} />
                 {erros.cnpj && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{erros.cnpj}</p>}
               </div>
-
               <div className="space-y-1.5">
-                <Label htmlFor="dataEmissao" className="flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5 text-muted-foreground" />Data de Emissão <span className="text-destructive">*</span>
-                </Label>
+                <Label htmlFor="dataEmissao" className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5 text-muted-foreground" />Data de Emissão <span className="text-destructive">*</span></Label>
                 <Input id="dataEmissao" type="date" value={form.dataEmissao}
                   onChange={e => atualizar('dataEmissao', e.target.value)}
                   className={cn(erros.dataEmissao && 'border-destructive')} />
                 {erros.dataEmissao && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{erros.dataEmissao}</p>}
               </div>
-
               <div className="space-y-1.5">
-                <Label htmlFor="enderecoEntrega" className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-muted-foreground" />Endereço de Entrega <span className="text-destructive">*</span>
-                </Label>
+                <Label htmlFor="enderecoEntrega" className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-muted-foreground" />Endereço de Entrega <span className="text-destructive">*</span></Label>
                 <Input id="enderecoEntrega" placeholder="Rua, número, bairro, cidade - UF" value={form.enderecoEntrega}
                   onChange={e => atualizar('enderecoEntrega', e.target.value)}
                   className={cn(erros.enderecoEntrega && 'border-destructive')} />
@@ -679,7 +858,7 @@ export default function GeradorPedidos() {
             </CardContent>
           </Card>
 
-          {/* Materiais — com IPI e ICMS por linha */}
+          {/* Materiais */}
           <Card>
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between">
@@ -696,16 +875,13 @@ export default function GeradorPedidos() {
               {erros.itens && <p className="text-xs text-destructive flex items-center gap-1 mt-1"><AlertCircle className="w-3 h-3" />{erros.itens}</p>}
             </CardHeader>
             <CardContent className="space-y-3">
-              {/* Cabeçalho */}
               <div className="hidden lg:grid grid-cols-[2fr_1.1fr_0.9fr_1.1fr_0.7fr_0.7fr_auto] gap-2 px-1">
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Material</span>
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Cód. Interno</span>
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Qtd (kg)</span>
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor/kg (R$)</span>
                 <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">IPI %</span>
-                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  ICMS % <span className="normal-case font-normal">(inf.)</span>
-                </span>
+                <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">ICMS % <span className="normal-case font-normal">(inf.)</span></span>
                 <span className="w-8" />
               </div>
 
@@ -719,7 +895,6 @@ export default function GeradorPedidos() {
                       ? 'border-destructive/40 bg-destructive/5'
                       : 'border-border bg-muted/30'
                   )}>
-                    {/* Linha principal */}
                     <div className="grid grid-cols-1 lg:grid-cols-[2fr_1.1fr_0.9fr_1.1fr_0.7fr_0.7fr_auto] gap-2">
                       <div className="space-y-1">
                         <Label className="lg:hidden text-xs text-muted-foreground">Material</Label>
@@ -732,44 +907,33 @@ export default function GeradorPedidos() {
                           </SelectContent>
                         </Select>
                       </div>
-
                       <div className="space-y-1">
                         <Label className="lg:hidden text-xs text-muted-foreground">Cód. Interno</Label>
                         <Input placeholder="Ex: 001234" value={item.codigoInterno}
-                          onChange={e => atualizarItem(item.id, 'codigoInterno', e.target.value)}
-                          className="h-9" />
+                          onChange={e => atualizarItem(item.id, 'codigoInterno', e.target.value)} className="h-9" />
                       </div>
-
                       <div className="space-y-1">
-                        <Label className="lg:hidden text-xs text-muted-foreground">Quantidade (kg)</Label>
+                        <Label className="lg:hidden text-xs text-muted-foreground">Qtd (kg)</Label>
                         <Input type="number" placeholder="0" min="0" step="0.01" value={item.quantidade}
                           onChange={e => atualizarItem(item.id, 'quantidade', e.target.value)}
                           className={cn('h-9', erros.itens && !item.quantidade && 'border-destructive')} />
                       </div>
-
                       <div className="space-y-1">
                         <Label className="lg:hidden text-xs text-muted-foreground">Valor/kg (R$)</Label>
                         <Input placeholder="0,00" value={item.valorUnitario}
                           onChange={e => atualizarItem(item.id, 'valorUnitario', formatCurrency(e.target.value))}
                           className={cn('h-9', erros.itens && !item.valorUnitario && 'border-destructive')} />
                       </div>
-
                       <div className="space-y-1">
                         <Label className="lg:hidden text-xs text-muted-foreground">IPI %</Label>
                         <Input type="number" placeholder="0" min="0" max="100" step="0.01" value={item.ipi}
-                          onChange={e => atualizarItem(item.id, 'ipi', e.target.value)}
-                          className="h-9" />
+                          onChange={e => atualizarItem(item.id, 'ipi', e.target.value)} className="h-9" />
                       </div>
-
                       <div className="space-y-1">
-                        <Label className="lg:hidden text-xs text-muted-foreground">
-                          ICMS % <span className="text-muted-foreground">(informativo)</span>
-                        </Label>
+                        <Label className="lg:hidden text-xs text-muted-foreground">ICMS % (informativo)</Label>
                         <Input type="number" placeholder="0" min="0" max="100" step="0.01" value={item.icms}
-                          onChange={e => atualizarItem(item.id, 'icms', e.target.value)}
-                          className="h-9" />
+                          onChange={e => atualizarItem(item.id, 'icms', e.target.value)} className="h-9" />
                       </div>
-
                       <div className="flex items-end justify-end lg:justify-center">
                         <Button variant="ghost" size="icon"
                           className="h-9 w-9 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
@@ -778,24 +942,16 @@ export default function GeradorPedidos() {
                         </Button>
                       </div>
                     </div>
-
-                    {/* Mini resumo do item */}
                     {temDados && (
                       <div className="flex flex-wrap gap-2 pt-1 border-t border-border/60">
-                        <Badge variant="secondary" className="text-xs">
-                          Subtotal: {fmtR(ci.subtotal)}
-                        </Badge>
+                        <Badge variant="secondary" className="text-xs">Subtotal: {fmtR(ci.subtotal)}</Badge>
                         {(parseFloat(item.ipi) || 0) > 0 && (
-                          <Badge variant="secondary" className="text-xs">
-                            + IPI: {fmtR(ci.valorIPI)}
-                          </Badge>
+                          <Badge variant="secondary" className="text-xs">+ IPI: {fmtR(ci.valorIPI)}</Badge>
                         )}
-                        <Badge className="text-xs">
-                          Total c/ IPI: {fmtR(ci.totalComIPI)}
-                        </Badge>
+                        <Badge className="text-xs">Total c/ IPI: {fmtR(ci.totalComIPI)}</Badge>
                         {(parseFloat(item.icms) || 0) > 0 && (
                           <Badge variant="outline" className="text-xs text-muted-foreground">
-                            ICMS {item.icms}% ({fmtR(ci.valorICMS)}) — incluso no preço
+                            ICMS {item.icms}% — incluso no preço
                           </Badge>
                         )}
                       </div>
@@ -804,7 +960,6 @@ export default function GeradorPedidos() {
                 );
               })}
 
-              {/* Totais gerais */}
               {totais.subtotal > 0 && (
                 <div className="flex flex-wrap justify-end gap-3 pt-1">
                   <Badge variant="outline" className="text-xs gap-1">
@@ -812,12 +967,9 @@ export default function GeradorPedidos() {
                     {totais.totalKg.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg
                   </Badge>
                   <Badge variant="outline" className="text-xs gap-1">
-                    <DollarSign className="w-3 h-3" />
-                    Subtotal: {fmtR(totais.subtotal)}
+                    <DollarSign className="w-3 h-3" />Subtotal: {fmtR(totais.subtotal)}
                   </Badge>
-                  <Badge className="text-xs gap-1">
-                    Total c/ IPI: {fmtR(totais.totalComIPI)}
-                  </Badge>
+                  <Badge className="text-xs gap-1">Total c/ IPI: {fmtR(totais.totalComIPI)}</Badge>
                 </div>
               )}
             </CardContent>
@@ -834,11 +986,9 @@ export default function GeradorPedidos() {
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {/* Condição de pagamento — input livre */}
-              <div className="space-y-1.5 lg:col-span-1">
+              <div className="space-y-1.5">
                 <Label htmlFor="condicaoPagamento" className="flex items-center gap-1">
-                  <CreditCard className="w-3.5 h-3.5 text-muted-foreground" />
-                  Cond. Pagamento <span className="text-destructive">*</span>
+                  <CreditCard className="w-3.5 h-3.5 text-muted-foreground" />Cond. Pagamento <span className="text-destructive">*</span>
                 </Label>
                 <Input id="condicaoPagamento" placeholder="Ex: 30/60 dias, 28 DDL..."
                   value={form.condicaoPagamento}
@@ -846,12 +996,9 @@ export default function GeradorPedidos() {
                   className={cn(erros.condicaoPagamento && 'border-destructive')} />
                 {erros.condicaoPagamento && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{erros.condicaoPagamento}</p>}
               </div>
-
-              {/* Frete — FOB ou CIF */}
               <div className="space-y-1.5">
                 <Label className="flex items-center gap-1">
-                  <Truck className="w-3.5 h-3.5 text-muted-foreground" />
-                  Frete <span className="text-destructive">*</span>
+                  <Truck className="w-3.5 h-3.5 text-muted-foreground" />Frete <span className="text-destructive">*</span>
                 </Label>
                 <Select value={form.tipoFrete} onValueChange={v => atualizar('tipoFrete', v)}>
                   <SelectTrigger className={cn(erros.tipoFrete && 'border-destructive')}>
@@ -864,22 +1011,18 @@ export default function GeradorPedidos() {
                 </Select>
                 {erros.tipoFrete && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{erros.tipoFrete}</p>}
               </div>
-
               <div className="space-y-1.5">
                 <Label htmlFor="dataEntrega" className="flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                  Data de Entrega <span className="text-destructive">*</span>
+                  <Calendar className="w-3.5 h-3.5 text-muted-foreground" />Data de Entrega <span className="text-destructive">*</span>
                 </Label>
                 <Input id="dataEntrega" type="date" value={form.dataEntrega}
                   onChange={e => atualizar('dataEntrega', e.target.value)}
                   className={cn(erros.dataEntrega && 'border-destructive')} />
                 {erros.dataEntrega && <p className="text-xs text-destructive flex items-center gap-1"><AlertCircle className="w-3 h-3" />{erros.dataEntrega}</p>}
               </div>
-
               <div className="space-y-1.5">
                 <Label htmlFor="periodoEntrega" className="flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
-                  Período de Entrega <span className="text-destructive">*</span>
+                  <Calendar className="w-3.5 h-3.5 text-muted-foreground" />Período de Entrega <span className="text-destructive">*</span>
                 </Label>
                 <Input id="periodoEntrega" placeholder="Ex: Manhã, Tarde, Integral" value={form.periodoEntrega}
                   onChange={e => atualizar('periodoEntrega', e.target.value)}
@@ -897,16 +1040,23 @@ export default function GeradorPedidos() {
                   <ClipboardList className="w-4 h-4 text-primary" />
                 </div>
                 Observações
+                <Badge variant="secondary" className="text-xs gap-1 ml-1">
+                  <Sparkles className="w-3 h-3" />Aprimorado pela IA
+                </Badge>
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <Textarea placeholder="Informações adicionais, condições especiais, instruções de entrega..."
+              <Textarea placeholder="Digite suas observações livremente. A IA irá formatá-las de forma profissional no pedido..."
                 value={form.observacoes} onChange={e => atualizar('observacoes', e.target.value)}
                 rows={3} className="resize-none" />
+              <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
+                <Sparkles className="w-3 h-3" />
+                A IA irá formatar e melhorar o texto das observações automaticamente ao gerar o pedido.
+              </p>
             </CardContent>
           </Card>
 
-          {/* Resumo final */}
+          {/* Resumo */}
           {totais.subtotal > 0 && (
             <Card className="border-primary/20 bg-primary/5">
               <CardHeader className="pb-2">
@@ -952,11 +1102,18 @@ export default function GeradorPedidos() {
             <Button variant="outline" onClick={fecharFormulario} className="gap-2" disabled={gerando}>
               <X className="w-4 h-4" />Cancelar
             </Button>
-            <Button onClick={handleGerar} disabled={gerando} className="gap-2 min-w-44">
+            <Button onClick={handleGerar} disabled={gerando} className="gap-2 min-w-52">
               {gerando ? (
-                <><div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />Gerando Arte...</>
+                <>
+                  <div className="w-4 h-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
+                  {etapaGeracao || 'Aguarde...'}
+                </>
               ) : (
-                <><FileText className="w-4 h-4" />Gerar Arte do Pedido<ChevronRight className="w-4 h-4" /></>
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  Gerar Pedido com IA
+                  <ChevronRight className="w-4 h-4" />
+                </>
               )}
             </Button>
           </div>
