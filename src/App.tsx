@@ -12,6 +12,7 @@ const Gestao = lazy(() => import('@/pages/Gestao'));
 const Visitas = lazy(() => import('@/pages/Visitas'));
 const Scripit = lazy(() => import('@/pages/Scripit'));
 const Ferias = lazy(() => import('@/pages/Ferias'));
+const GeradorPedidos = lazy(() => import('@/pages/GeradorPedidos'));
 
 const PageLoader = () => (
   <div className="flex h-screen w-full items-center justify-center">
@@ -46,6 +47,7 @@ function AppRoutes() {
         <Route path="gestao" element={<Gestao />} />
         <Route path="scripit" element={<Scripit />} />
         <Route path="ferias" element={<Ferias />} />
+        <Route path="pedidos" element={<GeradorPedidos />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
