@@ -5,14 +5,18 @@ description: Lasy Cloud - Database e Storage via Lasy. SQL via API.
 
 ## Variáveis de ambiente (sempre disponíveis no .env)
 
-A rota de create Lasy Cloud project injeta todas estas variáveis no `.env` da sandbox. No código do app use **sempre** o prefixo `VITE_` (o Vite só expõe essas ao cliente):
+A rota de create Lasy Cloud project injeta estas variáveis no `.env` da sandbox.
+
+**No código do app que vai pro navegador (client) use APENAS a chave anon — a segurança do banco é a Row Level Security (RLS):**
 
 - `VITE_SUPABASE_URL` — URL do projeto (import.meta.env.VITE_SUPABASE_URL)
-- `VITE_SUPABASE_ANON_KEY` — chave anon para cliente
-- `VITE_SUPABASE_SERVICE_ROLE_KEY` — chave service role (servidor; nunca expor no cliente)
-- `VITE_LASY_PROJECT_ID` — ID do projeto para chamadas à API execute-sql
+- `VITE_SUPABASE_ANON_KEY` — chave anon (client)
 
-Também disponíveis no `.env` (Node/scripts): `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`.
+🚨 **NUNCA exponha a service role key no client.** NÃO crie `VITE_SUPABASE_SERVICE_ROLE_KEY` nem `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY`: o prefixo `VITE_`/`NEXT_PUBLIC_` inlina a chave no bundle do navegador, e a service role é god-mode (bypassa RLS) — qualquer visitante teria controle total do banco. NUNCA faça `createClient(url, serviceRoleKey)` em código que roda no browser.
+
+A service role e o acesso direto ao banco existem SÓ sem prefixo público e SÓ podem ser usados em scripts Node de build (não vão pro browser): `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD`. Operações privilegiadas (que precisam bypassar RLS) vão por Edge Function (server-side), nunca pelo client.
+
+`VITE_LASY_PROJECT_ID` também está disponível (id do projeto; uso interno, não é segredo).
 
 ## Banco de dados
 

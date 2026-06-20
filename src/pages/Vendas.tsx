@@ -374,7 +374,10 @@ export default function Vendas() {
   const { currentUser, data, addVenda, deleteVenda, updateVenda } = useApp();
   const location = useLocation();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(() => {
+    const s = location.state as { openForm?: boolean; leadId?: string } | null;
+    return !!(s?.openForm && s.leadId);
+  });
   const [editingVenda, setEditingVenda] = useState<Venda | null>(null);
   const [search, setSearch] = useState('');
   const [filterVendedor, setFilterVendedor] = useState('');
@@ -396,23 +399,22 @@ export default function Vendas() {
     vendedorId: currentUser?.id || '',
   });
 
-  const [form, setForm] = useState<FormState>(emptyForm());
-
-  // Abre o form de nova venda automaticamente quando vem da tela de Leads (botão "Fechamos!")
-  useEffect(() => {
+  const [form, setForm] = useState<FormState>(() => {
     const state = location.state as { openForm?: boolean; leadId?: string; empresa?: string; condicaoPagamento?: string } | null;
+    const base = emptyForm();
     if (state?.openForm && state.leadId) {
-      setForm(f => ({
-        ...f,
-        leadId: state.leadId!,
-        clienteNome: state.empresa || '',
-        prazoPagamento: state.condicaoPagamento || f.prazoPagamento,
-      }));
-      setFormOpen(true);
-      // Limpa o state para não reabrir ao voltar para a página
+      return { ...base, leadId: state.leadId, clienteNome: state.empresa || '', prazoPagamento: state.condicaoPagamento || base.prazoPagamento };
+    }
+    return base;
+  });
+
+  // Limpa o state de navegação para não reabrir o form ao voltar para a página
+  useEffect(() => {
+    const state = location.state as { openForm?: boolean } | null;
+    if (state?.openForm) {
       window.history.replaceState({}, document.title);
     }
-  }, [location.state]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const valorBase = calcTotal(form.materiais);
   const valorIPI = valorBase * IPI;
