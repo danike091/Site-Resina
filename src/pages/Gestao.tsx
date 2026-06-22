@@ -1959,6 +1959,26 @@ export default function Gestao() {
   const [loadingGastos, setLoadingGastos] = useState(false);
   const [filtroGastoVendedor, setFiltroGastoVendedor] = useState('todos');
   const [filtroGastoMes, setFiltroGastoMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+  const [deleteGastoId, setDeleteGastoId] = useState<string | null>(null);
+  const [deletingGasto, setDeletingGasto] = useState(false);
+
+  const deletarGasto = async (id: string) => {
+    setDeletingGasto(true);
+    try {
+      const { error } = await supabase
+        .from('gastos_vendedor')
+        .delete()
+        .eq('id', id);
+      if (error) throw error;
+      toast.success('Gasto excluído com sucesso');
+      setDeleteGastoId(null);
+      await carregarGastos();
+    } catch (err) {
+      toast.error('Erro ao excluir gasto');
+    } finally {
+      setDeletingGasto(false);
+    }
+  };
 
   const carregarGastos = async () => {
     setLoadingGastos(true);
@@ -2718,6 +2738,7 @@ export default function Gestao() {
                     <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor</th>
                     <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden md:table-cell">Observação</th>
                     <th className="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Comprovante</th>
+                    <th className="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide text-center">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -2750,6 +2771,15 @@ export default function Gestao() {
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
                         )}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <button
+                          onClick={() => setDeleteGastoId(g.id)}
+                          className="inline-flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                          title="Excluir gasto"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -2796,6 +2826,34 @@ export default function Gestao() {
               <ExternalLink className="w-4 h-4" />
               Abrir em nova aba
             </a>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Excluir Gasto */}
+      <Dialog open={!!deleteGastoId} onOpenChange={open => { if (!open) setDeleteGastoId(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-destructive" />
+              Excluir Gasto
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground py-2">
+            Tem certeza que deseja excluir este gasto? Essa ação não pode ser desfeita.
+          </p>
+          <div className="flex gap-3 justify-end mt-2">
+            <Button variant="outline" onClick={() => setDeleteGastoId(null)} disabled={deletingGasto}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => deleteGastoId && deletarGasto(deleteGastoId)}
+              disabled={deletingGasto}
+            >
+              {deletingGasto ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
+              Excluir
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
