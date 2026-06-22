@@ -68,6 +68,8 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
   const mesChave = `${rel.ano}-${String(rel.mes).padStart(2, '0')}`;
   const [lancamentosMes, setLancamentosMes] = useState<LancamentoFinanceiro[]>([]);
   const [salariosMes, setSalariosMes] = useState<SalarioVendedor[]>([]);
+  const [comprovanteModalUrl, setComprovanteModalUrl] = useState<string | null>(null);
+  const [comprovanteModalNome, setComprovanteModalNome] = useState<string | null>(null);
   const [loadingRelFin, setLoadingRelFin] = useState(true);
 
   useEffect(() => {
@@ -863,6 +865,46 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           </div>
         </div>
       )}
+
+      {/* Modal Comprovante - RelatorioViewer */}
+      <Dialog open={!!comprovanteModalUrl} onOpenChange={open => { if (!open) { setComprovanteModalUrl(null); setComprovanteModalNome(null); } }}>
+        <DialogContent className="max-w-2xl w-full">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Receipt className="w-5 h-5 text-primary" />
+              {comprovanteModalNome || 'Comprovante'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="mt-2 flex flex-col items-center gap-4">
+            {comprovanteModalUrl && (() => {
+              const isPdf = comprovanteModalUrl.toLowerCase().includes('.pdf') || comprovanteModalUrl.toLowerCase().includes('application/pdf');
+              return isPdf ? (
+                <iframe
+                  src={comprovanteModalUrl}
+                  className="w-full rounded border"
+                  style={{ height: '70vh' }}
+                  title="Comprovante PDF"
+                />
+              ) : (
+                <img
+                  src={comprovanteModalUrl}
+                  alt="Comprovante"
+                  className="max-w-full max-h-[70vh] rounded object-contain border"
+                />
+              );
+            })()}
+            <a
+              href={comprovanteModalUrl ?? '#'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+            >
+              <ExternalLink className="w-4 h-4" />
+              Abrir em nova aba
+            </a>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
