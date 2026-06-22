@@ -842,15 +842,13 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
                           </td>
                           <td className="px-4 py-2.5 text-center">
                             {g.comprovante_url ? (
-                              <a
-                                href={g.comprovante_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                              <button
+                                onClick={() => { setComprovanteModalUrl(g.comprovante_url); setComprovanteModalNome(g.comprovante_nome); }}
                                 className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
                               >
-                                <ExternalLink className="w-3.5 h-3.5" />
+                                <Eye className="w-3.5 h-3.5" />
                                 Ver
-                              </a>
+                              </button>
                             ) : (
                               <span className="text-xs text-muted-foreground">—</span>
                             )}
@@ -1983,6 +1981,8 @@ export default function Gestao() {
   }, [financeiroDesbloqueado]);
 
   // Gerenciamento de foto de perfil
+  const [comprovanteModalUrl, setComprovanteModalUrl] = useState<string | null>(null);
+  const [comprovanteModalNome, setComprovanteModalNome] = useState<string | null>(null);
   const [avatarDialogUserId, setAvatarDialogUserId] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
@@ -2698,15 +2698,13 @@ export default function Gestao() {
                       </td>
                       <td className="px-4 py-3 text-center">
                         {g.comprovante_url ? (
-                          <a
-                            href={g.comprovante_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            onClick={() => { setComprovanteModalUrl(g.comprovante_url); setComprovanteModalNome(g.comprovante_nome); }}
                             className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
                           >
-                            <ExternalLink className="w-3.5 h-3.5" />
+                            <Eye className="w-3.5 h-3.5" />
                             Ver
-                          </a>
+                          </button>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
                         )}
@@ -2719,6 +2717,46 @@ export default function Gestao() {
           )}
         </TabsContent>
       </Tabs>
+
+      {/* Modal Comprovante */}
+      <Dialog open={!!comprovanteModalUrl} onOpenChange={open => { if (!open) { setComprovanteModalUrl(null); setComprovanteModalNome(null); } }}>
+        <DialogContent className="max-w-2xl w-full">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Receipt className="w-5 h-5 text-primary" />
+              {comprovanteModalNome || 'Comprovante'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="mt-2 flex flex-col items-center gap-4">
+            {comprovanteModalUrl && (() => {
+              const isPdf = comprovanteModalUrl.toLowerCase().includes('.pdf') || comprovanteModalUrl.toLowerCase().includes('application/pdf');
+              return isPdf ? (
+                <iframe
+                  src={comprovanteModalUrl}
+                  className="w-full rounded border"
+                  style={{ height: '70vh' }}
+                  title="Comprovante PDF"
+                />
+              ) : (
+                <img
+                  src={comprovanteModalUrl}
+                  alt="Comprovante"
+                  className="max-w-full max-h-[70vh] rounded object-contain border"
+                />
+              );
+            })()}
+            <a
+              href={comprovanteModalUrl ?? '#'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+            >
+              <ExternalLink className="w-4 h-4" />
+              Abrir em nova aba
+            </a>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog Foto de Perfil */}
       <Dialog open={!!avatarDialogUserId} onOpenChange={open => { if (!open) setAvatarDialogUserId(null); }}>
