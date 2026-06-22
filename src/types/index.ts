@@ -205,6 +205,21 @@ export interface RelatorioMetaVendedor {
   realizadoCotacoes: number;
 }
 
+export interface RelatorioGastoVendedor {
+  userId: string;
+  nome: string;
+  totalGastos: number;
+  gastos: {
+    id: string;
+    data: string;
+    tipo_gasto: string;
+    valor: number;
+    observacao: string | null;
+    comprovante_url: string | null;
+    comprovante_nome: string | null;
+  }[];
+}
+
 export interface Relatorio {
   id: string;
   mes: number;
@@ -218,6 +233,7 @@ export interface Relatorio {
   conversao: RelatorioConversao;
   metas: RelatorioMetas;
   metasPorVendedor?: RelatorioMetaVendedor[];
+  gastosVendedores?: RelatorioGastoVendedor[];
 }
 
 export interface Ferias {

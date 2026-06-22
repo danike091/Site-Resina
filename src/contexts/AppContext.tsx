@@ -183,6 +183,7 @@ function dbRelatorioToApp(row: Record<string, unknown>): Relatorio {
     conversao: (row.conversao as Relatorio['conversao']) || CONVERSAO_VAZIA,
     metas: (row.metas as Relatorio['metas']) || METAS_VAZIAS,
     metasPorVendedor: (row.metas_por_vendedor as Relatorio['metasPorVendedor']) || undefined,
+    gastosVendedores: (row.gastos_vendedores as Relatorio['gastosVendedores']) || undefined,
   };
 }
 
@@ -863,11 +864,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ? `${ano + 1}-01-01T00:00:00.000Z`
       : `${ano}-${String(mes + 1).padStart(2, '0')}-01T00:00:00.000Z`;
 
+    const inicioData = `${ano}-${String(mes).padStart(2, '0')}-01`;
+    const fimData = mes === 12
+      ? `${ano + 1}-01-01`
+      : `${ano}-${String(mes + 1).padStart(2, '0')}-01`;
+
     const { data: histRows } = await supabase
       .from('lead_history')
       .select('*')
       .gte('registrado_em', inicioPeriodo)
       .lt('registrado_em', fimPeriodo);
+
+    // ── Buscar gastos dos vendedores do mês ───────────────────────────────────
+    const { data: gastosRows } = await supabase
+      .from('gastos_vendedor')
+      .select('*')
+      .gte('data', inicioData)
+      .lt('data', fimData)
+      .order('data', { ascending: true });
 
     const hist = (histRows || []) as Array<{
       lead_id: string; status_de: string | null; status_para: string;
@@ -985,11 +999,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const topClientes = Object.values(clienteMap).sort((a, b) => b.total - a.total).slice(0, 3)
       .map(c => ({ empresa: c.empresa, total: c.total, kg: c.kg, vendedorNome: data.users.find(u => u.id === c.vendedorId)?.name || '—' }));
 
+    // ── Gastos por vendedor agrupados ───────────────────────────────────────
+    const gastosArray = (gastosRows || []) as Array<{
+      id: string; user_id: string; user_name: string; data: string;
+      tipo_gasto: string; valor: number; observacao: string | null;
+      comprovante_url: string | null; comprovante_nome: string | null;
+    }>;
+
+    const gastosMap: Record<string, { userId: string; nome: string; totalGastos: number; gastos: typeof gastosArray }> = {};
+    gastosArray.forEach(g => {
+      if (!gastosMap[g.user_id]) {
+        gastosMap[g.user_id] = { userId: g.user_id, nome: g.user_name, totalGastos: 0, gastos: [] };
+      }
+      gastosMap[g.user_id].totalGastos += Number(g.valor);
+      gastosMap[g.user_id].gastos.push(g);
+    });
+    const gastosVendedores = Object.values(gastosMap).sort((a, b) => b.totalGastos - a.totalGastos);
+
     const { data: row, error } = await supabase.from('relatorios').insert({
       mes, ano, faturamento_total: faturamentoTotal, kg_total: kgTotal,
       vendedores, top_clientes: topClientes,
       pipeline, conversao, metas,
       metas_por_vendedor: metasPorVendedor.length > 0 ? metasPorVendedor : null,
+      gastos_vendedores: gastosVendedores.length > 0 ? gastosVendedores : null,
     }).select().single();
 
     if (error) { toast.error('Erro ao gerar relatório'); return; }
