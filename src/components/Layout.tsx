@@ -6,8 +6,9 @@ import {
   Target, Users, ShoppingCart, BarChart3,
   LogOut, Package, Menu, X, Bell, ChevronRight, MapPin,
   Clock, AlertTriangle, Building2, CalendarClock, BookOpen,
-  Tag, ChevronDown, ChevronUp, Umbrella, FileText
+  Tag, ChevronDown, ChevronUp, Umbrella, FileText, CircleDollarSign
 } from 'lucide-react';
+import GastosModal from '@/components/GastosModal';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -153,6 +154,7 @@ export default function Layout() {
 
   const [followupOpen, setFollowupOpen] = useState(false);
   const followupRef = useRef<HTMLDivElement>(null);
+  const [gastosOpen, setGastosOpen] = useState(false);
 
   const userLeads = data.leads.filter(l =>
     currentUser?.role === 'gestor' ? true : l.responsavelId === currentUser?.id
@@ -240,14 +242,30 @@ export default function Layout() {
                 {currentUser?.name.charAt(0)}
               </span>
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-sidebar-foreground text-sm font-semibold truncate">{currentUser?.name}</p>
               <span className={cn("text-xs px-1.5 py-0.5 rounded font-medium", roleBadgeColor)}>
                 {roleLabel}
               </span>
             </div>
+            <button
+              title="Registrar gasto"
+              onClick={() => setGastosOpen(true)}
+              className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-border transition-colors"
+            >
+              <CircleDollarSign className="w-4 h-4" />
+            </button>
           </div>
         </div>
+
+        {currentUser && (
+          <GastosModal
+            open={gastosOpen}
+            onClose={() => setGastosOpen(false)}
+            userId={currentUser.id}
+            userName={currentUser.name}
+          />
+        )}
 
         {/* Navigation */}
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">

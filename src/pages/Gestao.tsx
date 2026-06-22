@@ -19,7 +19,8 @@ import {
   FileText, ChevronRight, ArrowLeft, Building2,
   DollarSign, Lock, Eye, EyeOff, TrendingDown, Wallet,
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
-  Camera, Upload, X, RefreshCw
+  Camera, Upload, X, RefreshCw, CircleDollarSign, ExternalLink,
+  Receipt, Filter
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useRef } from 'react';
@@ -1823,6 +1824,64 @@ export default function Gestao() {
   const [financeiroAbaModo, setFinanceiroAbaModo] = useState<'historico' | 'atual'>('historico');
   const [abaAtiva, setAbaAtiva] = useState('dashboard');
 
+  // ── Gastos Vendedores ─────────────────────────────────────────────────────
+  interface GastoVendedor {
+    id: string;
+    user_id: string;
+    user_name: string;
+    data: string;
+    tipo_gasto: string;
+    valor: number;
+    observacao: string | null;
+    comprovante_url: string | null;
+    comprovante_nome: string | null;
+    criado_em: string;
+  }
+  const [gastos, setGastos] = useState<GastoVendedor[]>([]);
+  const [loadingGastos, setLoadingGastos] = useState(false);
+  const [filtroGastoVendedor, setFiltroGastoVendedor] = useState('todos');
+  const [filtroGastoMes, setFiltroGastoMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+
+  const carregarGastos = async () => {
+    setLoadingGastos(true);
+    try {
+      const { data: rows, error } = await supabase
+        .from('gastos_vendedor')
+        .select('*')
+        .order('data', { ascending: false });
+      if (error) throw error;
+      setGastos((rows || []).map(r => ({
+        id: r.id,
+        user_id: r.user_id,
+        user_name: r.user_name,
+        data: r.data,
+        tipo_gasto: r.tipo_gasto,
+        valor: Number(r.valor),
+        observacao: r.observacao,
+        comprovante_url: r.comprovante_url,
+        comprovante_nome: r.comprovante_nome,
+        criado_em: r.criado_em,
+      })));
+    } catch (err) {
+      toast.error('Erro ao carregar gastos');
+    } finally {
+      setLoadingGastos(false);
+    }
+  };
+
+  useEffect(() => {
+    if (abaAtiva === 'gastos') carregarGastos();
+  }, [abaAtiva]);
+
+  const gastosFiltrados = gastos.filter(g => {
+    const mesGasto = g.data.substring(0, 7);
+    const mesOk = filtroGastoMes === 'todos' || mesGasto === filtroGastoMes;
+    const vendOk = filtroGastoVendedor === 'todos' || g.user_id === filtroGastoVendedor;
+    return mesOk && vendOk;
+  });
+
+  const totalGastosFiltrados = gastosFiltrados.reduce((acc, g) => acc + g.valor, 0);
+
   // Carrega meses publicados ao abrir o financeiro
   const carregarMesesPublicados = async () => {
     const { data: rows } = await supabase
@@ -2010,6 +2069,7 @@ export default function Gestao() {
           <TabsTrigger value="dashboard"><BarChart3 className="w-4 h-4 mr-1.5" />Dashboard</TabsTrigger>
           <TabsTrigger value="equipe"><Users className="w-4 h-4 mr-1.5" />Equipe</TabsTrigger>
           <TabsTrigger value="usuarios"><ShieldCheck className="w-4 h-4 mr-1.5" />Usuários</TabsTrigger>
+          <TabsTrigger value="gastos"><CircleDollarSign className="w-4 h-4 mr-1.5" />Gastos</TabsTrigger>
 
           {/* Divisor visual */}
           <div className="w-px h-6 bg-border mx-1 self-center" />
@@ -2451,6 +2511,134 @@ export default function Gestao() {
               </tbody>
             </table>
           </div>
+        </TabsContent>
+
+        {/* GASTOS VENDEDORES */}
+        <TabsContent value="gastos" className="space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Receipt className="w-5 h-5 text-primary" />
+              <h2 className="text-lg font-semibold">Gastos da Equipe</h2>
+            </div>
+            <Button size="sm" variant="outline" onClick={carregarGastos} disabled={loadingGastos}>
+              <RefreshCw className={`w-4 h-4 mr-1.5 ${loadingGastos ? 'animate-spin' : ''}`} />
+              Atualizar
+            </Button>
+          </div>
+
+          {/* Filtros */}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex items-center gap-2">
+              <Filter className="w-4 h-4 text-muted-foreground shrink-0" />
+              <Select value={filtroGastoMes} onValueChange={setFiltroGastoMes}>
+                <SelectTrigger className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos os meses</SelectItem>
+                  {Array.from({ length: 12 }, (_, i) => {
+                    const d = new Date(YEAR, i, 1);
+                    const key = `${YEAR}-${String(i + 1).padStart(2, '0')}`;
+                    return (
+                      <SelectItem key={key} value={key}>
+                        {d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+            <Select value={filtroGastoVendedor} onValueChange={setFiltroGastoVendedor}>
+              <SelectTrigger className="w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos os vendedores</SelectItem>
+                {data.users.filter(u => u.role === 'vendedor').map(u => (
+                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Card resumo */}
+          <Card>
+            <CardContent className="pt-4 pb-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm text-muted-foreground">Total de gastos no período</p>
+                  <p className="text-2xl font-bold text-foreground">
+                    {totalGastosFiltrados.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{gastosFiltrados.length} registro(s)</p>
+                </div>
+                <CircleDollarSign className="w-10 h-10 text-muted-foreground/30" />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Tabela de gastos */}
+          {loadingGastos ? (
+            <div className="flex items-center justify-center py-12">
+              <RefreshCw className="w-5 h-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : gastosFiltrados.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <CircleDollarSign className="w-10 h-10 text-muted-foreground/30 mb-3" />
+              <p className="text-muted-foreground text-sm">Nenhum gasto registrado neste período.</p>
+            </div>
+          ) : (
+            <div className="bg-card rounded-xl border border-border overflow-hidden">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40">
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Vendedor</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Data</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Tipo</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden md:table-cell">Observação</th>
+                    <th className="px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Comprovante</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {gastosFiltrados.map(g => (
+                    <tr key={g.id} className="hover:bg-muted/30 transition-colors">
+                      <td className="px-4 py-3 font-medium text-foreground">{g.user_name}</td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {new Date(g.data + 'T00:00:00').toLocaleDateString('pt-BR')}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
+                          {g.tipo_gasto}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold text-foreground">
+                        {g.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground hidden md:table-cell max-w-xs">
+                        <span className="truncate block">{g.observacao || '—'}</span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        {g.comprovante_url ? (
+                          <a
+                            href={g.comprovante_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            Ver
+                          </a>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
