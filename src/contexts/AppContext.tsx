@@ -377,7 +377,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .eq('mes', mesAlvo)
         .eq('ano', anoAlvo);
 
-      // 5. Registrar no log (idempotência — UNIQUE impede duplicatas)
+      // 5. Apagar GASTOS DOS VENDEDORES do mês alvo
+      await supabase
+        .from('gastos_vendedor')
+        .delete()
+        .gte('data', `${anoAlvo}-${String(mesAlvo).padStart(2, '0')}-01`)
+        .lt('data',
+          mesAlvo === 12
+            ? `${anoAlvo + 1}-01-01`
+            : `${anoAlvo}-${String(mesAlvo + 1).padStart(2, '0')}-01`
+        );
+
+      // 7. Registrar no log (idempotência — UNIQUE impede duplicatas)
       await supabase
         .from('reset_log')
         .insert({ mes: mesAlvo, ano: anoAlvo });
@@ -1068,7 +1079,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // 4. Apagar META DO ESCRITÓRIO
     await supabase.from('meta_escritorio').delete().eq('mes', mes).eq('ano', ano);
 
-    // 5. Re-registrar no log
+    // 5. Apagar GASTOS DOS VENDEDORES do mês
+    await supabase
+      .from('gastos_vendedor')
+      .delete()
+      .gte('data', `${ano}-${String(mes).padStart(2, '0')}-01`)
+      .lt('data',
+        mes === 12
+          ? `${ano + 1}-01-01`
+          : `${ano}-${String(mes + 1).padStart(2, '0')}-01`
+      );
+
+    // 6. Re-registrar no log
     await supabase.from('reset_log').insert({ mes, ano });
 
     toast.dismiss();
