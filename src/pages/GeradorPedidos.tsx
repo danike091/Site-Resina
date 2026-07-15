@@ -23,11 +23,18 @@ const MATERIAIS_LISTA = [
 interface ItemPedido {
   id: string;
   material: string;
+  materialOutros: string;
   codigoInterno: string;
   quantidade: string;
   valorUnitario: string;
   ipi: string;
   icms: string;
+}
+
+export const MATERIAL_OUTROS = '__OUTROS__';
+
+function materialEfetivo(item: ItemPedido): string {
+  return item.material === MATERIAL_OUTROS ? item.materialOutros.trim() : item.material;
 }
 
 interface FormPedido {
@@ -48,7 +55,7 @@ const formVazio = (): FormPedido => ({
   cnpj: '',
   dataEmissao: new Date().toISOString().split('T')[0],
   enderecoEntrega: '',
-  itens: [{ id: '1', material: '', codigoInterno: '', quantidade: '', valorUnitario: '', ipi: '', icms: '' }],
+  itens: [{ id: '1', material: '', materialOutros: '', codigoInterno: '', quantidade: '', valorUnitario: '', ipi: '', icms: '' }],
   tipoFrete: '',
   condicaoPagamento: '',
   dataEntrega: '',
@@ -76,7 +83,7 @@ function parseCurrency(v: string) {
 }
 
 function novoItem(): ItemPedido {
-  return { id: Date.now().toString(), material: '', codigoInterno: '', quantidade: '', valorUnitario: '', ipi: '', icms: '' };
+  return { id: Date.now().toString(), material: '', materialOutros: '', codigoInterno: '', quantidade: '', valorUnitario: '', ipi: '', icms: '' };
 }
 
 function calcItem(item: ItemPedido) {
@@ -107,13 +114,13 @@ function validar(form: FormPedido): ErrosCampos {
   if (!form.condicaoPagamento.trim()) e.condicaoPagamento = 'Informe a condição de pagamento';
   if (!form.dataEntrega) e.dataEntrega = 'Informe a data de entrega';
   if (!form.periodoEntrega.trim()) e.periodoEntrega = 'Informe o período de entrega';
-  const validos = form.itens.filter(i => i.material && i.quantidade && i.valorUnitario);
+  const validos = form.itens.filter(i => materialEfetivo(i) && i.quantidade && i.valorUnitario);
   if (validos.length === 0) e.itens = 'Adicione ao menos um material com material, quantidade e valor preenchidos';
   return e;
 }
 
 function calcTotaisGerais(form: FormPedido) {
-  const itensValidos = form.itens.filter(i => i.material && i.quantidade && i.valorUnitario);
+  const itensValidos = form.itens.filter(i => materialEfetivo(i) && i.quantidade && i.valorUnitario);
   const totalKg = itensValidos.reduce((acc, i) => acc + (parseFloat(i.quantidade) || 0), 0);
   const subtotal = itensValidos.reduce((acc, i) => acc + calcItem(i).subtotal, 0);
   const totalIPI = itensValidos.reduce((acc, i) => acc + calcItem(i).valorIPI, 0);
@@ -138,9 +145,9 @@ async function gerarObservacoesIA(form: FormPedido, obsRaw: string): Promise<str
   const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
   if (!apiKey) throw new Error('Chave da OpenAI não configurada.');
 
-  const itensValidos = form.itens.filter(i => i.material && i.quantidade && i.valorUnitario);
+  const itensValidos = form.itens.filter(i => materialEfetivo(i) && i.quantidade && i.valorUnitario);
   const resumoItens = itensValidos.map(i =>
-    `${i.material}${i.codigoInterno ? ` (cód. ${i.codigoInterno})` : ''}: ${i.quantidade} kg a R$ ${i.valorUnitario}/kg, IPI ${i.ipi || 0}%${parseFloat(i.icms) > 0 ? `, ICMS ${i.icms}% incluso` : ''}`
+    `${materialEfetivo(i)}${i.codigoInterno ? ` (cód. ${i.codigoInterno})` : ''}: ${i.quantidade} kg a R$ ${i.valorUnitario}/kg, IPI ${i.ipi || 0}%${parseFloat(i.icms) > 0 ? `, ICMS ${i.icms}% incluso` : ''}`
   ).join('; ');
 
   const prompt = `Você é um assistente de vendas comerciais de polímeros (plásticos).
@@ -235,7 +242,7 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
   };
 
   const t = calcTotaisGerais(form);
-  const itensValidos = form.itens.filter(i => i.material && i.quantidade && i.valorUnitario);
+  const itensValidos = form.itens.filter(i => materialEfetivo(i) && i.quantidade && i.valorUnitario);
   const hasICMS = itensValidos.some(i => parseFloat(i.icms) > 0);
   const OBS_TEXT = obsFormatada.trim();
 
@@ -476,7 +483,7 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
     // MATERIAL
     ctx.font = 'bold 13px Arial, sans-serif';
     ctx.fillStyle = C.pretoTexto;
-    ctx.fillText(item.material, TCOLS[0].x, ry2);
+    ctx.fillText(materialEfetivo(item), TCOLS[0].x, ry2);
 
     // CÓD.
     ctx.font = '12px Arial, sans-serif';
@@ -953,11 +960,13 @@ export default function GeradorPedidos() {
 
               {form.itens.map(item => {
                 const ci = calcItem(item);
-                const temDados = item.material && item.quantidade && item.valorUnitario;
+                const matEf = materialEfetivo(item);
+                const temDados = matEf && item.quantidade && item.valorUnitario;
+                const ehOutros = item.material === MATERIAL_OUTROS;
                 return (
                   <div key={item.id} className={cn(
                     "rounded-xl border p-3 space-y-3",
-                    erros.itens && (!item.material || !item.quantidade || !item.valorUnitario)
+                    erros.itens && (!matEf || !item.quantidade || !item.valorUnitario)
                       ? 'border-destructive/40 bg-destructive/5'
                       : 'border-border bg-muted/30'
                   )}>
@@ -965,11 +974,12 @@ export default function GeradorPedidos() {
                       <div className="space-y-1">
                         <Label className="lg:hidden text-xs text-muted-foreground">Material</Label>
                         <Select value={item.material} onValueChange={v => atualizarItem(item.id, 'material', v)}>
-                          <SelectTrigger className={cn('h-9', erros.itens && !item.material && 'border-destructive')}>
+                          <SelectTrigger className={cn('h-9', erros.itens && !matEf && 'border-destructive')}>
                             <SelectValue placeholder="Selecionar" />
                           </SelectTrigger>
                           <SelectContent>
                             {MATERIAIS_LISTA.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                            <SelectItem value={MATERIAL_OUTROS}>OUTROS...</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -1008,6 +1018,17 @@ export default function GeradorPedidos() {
                         </Button>
                       </div>
                     </div>
+                    {ehOutros && (
+                      <div className="space-y-1">
+                        <Label className="text-xs text-muted-foreground">Nome do material (não cadastrado)</Label>
+                        <Input
+                          placeholder="Digite o nome do material"
+                          value={item.materialOutros}
+                          onChange={e => atualizarItem(item.id, 'materialOutros', e.target.value)}
+                          className={cn('h-9', erros.itens && !matEf && 'border-destructive')}
+                        />
+                      </div>
+                    )}
                     {temDados && (
                       <div className="flex flex-wrap gap-2 pt-1 border-t border-border/60">
                         <Badge variant="secondary" className="text-xs">Subtotal: {fmtR(ci.subtotal)}</Badge>
