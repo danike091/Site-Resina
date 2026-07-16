@@ -92,6 +92,7 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           userId: r.user_id,
           fixo: Number(r.fixo),
           comissao: Number(r.comissao),
+          rendimento: Number(r.rendimento ?? 0),
           mesComissao: r.mes_comissao,
         })));
       } catch (err) {
@@ -112,14 +113,15 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
   };
 
   // Monta remuneração combinando salários do banco + lançamentos [AUTO]
-  const remuneracaoEquipe: { userId: string; nome: string; fixo: number; comissao: number }[] = (() => {
-    const salariosSalvos = salariosMes.filter(s => s.fixo > 0 || s.comissao > 0);
+  const remuneracaoEquipe: { userId: string; nome: string; fixo: number; comissao: number; rendimento: number }[] = (() => {
+    const salariosSalvos = salariosMes.filter(s => s.fixo > 0 || s.comissao > 0 || s.rendimento > 0);
     const idsJaAdicionados = new Set(salariosSalvos.map(s => s.userId));
     const remuAll = [...salariosSalvos.map(s => ({
       userId: s.userId,
       nome: getNomeUsuario(s.userId),
       fixo: s.fixo,
       comissao: s.comissao,
+      rendimento: s.rendimento,
     }))];
 
     lancamentosMes
@@ -134,6 +136,7 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
             nome: getNomeUsuario(userId),
             fixo: 0,
             comissao: l.valor,
+            rendimento: 0,
           });
         }
       });
@@ -352,6 +355,7 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
                     const user = data.users.find(u => u.id === s.userId);
                     const isGestor = user?.role === 'gestor';
                     const total = s.fixo + s.comissao;
+                    const lucro = s.rendimento - total;
                     return (
                       <div key={s.userId} className="flex items-center gap-3 px-5 py-3.5">
                         <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 overflow-hidden ${isGestor ? 'bg-chart-2' : 'bg-primary'}`}>
@@ -363,14 +367,20 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-semibold text-foreground">{s.nome}</p>
-                          <div className="flex items-center gap-3 mt-0.5">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
                             {s.fixo > 0 && <span className="text-xs text-muted-foreground">Fixo: {formatCurrency(s.fixo)}</span>}
                             {s.comissao > 0 && <span className="text-xs text-green-700">Comissão: {formatCurrency(s.comissao)}</span>}
+                            {s.rendimento > 0 && <span className="text-xs text-primary">Rendeu: {formatCurrency(s.rendimento)}</span>}
                           </div>
                         </div>
                         <div className="text-right shrink-0">
                           <p className="text-sm font-bold text-foreground">{formatCurrency(total)}</p>
-                          <p className="text-xs text-muted-foreground">total</p>
+                          <p className="text-xs text-muted-foreground">custo</p>
+                          {s.rendimento > 0 && (
+                            <p className={`text-xs font-semibold mt-0.5 ${lucro >= 0 ? 'text-green-700' : 'text-red-600'}`}>
+                              Lucro: {lucro > 0 ? '+' : ''}{formatCurrency(lucro)}
+                            </p>
+                          )}
                         </div>
                       </div>
                     );
@@ -942,6 +952,7 @@ interface SalarioVendedor {
   userId: string;
   fixo: number;
   comissao: number;
+  rendimento: number;
   mesComissao: string; // "YYYY-MM"
 }
 
@@ -978,6 +989,7 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
   const [salarioEditUserId, setSalarioEditUserId] = useState('');
   const [salarioFixoInput, setSalarioFixoInput] = useState('');
   const [comissaoInput, setComissaoInput] = useState('');
+  const [rendimentoInput, setRendimentoInput] = useState('');
 
   // Carrega dados do banco
   const carregarFinanceiro = async () => {
@@ -1000,6 +1012,7 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
         userId: r.user_id,
         fixo: Number(r.fixo),
         comissao: Number(r.comissao),
+        rendimento: Number(r.rendimento ?? 0),
         mesComissao: r.mes_comissao,
       })));
       setPagamentosState((pags || []).map(r => ({
@@ -1029,7 +1042,7 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
 
   const getSalarioVendedor = (userId: string): SalarioVendedor => {
     const found = salarios.find(s => s.userId === userId && s.mesComissao === filtroMes);
-    return found ?? { userId, fixo: 0, comissao: 0, mesComissao: filtroMes };
+    return found ?? { userId, fixo: 0, comissao: 0, rendimento: 0, mesComissao: filtroMes };
   };
 
   const isPago = (userId: string): boolean => {
@@ -1079,14 +1092,16 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
     setSalarioEditUserId(userId);
     setSalarioFixoInput(s.fixo > 0 ? String(s.fixo) : '');
     setComissaoInput(s.comissao > 0 ? String(s.comissao) : '');
+    setRendimentoInput(s.rendimento > 0 ? String(s.rendimento) : '');
     setSalarioDialogOpen(true);
   };
 
   const salvarSalario = async () => {
     const fixo = parseFloat(salarioFixoInput.replace(',', '.')) || 0;
     const comissao = parseFloat(comissaoInput.replace(',', '.')) || 0;
+    const rendimento = parseFloat(rendimentoInput.replace(',', '.')) || 0;
     await supabase.from('financeiro_salarios').upsert(
-      { user_id: salarioEditUserId, fixo, comissao, mes_comissao: filtroMes },
+      { user_id: salarioEditUserId, fixo, comissao, rendimento, mes_comissao: filtroMes },
       { onConflict: 'user_id,mes_comissao' }
     );
     setSalarioDialogOpen(false);
@@ -1150,8 +1165,9 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
     const comissaoAtual = atual?.comissao ?? 0;
     const novaComissao = Math.max(0, comissaoAtual + delta);
     const fixo = atual?.fixo ?? 0;
+    const rendimento = atual?.rendimento ?? 0;
     await supabase.from('financeiro_salarios').upsert(
-      { user_id: JUAN_USER_ID, fixo, comissao: novaComissao, mes_comissao: mesDaData },
+      { user_id: JUAN_USER_ID, fixo, comissao: novaComissao, rendimento, mes_comissao: mesDaData },
       { onConflict: 'user_id,mes_comissao' }
     );
   };
@@ -1325,18 +1341,57 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
                           {sal.comissao > 0 ? formatCurrency(sal.comissao) : <span className="text-muted-foreground text-xs font-normal">não lançada</span>}
                         </span>
                       </div>
+                      <div className="flex items-center justify-between bg-muted/40 rounded-lg px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <Wallet className="w-3.5 h-3.5 text-primary" />
+                          <span className="text-xs text-muted-foreground">Rendeu para mim</span>
+                        </div>
+                        <span className="text-sm font-semibold text-primary">
+                          {sal.rendimento > 0 ? formatCurrency(sal.rendimento) : <span className="text-muted-foreground text-xs font-normal">não informado</span>}
+                        </span>
+                      </div>
                     </div>
 
-                    {/* Total */}
+                    {/* Total a pagar */}
                     <div className="mt-3 pt-3 border-t border-border flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
                         <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
-                        <span className="text-xs text-muted-foreground">Total — dia 28</span>
+                        <span className="text-xs text-muted-foreground">Total a pagar — dia 28</span>
                       </div>
                       <span className={`text-base font-bold ${total > 0 ? 'text-foreground' : 'text-muted-foreground'}`}>
                         {total > 0 ? formatCurrency(total) : '—'}
                       </span>
                     </div>
+
+                    {/* Lucro líquido do vendedor (rendimento − custo) */}
+                    {(() => {
+                      const lucro = sal.rendimento - total;
+                      const temLucroInfo = sal.rendimento > 0 || total > 0;
+                      if (!temLucroInfo) return null;
+                      return (
+                        <div className={`mt-2 rounded-lg px-3 py-2.5 flex items-center justify-between ${
+                          lucro > 0
+                            ? 'bg-green-500/10 border border-green-500/30'
+                            : lucro < 0
+                              ? 'bg-red-500/10 border border-red-500/30'
+                              : 'bg-muted/40 border border-border'
+                        }`}>
+                          <div className="flex items-center gap-1.5">
+                            {lucro >= 0 ? (
+                              <TrendingUp className="w-3.5 h-3.5 text-green-600" />
+                            ) : (
+                              <TrendingDown className="w-3.5 h-3.5 text-red-500" />
+                            )}
+                            <span className="text-xs text-muted-foreground">Lucro líquido</span>
+                          </div>
+                          <span className={`text-sm font-bold ${
+                            lucro > 0 ? 'text-green-700' : lucro < 0 ? 'text-red-600' : 'text-muted-foreground'
+                          }`}>
+                            {lucro > 0 ? '+' : ''}{formatCurrency(lucro)}
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     {/* Status de pagamento */}
                     <div className="mt-3 pt-3 border-t border-border">
@@ -1504,14 +1559,62 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
               />
               <p className="text-xs text-muted-foreground">Valor total de comissão a receber neste mês</p>
             </div>
-            {(parseFloat(salarioFixoInput) > 0 || parseFloat(comissaoInput) > 0) && (
-              <div className="flex items-center justify-between bg-muted/50 rounded-lg px-4 py-3">
-                <span className="text-sm text-muted-foreground">Total a pagar no dia 28</span>
-                <span className="text-base font-bold text-foreground">
-                  {formatCurrency((parseFloat(salarioFixoInput.replace(',', '.')) || 0) + (parseFloat(comissaoInput.replace(',', '.')) || 0))}
-                </span>
-              </div>
-            )}
+            <div className="space-y-1">
+              <Label className="text-xs">Quanto rendeu para mim (R$)</Label>
+              <Input
+                type="number"
+                placeholder="Ex: 8000"
+                min="0"
+                step="0.01"
+                value={rendimentoInput}
+                onChange={e => setRendimentoInput(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Quanto este vendedor gerou de receita neste mês</p>
+            </div>
+            {(() => {
+              const fixoVal = parseFloat(salarioFixoInput.replace(',', '.')) || 0;
+              const comissaoVal = parseFloat(comissaoInput.replace(',', '.')) || 0;
+              const rendimentoVal = parseFloat(rendimentoInput.replace(',', '.')) || 0;
+              const totalPagar = fixoVal + comissaoVal;
+              const lucro = rendimentoVal - totalPagar;
+              if (totalPagar <= 0 && rendimentoVal <= 0) return null;
+              return (
+                <div className="space-y-2">
+                  {totalPagar > 0 && (
+                    <div className="flex items-center justify-between bg-muted/50 rounded-lg px-4 py-3">
+                      <span className="text-sm text-muted-foreground">Total a pagar no dia 28</span>
+                      <span className="text-base font-bold text-foreground">
+                        {formatCurrency(totalPagar)}
+                      </span>
+                    </div>
+                  )}
+                  {(rendimentoVal > 0 || totalPagar > 0) && (
+                    <div className={`flex items-center justify-between rounded-lg px-4 py-3 ${
+                      rendimentoVal > 0
+                        ? lucro >= 0
+                          ? 'bg-green-500/10 border border-green-500/30'
+                          : 'bg-red-500/10 border border-red-500/30'
+                        : 'bg-muted/50'
+                    }`}>
+                      <span className="text-sm text-muted-foreground">Lucro líquido (rendimento − custo)</span>
+                      <span className={`text-base font-bold ${
+                        rendimentoVal <= 0
+                          ? 'text-muted-foreground'
+                          : lucro > 0
+                            ? 'text-green-700'
+                            : lucro < 0
+                              ? 'text-red-600'
+                              : 'text-foreground'
+                      }`}>
+                        {rendimentoVal > 0
+                          ? `${lucro > 0 ? '+' : ''}${formatCurrency(lucro)}`
+                          : '—'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSalarioDialogOpen(false)}>Cancelar</Button>
@@ -1693,7 +1796,9 @@ function FinanceiroMesViewer({ mesPublicado, onBack }: { mesPublicado: MesPublic
       })));
       setSalarios((sals || []).map(r => ({
         userId: r.user_id, fixo: Number(r.fixo),
-        comissao: Number(r.comissao), mesComissao: r.mes_comissao,
+        comissao: Number(r.comissao),
+        rendimento: Number(r.rendimento ?? 0),
+        mesComissao: r.mes_comissao,
       })));
       setLoading(false);
     }
@@ -1707,8 +1812,8 @@ function FinanceiroMesViewer({ mesPublicado, onBack }: { mesPublicado: MesPublic
   const getNomeUsuario = (userId: string) => data.users.find(u => u.id === userId)?.name ?? `Usuário ${userId}`;
 
   const remuneracaoEquipe = salarios
-    .filter(s => s.fixo > 0 || s.comissao > 0)
-    .map(s => ({ userId: s.userId, nome: getNomeUsuario(s.userId), fixo: s.fixo, comissao: s.comissao }))
+    .filter(s => s.fixo > 0 || s.comissao > 0 || s.rendimento > 0)
+    .map(s => ({ userId: s.userId, nome: getNomeUsuario(s.userId), fixo: s.fixo, comissao: s.comissao, rendimento: s.rendimento }))
     .sort((a, b) => (b.fixo + b.comissao) - (a.fixo + a.comissao));
 
   if (loading) {
@@ -1788,6 +1893,7 @@ function FinanceiroMesViewer({ mesPublicado, onBack }: { mesPublicado: MesPublic
               {remuneracaoEquipe.map(s => {
                 const user = data.users.find(u => u.id === s.userId);
                 const total = s.fixo + s.comissao;
+                const lucro = s.rendimento - total;
                 return (
                   <div key={s.userId} className="flex items-center gap-3 px-5 py-3.5">
                     <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 overflow-hidden bg-primary">
@@ -1798,12 +1904,20 @@ function FinanceiroMesViewer({ mesPublicado, onBack }: { mesPublicado: MesPublic
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-foreground">{s.nome}</p>
-                      <div className="flex items-center gap-3 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
                         {s.fixo > 0 && <span className="text-xs text-muted-foreground">Fixo: {formatCurrency(s.fixo)}</span>}
                         {s.comissao > 0 && <span className="text-xs text-green-700">Comissão: {formatCurrency(s.comissao)}</span>}
+                        {s.rendimento > 0 && <span className="text-xs text-primary">Rendeu: {formatCurrency(s.rendimento)}</span>}
                       </div>
                     </div>
-                    <p className="text-sm font-bold text-foreground shrink-0">{formatCurrency(total)}</p>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-bold text-foreground">{formatCurrency(total)}</p>
+                      {s.rendimento > 0 && (
+                        <p className={`text-xs font-semibold ${lucro >= 0 ? 'text-green-700' : 'text-red-600'}`}>
+                          Lucro: {lucro > 0 ? '+' : ''}{formatCurrency(lucro)}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 );
               })}
