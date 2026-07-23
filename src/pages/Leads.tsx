@@ -447,8 +447,8 @@ export default function Leads() {
             const colLeads = myLeads
               .filter(l => l.status === col.id)
               .sort((a, b) => {
-                const aVenda = a.vendaFechada || empresasComVendaMes.has(a.empresa.trim().toLowerCase()) ? 1 : 0;
-                const bVenda = b.vendaFechada || empresasComVendaMes.has(b.empresa.trim().toLowerCase()) ? 1 : 0;
+                const aVenda = empresasComVendaMes.has(a.empresa.trim().toLowerCase()) ? 1 : 0;
+                const bVenda = empresasComVendaMes.has(b.empresa.trim().toLowerCase()) ? 1 : 0;
                 return bVenda - aVenda;
               });
             const totalKgColuna = colLeads.reduce((s, l) => s + (l.volumeEstimado || 0), 0);
@@ -481,10 +481,8 @@ export default function Leads() {
                       ? new Date(lead.dataRetorno + 'T00:00:00') < new Date(new Date().toDateString())
                       : false;
                     const isNegociacao = col.id === 'negociacao';
-                    // Troféu: venda fechada via botão OU empresa com venda registrada neste mês
-                    const isVendaFechada =
-                      (lead.vendaFechada) ||
-                      empresasComVendaMes.has(lead.empresa.trim().toLowerCase());
+                    // Troféu: somente quando há venda registrada no mês atual
+                    const isVendaFechada = empresasComVendaMes.has(lead.empresa.trim().toLowerCase());
 
                     return (
                       <div
