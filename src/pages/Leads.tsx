@@ -15,7 +15,7 @@ import {
   Plus, MapPin, User, Trash2, Edit, Building2,
   Filter, X, Search, AlertTriangle,
   ShieldCheck, Settings2, CheckCircle2, XCircle,
-  ArrowLeftRight, CheckSquare, Square
+  ArrowLeftRight, CheckSquare, Square, Eye
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -100,6 +100,8 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   qualificado: false,
   vendaFechada: false,
   motivoPerda: '',
+  marcadoX: false,
+  motivoMarcacaoX: '',
 };
 
 // ─── Componente principal ────────────────────────────────────────────────────
@@ -138,6 +140,12 @@ export default function Leads() {
   const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
   const [transferTargetId, setTransferTargetId] = useState('');
   const [transferConfirmOpen, setTransferConfirmOpen] = useState(false);
+
+  // ── Marcação com X (card vermelho + motivo) ─────────────────────────────────
+  const [marcacaoOpen, setMarcacaoOpen] = useState(false);
+  const [leadMarcacao, setLeadMarcacao] = useState<Lead | null>(null);
+  const [textoMarcacao, setTextoMarcacao] = useState('');
+  const [visualizarMarcacaoOpen, setVisualizarMarcacaoOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -378,6 +386,32 @@ export default function Leads() {
     sairTransferMode();
   };
 
+  // ── Marcação com X: abrir modal para digitar motivo ──────────────────────────
+  const abrirMarcacao = (lead: Lead) => {
+    setLeadMarcacao(lead);
+    setTextoMarcacao('');
+    setMarcacaoOpen(true);
+  };
+
+  const salvarMarcacao = () => {
+    if (!leadMarcacao || !textoMarcacao.trim()) return;
+    updateLead(leadMarcacao.id, { marcadoX: true, motivoMarcacaoX: textoMarcacao.trim() });
+    toast.success('Lead marcado em vermelho.', {
+      description: 'Toque no card vermelho para ler o motivo da marcação.',
+    });
+    setMarcacaoOpen(false);
+    setLeadMarcacao(null);
+    setTextoMarcacao('');
+  };
+
+  const removerMarcacao = () => {
+    if (!leadMarcacao) return;
+    updateLead(leadMarcacao.id, { marcadoX: false, motivoMarcacaoX: '' });
+    toast.success('Marcação removida.');
+    setVisualizarMarcacaoOpen(false);
+    setLeadMarcacao(null);
+  };
+
   const statusColor: Record<LeadStatus, string> = {
     novo_lead: 'bg-muted text-muted-foreground',
     identificacao: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
@@ -556,11 +590,13 @@ export default function Leads() {
                     return (
                       <div
                         key={lead.id}
-                        draggable={!transferMode}
+                        draggable={!transferMode && !lead.marcadoX}
                         onDragStart={() => handleDragStart(lead.id)}
                         className={cn(
                           "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
-                          isVendaFechada
+                          lead.marcadoX
+                            ? "bg-red-500 dark:bg-red-700 border-red-700 dark:border-red-800"
+                            : isVendaFechada
                             ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-400 dark:border-emerald-600"
                             : followUpAtrasado
                             ? "bg-card border-amber-400 dark:border-amber-500"
@@ -569,6 +605,11 @@ export default function Leads() {
                         )}
                         onClick={() => {
                           if (transferMode) { toggleSelectLead(lead.id); return; }
+                          if (lead.marcadoX) {
+                            setLeadMarcacao(lead);
+                            setVisualizarMarcacaoOpen(true);
+                            return;
+                          }
                           setSelectedLead(lead); setDetailOpen(true);
                         }}
                       >
@@ -593,41 +634,52 @@ export default function Leads() {
                         {/* Troféu para vendas fechadas */}
                         {isVendaFechada && (
                           <span
-                            className="absolute top-2 right-2 text-base leading-none select-none pointer-events-none"
+                            className={cn(
+                              "absolute top-2 text-base leading-none select-none pointer-events-none",
+                              transferMode ? "right-2" : "right-9"
+                            )}
                             title="Venda fechada!"
                           >
                             🏆
                           </span>
                         )}
 
-                        <div className={cn("flex items-start justify-between gap-1", transferMode && "pl-7")}>
+                        <div className={cn("flex items-start justify-between gap-1", transferMode && "pl-7", lead.marcadoX && "pr-7")}>
                           <p className={cn(
                             "text-xs font-semibold truncate",
-                            isVendaFechada ? "text-emerald-700 dark:text-emerald-300 pr-5" : "text-foreground"
+                            lead.marcadoX ? "text-white pr-5"
+                            : isVendaFechada ? "text-emerald-700 dark:text-emerald-300 pr-5" : "text-foreground"
                           )}>{lead.empresa}</p>
-                          {!isVendaFechada && followUpAtrasado && (
+                          {!lead.marcadoX && !isVendaFechada && followUpAtrasado && (
                             <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
                           )}
                         </div>
                         {lead.comprador && (
-                          <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                          <p className={cn(
+                            "text-xs mt-0.5 flex items-center gap-1",
+                            lead.marcadoX ? "text-red-50" : "text-muted-foreground"
+                          )}>
                             <User className="w-3 h-3" />{lead.comprador}
                           </p>
                         )}
-                        <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                        <p className={cn(
+                          "text-xs flex items-center gap-1 mt-0.5",
+                          lead.marcadoX ? "text-red-50" : "text-muted-foreground"
+                        )}>
                           <MapPin className="w-3 h-3" />{lead.cidade}/{lead.estado}
                         </p>
-                        {lead.materiais.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1.5">
-                            {lead.materiais.slice(0, 2).map(m => (
-                              <span key={m} className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">{m}</span>
-                            ))}
-                            {lead.materiais.length > 2 && (
-                              <span className="text-xs text-muted-foreground">+{lead.materiais.length - 2}</span>
-                            )}
-                          </div>
-                        )}
-                        {lead.qualificado && lead.status !== 'qualificado' && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {lead.materiais.slice(0, 2).map(m => (
+                            <span key={m} className={cn(
+                              "text-xs px-1.5 py-0.5 rounded",
+                              lead.marcadoX ? "bg-red-700/60 text-white" : "bg-primary/10 text-primary"
+                            )}>{m}</span>
+                          ))}
+                          {lead.materiais.length > 2 && (
+                            <span className={cn("text-xs", lead.marcadoX ? "text-red-50" : "text-muted-foreground")}>+{lead.materiais.length - 2}</span>
+                          )}
+                        </div>
+                        {lead.qualificado && lead.status !== 'qualificado' && !lead.marcadoX && (
                           <div className="mt-1.5">
                             <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-medium">
                               <ShieldCheck className="w-3 h-3" /> Qualificado
@@ -635,11 +687,35 @@ export default function Leads() {
                           </div>
                         )}
                         <div className="flex items-center justify-between mt-2">
-                          <p className="text-xs text-muted-foreground">{lead.atualizadoEm}</p>
+                          <p className={cn("text-xs", lead.marcadoX ? "text-red-50" : "text-muted-foreground")}>{lead.atualizadoEm}</p>
                           {lead.volumeEstimado > 0 && (
-                            <span className="text-xs text-primary font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
+                            <span className={cn("text-xs font-medium", lead.marcadoX ? "text-white" : "text-primary")}>{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
                           )}
                         </div>
+
+                        {/* Botão de marcação com X */}
+                        {!transferMode && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (lead.marcadoX) {
+                                setLeadMarcacao(lead);
+                                setVisualizarMarcacaoOpen(true);
+                              } else {
+                                abrirMarcacao(lead);
+                              }
+                            }}
+                            className={cn(
+                              "absolute top-2 right-2 z-10 rounded-full p-1 transition-colors",
+                              lead.marcadoX
+                                ? "bg-white/20 text-white hover:bg-white/30"
+                                : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            )}
+                            title={lead.marcadoX ? 'Ver motivo da marcação' : 'Marcar com X'}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
 
                         {/* Botões de ação para Negociação */}
                         {isNegociacao && !transferMode && (
@@ -742,6 +818,72 @@ export default function Leads() {
             <Button variant="outline" onClick={() => setTransferConfirmOpen(false)}>Cancelar</Button>
             <Button onClick={confirmarTransferencia}>
               <ArrowLeftRight className="w-4 h-4 mr-1.5" /> Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal — Marcar com X (digitar motivo) */}
+      <Dialog open={marcacaoOpen} onOpenChange={open => { if (!open) setMarcacaoOpen(false); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <X className="w-5 h-5 text-red-500" />
+              Marcar lead com X
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-muted-foreground">
+              Por que você está marcando <strong className="text-foreground">{leadMarcacao?.empresa}</strong> com X?
+              O card ficará vermelho e o motivo aparece ao clicar nele.
+            </p>
+            <Textarea
+              placeholder="Ex: Cliente parou de responder, sem interesse, dados incorretos, fora do perfil..."
+              value={textoMarcacao}
+              onChange={e => setTextoMarcacao(e.target.value)}
+              rows={4}
+              className="resize-none"
+              autoFocus
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setMarcacaoOpen(false)}>Cancelar</Button>
+            <Button
+              variant="destructive"
+              disabled={!textoMarcacao.trim()}
+              onClick={salvarMarcacao}
+            >
+              <X className="w-4 h-4 mr-1.5" />
+              Marcar com X
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal — Visualizar motivo da marcação (card vermelho) */}
+      <Dialog open={visualizarMarcacaoOpen} onOpenChange={setVisualizarMarcacaoOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-red-500" />
+              {leadMarcacao?.empresa}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground flex items-center gap-1">
+              <Eye className="w-3.5 h-3.5" /> Motivo da marcação
+            </p>
+            <p className="text-sm bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 rounded-lg p-3 whitespace-pre-wrap">
+              {leadMarcacao?.motivoMarcacaoX || '—'}
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setVisualizarMarcacaoOpen(false)}>Fechar</Button>
+            <Button onClick={() => { setVisualizarMarcacaoOpen(false); if (leadMarcacao) { setSelectedLead(leadMarcacao); setDetailOpen(true); } }}>
+              <Edit className="w-4 h-4 mr-1.5" /> Ver detalhes
+            </Button>
+            <Button variant="destructive" onClick={removerMarcacao}>
+              <X className="w-4 h-4 mr-1.5" /> Remover marcação
             </Button>
           </DialogFooter>
         </DialogContent>

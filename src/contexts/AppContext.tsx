@@ -61,6 +61,8 @@ function dbLeadToApp(row: Record<string, unknown>): Lead {
     qualificado: Boolean(row.qualificado),
     vendaFechada: Boolean(row.venda_fechada),
     motivoPerda: (row.motivo_perda as string) || '',
+    marcadoX: Boolean(row.marcado_x),
+    motivoMarcacaoX: (row.motivo_marcacao_x as string) || '',
     criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
     atualizadoEm: row.atualizado_em ? (row.atualizado_em as string).split('T')[0] : '',
   };
@@ -528,6 +530,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       email_enviado: lead.emailEnviado ?? false,
       qualificado: lead.qualificado ?? false,
       venda_fechada: lead.vendaFechada ?? false,
+      marcado_x: lead.marcadoX ?? false,
+      motivo_marcacao_x: lead.motivoMarcacaoX || null,
     }).select().single();
     if (error) { console.error('Erro addLead:', error); toast.error('Erro ao criar lead: ' + error.message); return; }
     const novoLead = dbLeadToApp(row as Record<string, unknown>);
@@ -565,6 +569,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lead.qualificado !== undefined)     update.qualificado = lead.qualificado;
     if (lead.vendaFechada !== undefined)    update.venda_fechada = lead.vendaFechada;
     if (lead.motivoPerda !== undefined)     update.motivo_perda = lead.motivoPerda || null;
+    if (lead.marcadoX !== undefined)       update.marcado_x = lead.marcadoX;
+    if (lead.motivoMarcacaoX !== undefined) update.motivo_marcacao_x = lead.motivoMarcacaoX || null;
 
     // Se mudou de status, registrar no histórico ANTES de atualizar localmente
     if (lead.status !== undefined) {

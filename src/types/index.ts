@@ -76,6 +76,8 @@ export interface Lead {
   qualificado: boolean;
   vendaFechada: boolean;
   motivoPerda: string;
+  marcadoX: boolean;
+  motivoMarcacaoX: string;
   criadoEm: string;
   atualizadoEm: string;
 }
