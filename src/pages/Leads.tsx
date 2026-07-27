@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
 import { Lead, LeadStatus, Material } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,8 @@ import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
   Filter, X, Search, AlertTriangle,
-  ShieldCheck, Settings2, CheckCircle2, XCircle
+  ShieldCheck, Settings2, CheckCircle2, XCircle,
+  ArrowLeftRight, CheckSquare, Square
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -130,6 +132,12 @@ export default function Leads() {
   const [motivoPerdaOpen, setMotivoPerdaOpen] = useState(false);
   const [leadPerda, setLeadPerda] = useState<Lead | null>(null);
   const [textoMotivo, setTextoMotivo] = useState('');
+
+  // ── Modo de transferência de leads ──────────────────────────────────────────
+  const [transferMode, setTransferMode] = useState(false);
+  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
+  const [transferTargetId, setTransferTargetId] = useState('');
+  const [transferConfirmOpen, setTransferConfirmOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -318,6 +326,58 @@ export default function Leads() {
     }));
   };
 
+  // ── Transferência de leads entre vendedores ──────────────────────────────────
+  // Vendedores disponíveis como destino (todos exceto o usuário atual)
+  const vendedoresTransfer = data.users.filter(
+    u => (u.role === 'vendedor' || u.role === 'gestor') && u.id !== currentUser?.id
+  );
+
+  const toggleSelectLead = (id: string) => {
+    setSelectedLeadIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const entrarTransferMode = () => {
+    setTransferMode(true);
+    setSelectedLeadIds(new Set());
+    setTransferTargetId('');
+  };
+
+  const sairTransferMode = () => {
+    setTransferMode(false);
+    setSelectedLeadIds(new Set());
+    setTransferTargetId('');
+    setTransferConfirmOpen(false);
+  };
+
+  const destinoTransfer = data.users.find(u => u.id === transferTargetId);
+
+  const abrirConfirmTransfer = () => {
+    if (selectedLeadIds.size === 0) {
+      toast.error('Selecione ao menos um lead para transferir.');
+      return;
+    }
+    if (!transferTargetId) {
+      toast.error('Escolha o vendedor que vai receber os leads.');
+      return;
+    }
+    setTransferConfirmOpen(true);
+  };
+
+  const confirmarTransferencia = () => {
+    if (!transferTargetId || selectedLeadIds.size === 0) return;
+    const ids = Array.from(selectedLeadIds);
+    ids.forEach(id => updateLead(id, { responsavelId: transferTargetId }));
+    toast.success(
+      `${ids.length} lead${ids.length !== 1 ? 's' : ''} transferido${ids.length !== 1 ? 's' : ''} para ${destinoTransfer?.name || 'o vendedor'}.`,
+      { description: 'Eles saíram do seu pipeline e agora aparecem só para quem recebeu.' }
+    );
+    sairTransferMode();
+  };
+
   const statusColor: Record<LeadStatus, string> = {
     novo_lead: 'bg-muted text-muted-foreground',
     identificacao: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
@@ -335,9 +395,18 @@ export default function Leads() {
             <h1 className="text-xl font-bold text-foreground">Leads</h1>
             <p className="text-muted-foreground text-xs mt-0.5">{myLeads.length} leads no pipeline</p>
           </div>
-          <Button size="sm" onClick={openNew}>
-            <Plus className="w-4 h-4 mr-1.5" /> Novo Lead
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant={transferMode ? 'default' : 'outline'}
+              onClick={() => (transferMode ? sairTransferMode() : entrarTransferMode())}
+            >
+              <ArrowLeftRight className="w-4 h-4 mr-1.5" /> Transferir
+            </Button>
+            <Button size="sm" onClick={openNew} disabled={transferMode}>
+              <Plus className="w-4 h-4 mr-1.5" /> Novo Lead
+            </Button>
+          </div>
         </div>
 
         {/* Filtros */}
@@ -487,7 +556,7 @@ export default function Leads() {
                     return (
                       <div
                         key={lead.id}
-                        draggable
+                        draggable={!transferMode}
                         onDragStart={() => handleDragStart(lead.id)}
                         className={cn(
                           "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
@@ -495,10 +564,32 @@ export default function Leads() {
                             ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-400 dark:border-emerald-600"
                             : followUpAtrasado
                             ? "bg-card border-amber-400 dark:border-amber-500"
-                            : "bg-card border-border"
+                            : "bg-card border-border",
+                          transferMode && selectedLeadIds.has(lead.id) && "ring-2 ring-primary border-primary"
                         )}
-                        onClick={() => { setSelectedLead(lead); setDetailOpen(true); }}
+                        onClick={() => {
+                          if (transferMode) { toggleSelectLead(lead.id); return; }
+                          setSelectedLead(lead); setDetailOpen(true);
+                        }}
                       >
+                        {/* Checkbox do modo de transferência */}
+                        {transferMode && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); toggleSelectLead(lead.id); }}
+                            className={cn(
+                              "absolute top-2 left-2 z-10 rounded transition-colors",
+                              selectedLeadIds.has(lead.id)
+                                ? "text-primary"
+                                : "text-muted-foreground/60 hover:text-foreground"
+                            )}
+                            title={selectedLeadIds.has(lead.id) ? 'Selecionado' : 'Selecionar'}
+                          >
+                            {selectedLeadIds.has(lead.id)
+                              ? <CheckSquare className="w-5 h-5" />
+                              : <Square className="w-5 h-5" />}
+                          </button>
+                        )}
+
                         {/* Troféu para vendas fechadas */}
                         {isVendaFechada && (
                           <span
@@ -509,7 +600,7 @@ export default function Leads() {
                           </span>
                         )}
 
-                        <div className="flex items-start justify-between gap-1">
+                        <div className={cn("flex items-start justify-between gap-1", transferMode && "pl-7")}>
                           <p className={cn(
                             "text-xs font-semibold truncate",
                             isVendaFechada ? "text-emerald-700 dark:text-emerald-300 pr-5" : "text-foreground"
@@ -551,7 +642,7 @@ export default function Leads() {
                         </div>
 
                         {/* Botões de ação para Negociação */}
-                        {isNegociacao && (
+                        {isNegociacao && !transferMode && (
                           <div className="flex gap-2 mt-2" onClick={e => e.stopPropagation()}>
                             <button
                               className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/60 transition-colors"
@@ -598,6 +689,63 @@ export default function Leads() {
           })}
         </div>
       </div>
+
+      {/* Barra de transferência (modo seleção) */}
+      {transferMode && (
+        <div className="shrink-0 border-t border-border bg-card px-4 py-3 flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 text-sm">
+            <CheckSquare className="w-4 h-4 text-primary" />
+            <span className="font-medium">
+              {selectedLeadIds.size} lead{selectedLeadIds.size !== 1 ? 's' : ''} selecionado{selectedLeadIds.size !== 1 ? 's' : ''}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <span className="text-xs text-muted-foreground hidden sm:inline">Transferir para:</span>
+            <Select value={transferTargetId || 'none'} onValueChange={v => setTransferTargetId(v === 'none' ? '' : v)}>
+              <SelectTrigger className="h-9 w-56 text-sm">
+                <SelectValue placeholder="Selecionar vendedor" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Selecionar vendedor</SelectItem>
+                {vendedoresTransfer.map(u => (
+                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button size="sm" onClick={abrirConfirmTransfer} disabled={selectedLeadIds.size === 0 || !transferTargetId}>
+              <ArrowLeftRight className="w-4 h-4 mr-1.5" /> Transferir
+            </Button>
+            <Button size="sm" variant="outline" onClick={sairTransferMode}>Cancelar</Button>
+          </div>
+        </div>
+      )}
+
+      {/* Dialog de confirmação da transferência */}
+      <Dialog open={transferConfirmOpen} onOpenChange={setTransferConfirmOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ArrowLeftRight className="w-5 h-5 text-primary" />
+              Confirmar transferência
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 text-sm">
+            <p className="text-muted-foreground">
+              Transferir <strong className="text-foreground">{selectedLeadIds.size}</strong> lead{selectedLeadIds.size !== 1 ? 's' : ''} para{' '}
+              <strong className="text-foreground">{destinoTransfer?.name || '—'}</strong>?
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Eles sairão do seu pipeline e passarão a aparecer apenas para o vendedor escolhido.
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setTransferConfirmOpen(false)}>Cancelar</Button>
+            <Button onClick={confirmarTransferencia}>
+              <ArrowLeftRight className="w-4 h-4 mr-1.5" /> Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Detail Dialog */}
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>

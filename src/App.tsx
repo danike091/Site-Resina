@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AppProvider, useApp } from '@/contexts/AppContext';
 import { Spinner } from '@/components/ui/spinner';
+import { Toaster } from '@/components/ui/sonner';
 
 const Layout = lazy(() => import('@/components/Layout'));
 const Login = lazy(() => import('@/pages/Login'));
@@ -60,6 +61,7 @@ export default function App() {
       <Suspense fallback={<PageLoader />}>
         <AppRoutes />
       </Suspense>
+      <Toaster richColors position="top-center" />
     </AppProvider>
   );
 }
