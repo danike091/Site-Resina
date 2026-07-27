@@ -634,17 +634,14 @@ export default function Leads() {
                         {/* Troféu para vendas fechadas */}
                         {isVendaFechada && (
                           <span
-                            className={cn(
-                              "absolute top-2 text-base leading-none select-none pointer-events-none",
-                              transferMode ? "right-2" : "right-9"
-                            )}
+                            className="absolute top-2 right-2 text-base leading-none select-none pointer-events-none"
                             title="Venda fechada!"
                           >
                             🏆
                           </span>
                         )}
 
-                        <div className={cn("flex items-start justify-between gap-1", transferMode && "pl-7", lead.marcadoX && "pr-7")}>
+                        <div className={cn("flex items-start justify-between gap-1", transferMode && "pl-7")}>
                           <p className={cn(
                             "text-xs font-semibold truncate",
                             lead.marcadoX ? "text-white pr-5"
@@ -693,8 +690,8 @@ export default function Leads() {
                           )}
                         </div>
 
-                        {/* Botão de marcação com X */}
-                        {!transferMode && (
+                        {/* Botão de marcação com X (rodapé do card) */}
+                        {!transferMode && (!isNegociacao || lead.marcadoX) && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -706,19 +703,20 @@ export default function Leads() {
                               }
                             }}
                             className={cn(
-                              "absolute top-2 right-2 z-10 rounded-full p-1 transition-colors",
+                              "w-full flex items-center justify-center gap-1 mt-2 py-1.5 rounded-lg border text-xs font-medium transition-colors",
                               lead.marcadoX
-                                ? "bg-white/20 text-white hover:bg-white/30"
-                                : "bg-muted/70 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                ? "border-white/40 bg-white/15 text-white hover:bg-white/25"
+                                : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
                             )}
                             title={lead.marcadoX ? 'Ver motivo da marcação' : 'Marcar com X'}
                           >
                             <X className="w-3.5 h-3.5" />
+                            {lead.marcadoX ? 'Ver motivo' : 'Marcar com X'}
                           </button>
                         )}
 
                         {/* Botões de ação para Negociação */}
-                        {isNegociacao && !transferMode && (
+                        {isNegociacao && !transferMode && !lead.marcadoX && (
                           <div className="flex gap-2 mt-2" onClick={e => e.stopPropagation()}>
                             <button
                               className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/60 transition-colors"
