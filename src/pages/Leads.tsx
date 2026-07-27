@@ -593,7 +593,7 @@ export default function Leads() {
                         draggable={!transferMode && !lead.marcadoX}
                         onDragStart={() => handleDragStart(lead.id)}
                         className={cn(
-                          "rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
+                          "group rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
                           lead.marcadoX
                             ? "bg-red-500 dark:bg-red-700 border-red-700 dark:border-red-800"
                             : isVendaFechada
@@ -703,10 +703,10 @@ export default function Leads() {
                               }
                             }}
                             className={cn(
-                              "w-full flex items-center justify-center gap-1 mt-2 py-1.5 rounded-lg border text-xs font-medium transition-colors",
+                              "w-full flex items-center justify-center gap-1 mt-2 py-1.5 rounded-lg border text-xs font-medium transition-all",
                               lead.marcadoX
                                 ? "border-white/40 bg-white/15 text-white hover:bg-white/25"
-                                : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground opacity-0 group-hover:opacity-100 focus:opacity-100"
                             )}
                             title={lead.marcadoX ? 'Ver motivo da marcação' : 'Marcar com X'}
                           >
