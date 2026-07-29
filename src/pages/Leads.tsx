@@ -199,6 +199,19 @@ export default function Leads() {
     return true;
   });
 
+  // ── Leads marcados com X: painel público (todos os vendedores) ──────────────
+  // Reúne automaticamente todos os leads marcados com X, independente de quem é
+  // o responsável. É visível para todos os vendedores ao mesmo tempo.
+  const leadsMarcadosX = data.leads
+    .filter(l => l.marcadoX)
+    .filter(l => {
+      if (searchEmpresa.trim() && !l.empresa.toLowerCase().includes(searchEmpresa.toLowerCase())) return false;
+      if (filterMaterial && !l.materiais.includes(filterMaterial as Material)) return false;
+      if (filterCidade && l.cidade?.trim().toLowerCase() !== filterCidade.toLowerCase()) return false;
+      return true;
+    })
+    .sort((a, b) => (a.atualizadoEm < b.atualizadoEm ? 1 : -1));
+
   // Barra de progresso mensal — qualificados
   const inicioMes = getInicioMes();
   const progressUserId = filterVendedor || (!isAdmin ? currentUser?.id || '' : '');
@@ -427,7 +440,7 @@ export default function Leads() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-foreground">Leads</h1>
-            <p className="text-muted-foreground text-xs mt-0.5">{myLeads.length} leads no pipeline</p>
+            <p className="text-muted-foreground text-xs mt-0.5">{myLeads.filter(l => !l.marcadoX).length} leads no pipeline</p>
           </div>
           <div className="flex items-center gap-2">
             <Button
@@ -548,7 +561,7 @@ export default function Leads() {
         <div className="flex gap-3 p-4" style={{ minWidth: `${COLUMNS.length * 240}px`, minHeight: '100%' }}>
           {COLUMNS.map(col => {
             const colLeads = myLeads
-              .filter(l => l.status === col.id)
+              .filter(l => l.status === col.id && !l.marcadoX)
               .sort((a, b) => {
                 const aVenda = empresasComVendaMes.has(a.empresa.trim().toLowerCase()) ? 1 : 0;
                 const bVenda = empresasComVendaMes.has(b.empresa.trim().toLowerCase()) ? 1 : 0;
@@ -761,6 +774,73 @@ export default function Leads() {
               </div>
             );
           })}
+
+          {/* ── Painel: Leads marcados com X (visível para todos os vendedores) ── */}
+          <div className="flex flex-col w-60 shrink-0 ml-4 sticky right-0 z-10 self-stretch">
+            <div className="flex flex-col h-full rounded-xl border-2 border-dashed border-red-400/70 dark:border-red-700 bg-card overflow-hidden shadow-sm">
+              <div className="px-3 py-2 bg-red-500 dark:bg-red-700">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <X className="w-3.5 h-3.5 text-white shrink-0" />
+                    <p className="text-xs font-semibold text-white truncate">Marcados com X</p>
+                  </div>
+                  <span className="text-xs bg-white/25 rounded-full px-1.5 py-0.5 font-bold shrink-0 ml-1 text-white">{leadsMarcadosX.length}</span>
+                </div>
+              </div>
+              <div className="px-3 py-1.5 bg-red-50 dark:bg-red-950/40 border-b border-dashed border-red-300 dark:border-red-800">
+                <p className="text-xs text-red-700 dark:text-red-300 leading-tight">Leads marcados por todos os vendedores</p>
+              </div>
+              <div className="flex-1 p-2 space-y-2 overflow-y-auto min-h-24">
+                {leadsMarcadosX.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center h-full text-center py-8 px-3">
+                    <X className="w-6 h-6 text-red-300 dark:text-red-800 mb-2" />
+                    <p className="text-xs text-muted-foreground">Nenhum lead marcado com X ainda.</p>
+                  </div>
+                ) : leadsMarcadosX.map(lead => {
+                  const vendedor = data.users.find(u => u.id === lead.responsavelId)?.name.split(' ')[0] || '—';
+                  return (
+                    <div
+                      key={lead.id}
+                      onClick={() => { setLeadMarcacao(lead); setVisualizarMarcacaoOpen(true); }}
+                      className="group rounded-lg p-3 bg-red-500 dark:bg-red-700 border border-red-700 dark:border-red-800 cursor-pointer hover:shadow-md transition-all select-none"
+                    >
+                      <p className="text-xs font-semibold text-white truncate">{lead.empresa}</p>
+                      {lead.comprador && (
+                        <p className="text-xs text-red-50 mt-0.5 flex items-center gap-1">
+                          <User className="w-3 h-3" />{lead.comprador}
+                        </p>
+                      )}
+                      <p className="text-xs text-red-50 flex items-center gap-1 mt-0.5">
+                        <MapPin className="w-3 h-3" />{lead.cidade}/{lead.estado}
+                      </p>
+                      {lead.materiais.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {lead.materiais.slice(0, 2).map(m => (
+                            <span key={m} className="text-xs px-1.5 py-0.5 rounded bg-red-700/60 text-white">{m}</span>
+                          ))}
+                          {lead.materiais.length > 2 && (
+                            <span className="text-xs text-red-50">+{lead.materiais.length - 2}</span>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between mt-2">
+                        <span className="text-xs text-red-50">Marcado por {vendedor}</span>
+                        {lead.volumeEstimado > 0 && (
+                          <span className="text-xs text-white font-medium">{(lead.volumeEstimado / 1000).toFixed(1)}t</span>
+                        )}
+                      </div>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setLeadMarcacao(lead); setVisualizarMarcacaoOpen(true); }}
+                        className="w-full flex items-center justify-center gap-1 mt-2 py-1.5 rounded-lg border border-white/40 bg-white/15 text-white hover:bg-white/25 text-xs font-medium transition-all"
+                      >
+                        <Eye className="w-3.5 h-3.5" /> Ver motivo
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
