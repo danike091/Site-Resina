@@ -8,6 +8,8 @@ import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
+import { RadialBarChart, RadialBar, PolarAngleAxis } from 'recharts';
 import {
   Target, TrendingUp, Package, Users, Eye,
   FileText, Star, Edit, Trophy
@@ -246,26 +248,148 @@ export default function Metas() {
         )}
       </section>
 
-      {/* Meta do Escritório */}
-      {metaEsc && (
-        <section>
-          <h2 className="text-base font-semibold text-foreground flex items-center gap-2 mb-4">
-            <Trophy className="w-4 h-4 text-primary" /> Meta do Escritório
-          </h2>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-            <MetricCard label="Faturamento Total" atual={totalReais} meta={metaEsc.metaReais} icon={<TrendingUp className="w-4 h-4" />} format="currency" color="bg-primary" />
-            <MetricCard label="Volume Total (KG)" atual={totalKg} meta={metaEsc.metaKg} icon={<Package className="w-4 h-4" />} format="kg" color="bg-chart-2" />
-            <MetricCard label="Novos Clientes" atual={clientesNovos(null, MONTH, YEAR)} meta={metaEsc.metaClientes} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
-            <MetricCard label="Novos Leads Qualificados" atual={data.leads.filter(l => {
-              if (!l.qualificado) return false;
-              if (!l.atualizadoEm) return false;
-              const p = l.atualizadoEm.split('T')[0].split('-').map(Number);
-              return p[1] === MONTH && p[0] === YEAR;
-            }).length} meta={metaEsc.metaLeads} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
-            <MetricCard label="Visitas Realizadas" atual={data.visitas.filter(v => v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length} meta={metaEsc.metaVisitas} icon={<Eye className="w-4 h-4" />} color="bg-chart-5" />
-          </div>
-        </section>
-      )}
+      {/* Meta do Escritório — gráfico moderno */}
+      {metaEsc && (() => {
+        const clientesTotal = clientesNovos(null, MONTH, YEAR);
+        const leadsTotal = data.leads.filter(l => {
+          if (!l.qualificado) return false;
+          if (!l.atualizadoEm) return false;
+          const p = l.atualizadoEm.split('T')[0].split('-').map(Number);
+          return p[1] === MONTH && p[0] === YEAR;
+        }).length;
+        const visitasTotal = data.visitas.filter(v => v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length;
+
+        const escMetricas = [
+          { key: 'reais', label: 'Faturamento', atual: totalReais, meta: metaEsc.metaReais, fmt: (v: number) => formatCurrency(v), color: 'var(--chart-1)', icon: TrendingUp },
+          { key: 'kg', label: 'Volume (KG)', atual: totalKg, meta: metaEsc.metaKg, fmt: (v: number) => formatKg(v), color: 'var(--chart-2)', icon: Package },
+          { key: 'clientes', label: 'Novos Clientes', atual: clientesTotal, meta: metaEsc.metaClientes, fmt: (v: number) => v.toLocaleString('pt-BR'), color: 'var(--chart-3)', icon: Users },
+          { key: 'leads', label: 'Leads Qualificados', atual: leadsTotal, meta: metaEsc.metaLeads, fmt: (v: number) => v.toLocaleString('pt-BR'), color: 'var(--chart-4)', icon: Star },
+          { key: 'visitas', label: 'Visitas', atual: visitasTotal, meta: metaEsc.metaVisitas, fmt: (v: number) => v.toLocaleString('pt-BR'), color: 'var(--chart-5)', icon: Eye },
+        ];
+
+        // Progresso geral médio (média das %, clamp 0-100) para o anel central
+        const progressoGeral = Math.round(
+          escMetricas.reduce((s, m) => s + Math.min(100, pct(m.atual, m.meta)), 0) / escMetricas.length
+        );
+
+        const chartData = escMetricas.map(m => ({
+          name: m.label,
+          value: Math.min(100, pct(m.atual, m.meta)),
+          fill: m.color,
+          real: m.atual,
+          meta: m.meta,
+        }));
+
+        const chartConfig = {
+          reais: { label: 'Faturamento' },
+          kg: { label: 'Volume (KG)' },
+          clientes: { label: 'Novos Clientes' },
+          leads: { label: 'Leads Qualificados' },
+          visitas: { label: 'Visitas' },
+        } satisfies import('@/components/ui/chart').ChartConfig;
+
+        return (
+          <section>
+            <h2 className="text-base font-semibold text-foreground flex items-center gap-2 mb-4">
+              <Trophy className="w-4 h-4 text-primary" /> Meta do Escritório
+            </h2>
+            <Card className="border-border shadow-sm shadow-foreground/5">
+              <CardContent className="p-6">
+                <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-6 items-center">
+                  {/* Gráfico radial moderno */}
+                  <div className="relative flex items-center justify-center">
+                    <ChartContainer
+                      config={chartConfig}
+                      className="mx-auto aspect-square w-full max-w-[280px]"
+                    >
+                      <RadialBarChart
+                        data={chartData}
+                        startAngle={90}
+                        endAngle={-270}
+                        innerRadius="30%"
+                        outerRadius="100%"
+                        barSize={13}
+                        stackOffset="silhouette"
+                      >
+                        <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
+                        <RadialBar
+                          dataKey="value"
+                          cornerRadius={10}
+                          background={{ fill: 'color-mix(in oklch, var(--foreground) 8%, transparent)' }}
+                          isAnimationActive
+                        />
+                        <ChartTooltip
+                          cursor={false}
+                          content={
+                            <ChartTooltipContent
+                              indicator="dot"
+                              formatter={(value, _name, item) => {
+                                const d = item.payload as { name: string; real: number; meta: number };
+                                return (
+                                  <div className="flex w-full items-center justify-between gap-3">
+                                    <span className="text-muted-foreground">{d.name}</span>
+                                    <span className="font-medium text-foreground tabular-nums">
+                                      {value}% da meta
+                                    </span>
+                                  </div>
+                                );
+                              }}
+                              hideLabel
+                            />
+                          }
+                        />
+                      </RadialBarChart>
+                    </ChartContainer>
+                    {/* Centro do anel — progresso geral */}
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="text-4xl font-bold text-foreground tabular-nums tracking-tight">{progressoGeral}%</span>
+                      <span className="text-xs text-muted-foreground mt-0.5">progresso geral</span>
+                    </div>
+                  </div>
+
+                  {/* Lista de métricas com barras */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                    {escMetricas.map(m => {
+                      const p = pct(m.atual, m.meta);
+                      const falta = Math.max(0, m.meta - m.atual);
+                      const Icon = m.icon;
+                      return (
+                        <div key={m.key} className="space-y-1.5">
+                          <div className="flex items-center gap-2">
+                            <div className="w-6 h-6 rounded-md flex items-center justify-center" style={{ backgroundColor: `color-mix(in oklch, ${m.color} 14%, transparent)` }}>
+                              <Icon className="w-3.5 h-3.5" style={{ color: m.color }} />
+                            </div>
+                            <span className="text-xs text-muted-foreground font-medium">{m.label}</span>
+                          </div>
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-lg font-bold text-foreground tabular-nums">{m.fmt(m.atual)}</span>
+                            <span className="text-xs text-muted-foreground">/ {m.fmt(m.meta)}</span>
+                          </div>
+                          <div className="relative h-2 rounded-full overflow-hidden bg-muted">
+                            <div
+                              className="absolute inset-y-0 left-0 rounded-full transition-all"
+                              style={{ width: `${Math.min(100, p)}%`, backgroundColor: p > 100 ? 'var(--chart-3)' : m.color }}
+                            />
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            {p >= 100 ? (
+                              <span className="text-emerald-600 font-medium flex items-center gap-1">
+                                <Trophy className="w-3 h-3" /> Meta {p > 100 ? `superada em ${p - 100}%` : 'atingida!'}
+                              </span>
+                            ) : (
+                              <>Faltam <span className="font-medium text-foreground">{m.fmt(falta)}</span> · {p}%</>
+                            )}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </section>
+        );
+      })()}
 
       {/* Ranking de Vendedores */}
       <section>
