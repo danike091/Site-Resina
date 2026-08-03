@@ -17,8 +17,6 @@ import {
   Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check, Pencil,
   Calendar
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import { toast } from 'sonner';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
 

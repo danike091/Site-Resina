@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Package, Lock, User, AlertCircle } from 'lucide-react';
+import { Lock, User, AlertCircle } from 'lucide-react';
 
 export default function Login() {
   const [username, setUsername] = useState('');
@@ -31,20 +31,25 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-primary flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 relative overflow-hidden">
+      {/* Decoração de marca — círculos sólidos discretos (sem gradiente) */}
+      <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-primary/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-32 -left-24 w-80 h-80 rounded-full bg-primary/5 blur-3xl" />
+
+      <div className="w-full max-w-sm relative z-10">
         {/* Logo / Brand */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-primary-foreground/10 mb-4">
-            <Package className="w-8 h-8 text-primary-foreground" />
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary mb-4 shadow-lg shadow-primary/25">
+            <span className="text-primary-foreground font-bold text-lg">BR</span>
           </div>
-          <h1 className="text-3xl font-bold text-primary-foreground tracking-tight">BlueResin CRM</h1>
-          <p className="text-primary-foreground/70 mt-1 text-sm">Gestão Comercial de Matéria-Prima Plástica</p>
+          <h1 className="text-2xl font-bold text-foreground tracking-tight">BlueResin CRM</h1>
+          <p className="text-muted-foreground mt-1 text-sm">Gestão Comercial de Matéria-Prima Plástica</p>
         </div>
 
-        <Card className="shadow-2xl border-0">
-          <CardContent className="p-8">
-            <h2 className="text-xl font-semibold text-foreground mb-6">Entrar na sua conta</h2>
+        <Card className="border-border shadow-xl shadow-foreground/5">
+          <CardContent className="p-7">
+            <h2 className="text-lg font-semibold text-foreground mb-1">Entrar na sua conta</h2>
+            <p className="text-sm text-muted-foreground mb-6">Bem-vindo de volta. Acesse seu painel.</p>
 
             {error && (
               <Alert variant="destructive" className="mb-4">
@@ -53,8 +58,8 @@ export default function Login() {
               </Alert>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="space-y-2">
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
                 <Label htmlFor="username" className="text-sm font-medium">Usuário</Label>
                 <div className="relative">
                   <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -71,7 +76,7 @@ export default function Login() {
                 </div>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <Label htmlFor="password" className="text-sm font-medium">Senha</Label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -88,7 +93,7 @@ export default function Login() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button type="submit" className="w-full h-10 mt-2" disabled={loading}>
                 {loading ? 'Entrando...' : 'Entrar'}
               </Button>
             </form>
@@ -96,7 +101,7 @@ export default function Login() {
           </CardContent>
         </Card>
 
-        <p className="text-center text-primary-foreground/50 text-xs mt-6">
+        <p className="text-center text-muted-foreground/60 text-xs mt-6">
           © 2026 BlueResin CRM · Todos os direitos reservados
         </p>
       </div>

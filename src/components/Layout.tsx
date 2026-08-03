@@ -4,7 +4,7 @@ import { useApp } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
 import {
   Target, Users, ShoppingCart, BarChart3,
-  LogOut, Package, Menu, X, Bell, ChevronRight, MapPin,
+  LogOut, Menu, X, Bell, ChevronRight, MapPin,
   Clock, AlertTriangle, Building2, CalendarClock, BookOpen,
   Umbrella, FileText, CircleDollarSign
 } from 'lucide-react';
@@ -85,28 +85,28 @@ export default function Layout() {
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 bg-foreground/50 z-20 lg:hidden"
+          className="fixed inset-0 bg-foreground/40 backdrop-blur-sm z-20 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Sidebar */}
       <aside className={cn(
-        "fixed lg:relative z-30 h-full flex flex-col bg-sidebar transition-transform duration-300",
-        "w-64 shrink-0",
+        "fixed lg:relative z-30 h-full flex flex-col bg-sidebar border-r border-sidebar-border transition-transform duration-300",
+        "w-[260px] shrink-0",
         sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
       )}>
         {/* Logo */}
-        <div className="flex items-center gap-3 px-6 py-5 border-b border-sidebar-border">
-          <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-sidebar-primary">
-            <Package className="w-5 h-5 text-sidebar-primary-foreground" />
+        <div className="flex items-center gap-2.5 px-5 h-16 border-b border-sidebar-border">
+          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary">
+            <span className="text-primary-foreground font-bold text-sm">BR</span>
           </div>
-          <div>
-            <p className="text-sidebar-foreground font-bold text-base leading-tight">BlueResin</p>
-            <p className="text-sidebar-foreground/50 text-xs">CRM Comercial</p>
+          <div className="flex flex-col leading-none">
+            <p className="text-sidebar-foreground font-bold text-[15px] tracking-tight">BlueResin</p>
+            <p className="text-sidebar-foreground/45 text-[11px] mt-0.5">CRM Comercial</p>
           </div>
           <button
-            className="ml-auto lg:hidden text-sidebar-foreground/70"
+            className="ml-auto lg:hidden text-sidebar-foreground/60 hover:text-sidebar-foreground transition-colors"
             onClick={() => setSidebarOpen(false)}
           >
             <X className="w-5 h-5" />
@@ -114,23 +114,23 @@ export default function Layout() {
         </div>
 
         {/* User info */}
-        <div className="px-4 py-4 border-b border-sidebar-border">
-          <div className="flex items-center gap-3 p-3 rounded-lg bg-sidebar-accent">
-            <div className="w-9 h-9 rounded-full bg-sidebar-primary flex items-center justify-center shrink-0">
-              <span className="text-sidebar-primary-foreground font-bold text-sm">
+        <div className="px-3 pt-4">
+          <div className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl border border-sidebar-border bg-sidebar-accent/40">
+            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
+              <span className="text-primary-foreground font-semibold text-xs">
                 {currentUser?.name.charAt(0)}
               </span>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sidebar-foreground text-sm font-semibold truncate">{currentUser?.name}</p>
-              <span className={cn("text-xs px-1.5 py-0.5 rounded font-medium", roleBadgeColor)}>
+              <p className="text-sidebar-foreground text-[13px] font-semibold truncate leading-tight">{currentUser?.name}</p>
+              <span className={cn("text-[10px] px-1.5 py-0.5 rounded-md font-medium mt-0.5 inline-block", roleBadgeColor)}>
                 {roleLabel}
               </span>
             </div>
             <button
               title="Registrar gasto"
               onClick={() => setGastosOpen(true)}
-              className="shrink-0 w-7 h-7 flex items-center justify-center rounded-md text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-border transition-colors"
+              className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-sidebar-foreground/50 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent transition-colors"
             >
               <CircleDollarSign className="w-4 h-4" />
             </button>
@@ -147,7 +147,10 @@ export default function Layout() {
         )}
 
         {/* Navigation */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <nav className="flex-1 px-3 pt-4 pb-2 space-y-0.5 overflow-y-auto">
+          <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
+            Menu
+          </p>
           {filteredNav.map(item => (
             <NavLink
               key={item.path}
@@ -155,17 +158,19 @@ export default function Layout() {
               end={item.path === '/'}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => cn(
-                "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all",
+                "group relative flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all",
                 isActive
-                  ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                  : "text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
               )}
             >
               {({ isActive }) => (
                 <>
-                  <item.icon className="w-4 h-4 shrink-0" />
+                  {isActive && (
+                    <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-full bg-sidebar-primary" />
+                  )}
+                  <item.icon className={cn("w-4 h-4 shrink-0 transition-colors", isActive ? "text-sidebar-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")} />
                   <span className="flex-1">{item.label}</span>
-                  {isActive && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                 </>
               )}
             </NavLink>
@@ -178,28 +183,28 @@ export default function Layout() {
             to="/scripit"
             onClick={() => setSidebarOpen(false)}
             className={({ isActive }) => cn(
-              "flex items-center gap-2.5 w-full px-3 py-3 rounded-xl font-bold text-sm transition-all relative overflow-hidden",
+              "flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl font-semibold text-[13px] transition-all",
               isActive
-                ? "bg-green-500 text-white shadow-lg shadow-green-500/40"
-                : "bg-green-500/15 text-green-400 hover:bg-green-500 hover:text-white hover:shadow-lg hover:shadow-green-500/40"
+                ? "bg-emerald-500 text-white shadow-sm shadow-emerald-500/30"
+                : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white"
             )}
           >
-            {({ isActive }) => (
+            {() => (
               <>
                 <BookOpen className="w-4 h-4 shrink-0" />
                 <span className="flex-1 tracking-wide">SCRIPIT</span>
-                {isActive && <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
+                <ChevronRight className="w-3.5 h-3.5 opacity-50" />
               </>
             )}
           </NavLink>
         </div>
 
         {/* Footer */}
-        <div className="px-3 py-4 border-t border-sidebar-border">
+        <div className="px-3 py-3 border-t border-sidebar-border">
           <Button
             variant="ghost"
             size="sm"
-            className="w-full justify-start gap-2 text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent"
+            className="w-full justify-start gap-2.5 h-9 text-[13px] text-sidebar-foreground/60 hover:text-sidebar-foreground hover:bg-sidebar-accent"
             onClick={handleLogout}
           >
             <LogOut className="w-4 h-4" />
@@ -211,11 +216,11 @@ export default function Layout() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Bar */}
-        <header className="h-14 bg-card border-b border-border flex items-center px-4 gap-3 shrink-0">
+        <header className="h-16 bg-card/70 backdrop-blur-xl border-b border-border flex items-center px-4 sm:px-6 gap-3 shrink-0">
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden"
+            className="lg:hidden -ml-1"
             onClick={() => setSidebarOpen(true)}
           >
             <Menu className="w-5 h-5" />
@@ -227,7 +232,7 @@ export default function Layout() {
             <div className="relative" ref={followupRef}>
               <button
                 onClick={() => setFollowupOpen(o => !o)}
-                className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-destructive/10 text-destructive text-xs font-medium hover:bg-destructive/20 transition-colors"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-destructive/10 text-destructive text-xs font-medium hover:bg-destructive/15 transition-colors"
               >
                 <Bell className="w-3.5 h-3.5" />
                 {pendingFollowups} follow-up{pendingFollowups > 1 ? 's' : ''} atrasado{pendingFollowups > 1 ? 's' : ''}
@@ -292,12 +297,12 @@ export default function Layout() {
 
           <ThemeToggle />
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 pl-2 ml-1 border-l border-border">
             <NavLink
               to="/ferias"
               title="Férias"
               className={({ isActive }) => cn(
-                "w-8 h-8 rounded-full flex items-center justify-center transition-colors",
+                "w-8 h-8 rounded-lg flex items-center justify-center transition-colors",
                 isActive
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -306,15 +311,15 @@ export default function Layout() {
               <Umbrella className="w-4 h-4" />
             </NavLink>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-                <span className="text-primary-foreground font-bold text-xs">
+                <span className="text-primary-foreground font-semibold text-xs">
                   {currentUser?.name.charAt(0)}
                 </span>
               </div>
-              <div className="hidden sm:block text-right">
-                <p className="text-xs font-semibold text-foreground leading-tight">{currentUser?.name.split(' ')[0]}</p>
-                <p className="text-xs text-muted-foreground">{roleLabel}</p>
+              <div className="hidden sm:block text-right leading-tight">
+                <p className="text-[13px] font-semibold text-foreground">{currentUser?.name.split(' ')[0]}</p>
+                <p className="text-[11px] text-muted-foreground">{roleLabel}</p>
               </div>
             </div>
           </div>
