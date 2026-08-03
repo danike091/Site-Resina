@@ -441,10 +441,17 @@ export default function Vendas() {
     ? data.vendas.filter(v => filterVendedor ? v.vendedorId === filterVendedor : true)
     : data.vendas.filter(v => v.vendedorId === currentUser?.id);
 
-  // Lista de meses com vendas + mês atual (do mais recente para o mais antigo)
+  // Lista de meses: últimos 12 meses + meses que tenham vendas (do mais recente para o mais antigo)
   const monthOptions = useMemo(() => {
     const set = new Set<string>();
     set.add(CURRENT_MONTH_KEY);
+    // Sempre inclui os últimos 12 meses para o usuário poder navegar
+    const now = new Date();
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      set.add(monthKeyOf(d));
+    }
+    // Inclui também qualquer mês que tenha vendas (mesmo além de 12 meses)
     data.vendas.forEach(v => {
       if (v.dataEmissao) set.add(v.dataEmissao.slice(0, 7));
     });
