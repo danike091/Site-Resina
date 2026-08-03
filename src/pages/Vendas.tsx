@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
 import { Material, Venda } from '@/types';
@@ -15,12 +15,25 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
   Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check, Pencil,
-  Tag, CheckCircle2, Clock, Edit2
+  Tag, CheckCircle2, Clock, Edit2, Calendar
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
+
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+function monthKeyOf(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+const CURRENT_MONTH_KEY = monthKeyOf(new Date());
+
+function formatMonthLabel(ym: string) {
+  const [y, m] = ym.split('-');
+  return `${MESES[Number(m) - 1]} ${y}`;
+}
 
 function formatCurrency(v: number) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -386,6 +399,7 @@ export default function Vendas() {
   const [uploading, setUploading] = useState(false);
   const [empresaPopoverOpen, setEmpresaPopoverOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [selectedMonth, setSelectedMonth] = useState<string>(CURRENT_MONTH_KEY);
 
   const emptyForm = (): FormState => ({
     leadId: '',
@@ -427,9 +441,21 @@ export default function Vendas() {
     ? data.vendas.filter(v => filterVendedor ? v.vendedorId === filterVendedor : true)
     : data.vendas.filter(v => v.vendedorId === currentUser?.id);
 
+  // Lista de meses com vendas + mês atual (do mais recente para o mais antigo)
+  const monthOptions = useMemo(() => {
+    const set = new Set<string>();
+    set.add(CURRENT_MONTH_KEY);
+    data.vendas.forEach(v => {
+      if (v.dataEmissao) set.add(v.dataEmissao.slice(0, 7));
+    });
+    return Array.from(set).sort().reverse();
+  }, [data.vendas]);
+
   const filteredVendas = vendas.filter(v => {
     const q = search.toLowerCase();
-    return !search || v.clienteNome.toLowerCase().includes(q);
+    const matchesSearch = !search || v.clienteNome.toLowerCase().includes(q);
+    const matchesMonth = v.dataEmissao ? v.dataEmissao.slice(0, 7) === selectedMonth : false;
+    return matchesSearch && matchesMonth;
   });
 
   const totalReais = filteredVendas.reduce((s, v) => s + v.valorTotal, 0);
@@ -782,7 +808,9 @@ export default function Vendas() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Vendas</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">{filteredVendas.length} pedidos registrados</p>
+          <p className="text-muted-foreground text-sm mt-0.5">
+            {filteredVendas.length} pedido{filteredVendas.length === 1 ? '' : 's'} em {formatMonthLabel(selectedMonth)}
+          </p>
         </div>
         <Button onClick={() => { resetForm(); setFormOpen(true); }}>
           <Plus className="w-4 h-4 mr-1.5" /> Registrar Venda
@@ -816,6 +844,17 @@ export default function Vendas() {
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
+        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+          <SelectTrigger className="w-44">
+            <Calendar className="w-3.5 h-3.5 mr-1" />
+            <SelectValue placeholder="Mês" />
+          </SelectTrigger>
+          <SelectContent>
+            {monthOptions.map(ym => (
+              <SelectItem key={ym} value={ym}>{formatMonthLabel(ym)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input placeholder="Buscar por empresa..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
