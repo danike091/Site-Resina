@@ -306,9 +306,9 @@ export default function Metas() {
                         data={chartData}
                         startAngle={90}
                         endAngle={-270}
-                        innerRadius="30%"
+                        innerRadius="48%"
                         outerRadius="100%"
-                        barSize={13}
+                        barSize={11}
                         stackOffset="silhouette"
                       >
                         <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
@@ -342,8 +342,8 @@ export default function Metas() {
                     </ChartContainer>
                     {/* Centro do anel — progresso geral */}
                     <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                      <span className="text-4xl font-bold text-foreground tabular-nums tracking-tight">{progressoGeral}%</span>
-                      <span className="text-xs text-muted-foreground mt-0.5">progresso geral</span>
+                      <span className="text-3xl font-bold text-foreground tabular-nums tracking-tight leading-none">{progressoGeral}%</span>
+                      <span className="text-[11px] text-muted-foreground mt-1">progresso geral</span>
                     </div>
                   </div>
 
