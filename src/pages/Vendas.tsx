@@ -12,10 +12,11 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent } from '@/components/ui/card';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { VendasCalendar } from '@/components/VendasCalendar';
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
   Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check, Pencil,
-  Calendar
+  Calendar, Table2, CalendarDays
 } from 'lucide-react';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
@@ -81,6 +82,8 @@ export default function Vendas() {
   const [empresaPopoverOpen, setEmpresaPopoverOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedMonth, setSelectedMonth] = useState<string>(CURRENT_MONTH_KEY);
+  const [view, setView] = useState<'tabela' | 'calendario'>('tabela');
+  const [calendarPedido, setCalendarPedido] = useState<Venda | null>(null);
 
   const emptyForm = (): FormState => ({
     leadId: '',
@@ -148,6 +151,19 @@ export default function Vendas() {
 
   const totalReais = filteredVendas.reduce((s, v) => s + v.valorTotal, 0);
   const totalKgAll = filteredVendas.reduce((s, v) => s + v.totalKg, 0);
+
+  // Navegação do calendário por mês
+  const shiftMonth = (delta: number) => {
+    const [y, m] = selectedMonth.split('-').map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    setSelectedMonth(monthKeyOf(d));
+  };
+  const goToToday = () => setSelectedMonth(CURRENT_MONTH_KEY);
+
+  // Pedidos para o calendário: todos do usuário (admin: com filtro de vendedor) que têm dataEntrega no mês
+  const vendasCalendario = vendas.filter(v =>
+    !!v.dataEntrega && (!search || v.clienteNome.toLowerCase().includes(search.toLowerCase()))
+  );
 
   const addMaterial = () => {
     setForm(f => ({ ...f, materiais: [...f.materiais, { material: 'LINEAR', quantidade: 0, valorKg: 0 }] }));
@@ -558,9 +574,40 @@ export default function Vendas() {
             </SelectContent>
           </Select>
         )}
+        <div className="ml-auto flex items-center bg-muted rounded-lg p-0.5 border border-border">
+          <button
+            onClick={() => setView('tabela')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+              view === 'tabela' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Table2 className="w-3.5 h-3.5" /> Tabela
+          </button>
+          <button
+            onClick={() => setView('calendario')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+              view === 'calendario' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5" /> Calendário
+          </button>
+        </div>
       </div>
 
+      {/* Calendário de entregas */}
+      {view === 'calendario' && (
+        <VendasCalendar
+          vendas={vendasCalendario}
+          selectedMonth={selectedMonth}
+          onPrev={() => shiftMonth(-1)}
+          onNext={() => shiftMonth(1)}
+          onToday={goToToday}
+          onOrderClick={(v) => setCalendarPedido(v)}
+        />
+      )}
+
       {/* Table */}
+      {view === 'tabela' && (
       <div className="bg-card rounded-xl border border-border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -648,6 +695,99 @@ export default function Vendas() {
           </table>
         </div>
       </div>
+      )}
+
+      {/* Detalhe do pedido (clique no calendário) */}
+      <Dialog open={!!calendarPedido} onOpenChange={() => setCalendarPedido(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarDays className="w-4 h-4 text-primary" />
+              Pedido de Entrega
+            </DialogTitle>
+          </DialogHeader>
+          {calendarPedido && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                  <Building2 className="w-5 h-5 text-primary" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground truncate">{calendarPedido.clienteNome}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Entrega em {new Date(calendarPedido.dataEntrega + 'T00:00:00').toLocaleDateString('pt-BR')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 bg-muted/40 rounded-lg p-3">
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Valor</p>
+                  <p className="text-sm font-bold text-foreground">{formatCurrency(calendarPedido.valorTotal)}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Total KG</p>
+                  <p className="text-sm font-bold text-foreground">{(calendarPedido.totalKg / 1000).toFixed(1)}t</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Emissão</p>
+                  <p className="text-sm font-medium text-foreground">{new Date(calendarPedido.dataEmissao + 'T00:00:00').toLocaleDateString('pt-BR')}</p>
+                </div>
+              </div>
+
+              {calendarPedido.materiais.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground font-medium">Materiais</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {calendarPedido.materiais.map((m, i) => (
+                      <span key={i} className="text-xs bg-primary/10 text-primary px-2 py-1 rounded-md font-medium">
+                        {m.material} · {m.quantidade.toLocaleString()} kg
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Pagamento</p>
+                  <p className="font-medium text-foreground">{calendarPedido.prazoPagamento || '—'}</p>
+                </div>
+                {isAdmin && (
+                  <div>
+                    <p className="text-[11px] text-muted-foreground">Vendedor</p>
+                    <p className="font-medium text-foreground">{getVendedorName(calendarPedido.vendedorId)}</p>
+                  </div>
+                )}
+              </div>
+
+              {calendarPedido.observacoes && (
+                <div>
+                  <p className="text-xs text-muted-foreground font-medium mb-1">Observações</p>
+                  <p className="text-sm text-foreground bg-muted/30 rounded-md p-2">{calendarPedido.observacoes}</p>
+                </div>
+              )}
+
+              <div className="flex gap-2 pt-1">
+                {calendarPedido.arquivo && (
+                  <Button
+                    variant="outline" size="sm" className="flex-1"
+                    onClick={() => { setPreviewVenda(calendarPedido); setCalendarPedido(null); }}
+                  >
+                    <Eye className="w-3.5 h-3.5 mr-1.5" /> Ver arquivo
+                  </Button>
+                )}
+                <Button
+                  variant="outline" size="sm" className="flex-1"
+                  onClick={() => { const v = calendarPedido; setCalendarPedido(null); if (v) openEditDialog(v); }}
+                >
+                  <Pencil className="w-3.5 h-3.5 mr-1.5" /> Editar
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Confirm Delete */}
       <Dialog open={!!confirmDeleteId} onOpenChange={() => setConfirmDeleteId(null)}>
