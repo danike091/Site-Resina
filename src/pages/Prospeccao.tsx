@@ -15,7 +15,7 @@ import {
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, FileText, Phone, PhoneOff, Building2, Globe, Trash2, Edit,
-  PhoneCall, Target, Search, X, ExternalLink,
+  PhoneCall, Target, Search, X, ExternalLink, AlertTriangle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { jsPDF } from 'jspdf';
@@ -60,6 +60,8 @@ export default function Prospeccao() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [search, setSearch] = useState('');
+  const [duplicidade, setDuplicidade] = useState<{ nomeEmpresa: string; mesmaPessoa: boolean; campo: string } | null>(null);
+  const [checando, setChecando] = useState(false);
 
   const carregar = useCallback(async () => {
     if (!currentUser) return;
@@ -84,6 +86,24 @@ export default function Prospeccao() {
 
   useEffect(() => { carregar(); }, [carregar]);
 
+  // ── Checagem de duplicidade automática enquanto digita (com debounce) ──
+  useEffect(() => {
+    if (!formOpen) return;
+    const temAlgo = form.nomeEmpresa.trim() || soDigitos(form.cnpj) || limparSite(form.site);
+    if (!temAlgo) { setDuplicidade(null); setChecando(false); return; }
+
+    // Limpa o alerta antigo enquanto re-checa, para não ficar vermelho se o usuário corrigiu
+    setDuplicidade(null);
+    setChecando(true);
+    const timer = setTimeout(async () => {
+      const ehDuplicada = await checarDuplicidade();
+      setChecando(false);
+      void ehDuplicada;
+    }, 500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.nomeEmpresa, form.cnpj, form.site, formOpen]);
+
   const filtradas = empresas.filter(e =>
     !search.trim() ||
     e.nomeEmpresa.toLowerCase().includes(search.toLowerCase()) ||
@@ -98,6 +118,7 @@ export default function Prospeccao() {
     setForm(emptyForm);
     setIsEditing(false);
     setEditId(null);
+    setDuplicidade(null);
     setFormOpen(true);
   };
 
@@ -105,8 +126,79 @@ export default function Prospeccao() {
     setForm({ nomeEmpresa: e.nomeEmpresa, cnpj: e.cnpj, site: e.site, telefone: e.telefone });
     setIsEditing(true);
     setEditId(e.id);
+    setDuplicidade(null);
     setFormOpen(true);
   };
+
+  // ── Normalização para comparar nomes/sites (ignora acento, maiúscula, espaços) ──
+  const normalizar = (s: string) =>
+    s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+
+  // Remove pontos, barras, traços, parênteses e espaços (CNPJ/telefone)
+  const soDigitos = (s: string) => s.replace(/[^0-9A-Za-z]/g, '');
+
+  const limparSite = (s: string) =>
+    normalizar(s).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
+
+  // Verifica no banco (global, todos os usuários) se a empresa já foi cadastrada.
+  async function checarDuplicidade(): Promise<boolean> {
+    if (!currentUser) return false;
+    const nome = form.nomeEmpresa.trim();
+    const cnpj = soDigitos(form.cnpj);
+    const site = limparSite(form.site);
+    if (!nome && !cnpj && !site) return false;
+
+    // Monta condições OR com os 3 critérios
+    const orCond: string[] = [];
+    if (nome) orCond.push(`nome_empresa.ilike.%${nome.replace(/%/g, '\\%')}%`);
+    if (cnpj) orCond.push(`cnpj.ilike.%${cnpj}%`);
+    if (site) orCond.push(`site.ilike.%${site.replace(/%/g, '\\%')}%`);
+
+    const { data, error } = await supabase
+      .from('prospeccao_empresas')
+      .select('id, nome_empresa, cnpj, site, usuario_id')
+      .or(orCond.join(','));
+
+    if (error) {
+      console.error('Erro ao checar duplicidade:', error);
+      return false;
+    }
+
+    // Ignora o próprio registro quando está editando
+    const candidatas = (data || []).filter((r: { id: string }) => r.id !== editId);
+
+    if (candidatas.length === 0) return false;
+
+    // Validação fina: compara os campos normalizados para evitar falsos positivos
+    const nomeNorm = normalizar(nome);
+    const cnpjNorm = cnpj;
+    const siteNorm = site;
+
+    let encontrada: { nome_empresa: string; usuario_id: string; campo: string } | null = null;
+    for (const r of candidatas as Array<{ nome_empresa: string; cnpj: string | null; site: string | null; usuario_id: string }>) {
+      if (nomeNorm && nomeNorm.length >= 3 && normalizar(r.nome_empresa) === nomeNorm) {
+        encontrada = { nome_empresa: r.nome_empresa, usuario_id: r.usuario_id, campo: 'nome' };
+        break;
+      }
+      if (cnpjNorm && soDigitos(r.cnpj || '') === cnpjNorm) {
+        encontrada = { nome_empresa: r.nome_empresa, usuario_id: r.usuario_id, campo: 'CNPJ' };
+        break;
+      }
+      if (siteNorm && limparSite(r.site || '') === siteNorm) {
+        encontrada = { nome_empresa: r.nome_empresa, usuario_id: r.usuario_id, campo: 'site' };
+        break;
+      }
+    }
+
+    if (!encontrada) return false;
+
+    setDuplicidade({
+      nomeEmpresa: encontrada.nome_empresa,
+      mesmaPessoa: encontrada.usuario_id === currentUser.id,
+      campo: encontrada.campo,
+    });
+    return true;
+  }
 
   const salvar = async () => {
     if (!currentUser) return;
@@ -114,6 +206,21 @@ export default function Prospeccao() {
       toast.error('Informe o nome da empresa.');
       return;
     }
+
+    // Bloqueia duplicidade ANTES de salvar
+    const ehDuplicada = await checarDuplicidade();
+    if (ehDuplicada) {
+      const d = duplicidade;
+      toast.error('Esta empresa já foi cadastrada!', {
+        description: d
+          ? (d.mesmaPessoa
+            ? `"${d.nomeEmpresa}" já está no seu quadro de prospecção.`
+            : `"${d.nomeEmpresa}" já foi consultada por outra pessoa.`)
+          : 'Empresa duplicada.',
+      });
+      return;
+    }
+
     try {
       if (isEditing && editId) {
         const { error } = await supabase
@@ -148,6 +255,7 @@ export default function Prospeccao() {
         toast.success('Empresa adicionada ao quadro!');
       }
       setFormOpen(false);
+      setDuplicidade(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erro ao salvar';
       toast.error('Erro ao salvar: ' + msg);
@@ -543,7 +651,7 @@ export default function Prospeccao() {
       </ScrollArea>
 
       {/* Dialog Nova / Editar empresa */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+      <Dialog open={formOpen} onOpenChange={(open) => { if (!open) setDuplicidade(null); setFormOpen(open); }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -589,10 +697,35 @@ export default function Prospeccao() {
                 placeholder="(11) 99999-9999"
               />
             </div>
+
+            {/* Aviso de duplicidade (checa no banco de todos os usuários) */}
+            {checando ? (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground px-1">
+                <span className="inline-block w-3 h-3 border-2 border-muted-foreground/40 border-t-transparent rounded-full animate-spin" />
+                Verificando se a empresa já foi cadastrada...
+              </div>
+            ) : duplicidade ? (
+              <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <div className="text-xs leading-relaxed">
+                  <p className="font-semibold">
+                    {duplicidade.mesmaPessoa ? 'Empresa já cadastrada por você' : 'Empresa já consultada por outra pessoa'}
+                  </p>
+                  <p className="opacity-90 mt-0.5">
+                    O {duplicidade.campo === 'nome' ? 'nome da empresa' : duplicidade.campo.toUpperCase()} bateu com &ldquo;{duplicidade.nomeEmpresa}&rdquo;. Para evitar trabalho duplicado, o cadastro foi bloqueado.
+                  </p>
+                </div>
+              </div>
+            ) : (form.nomeEmpresa.trim() || form.cnpj.trim() || form.site.trim()) ? (
+              <div className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 px-1">
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Nenhuma empresa igual encontrada — pode cadastrar.
+              </div>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
-            <Button onClick={salvar}>
+            <Button onClick={salvar} disabled={!!duplicidade || checando}>
               {isEditing ? 'Salvar alterações' : 'Adicionar ao quadro'}
             </Button>
           </DialogFooter>
