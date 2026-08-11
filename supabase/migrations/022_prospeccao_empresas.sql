@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS prospeccao_empresas (
   site        text,
   telefone    text,
   ligou       boolean NOT NULL DEFAULT false,
+  nao_atendeu boolean NOT NULL DEFAULT false,
+  tentativas  integer NOT NULL DEFAULT 0,
   criado_em   timestamptz NOT NULL DEFAULT now()
 );
 

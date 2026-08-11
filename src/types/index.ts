@@ -256,6 +256,8 @@ export interface EmpresaProspecacao {
   site: string;
   telefone: string;
   ligou: boolean;
+  naoAtendeu: boolean;
+  tentativas: number;
   criadoEm: string;
 }
 

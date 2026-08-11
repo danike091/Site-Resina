@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
-  Plus, FileText, Phone, Building2, Globe, Trash2, Edit,
+  Plus, FileText, Phone, PhoneOff, Building2, Globe, Trash2, Edit,
   PhoneCall, Target, Search, X, ExternalLink,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -28,6 +28,8 @@ interface DbEmpresa {
   site: string | null;
   telefone: string | null;
   ligou: boolean;
+  nao_atendeu: boolean;
+  tentativas: number;
   criado_em: string;
 }
 
@@ -40,6 +42,8 @@ function dbToApp(row: DbEmpresa): EmpresaProspecacao {
     site: row.site || '',
     telefone: row.telefone || '',
     ligou: Boolean(row.ligou),
+    naoAtendeu: Boolean(row.nao_atendeu),
+    tentativas: Number(row.tentativas) || 0,
     criadoEm: row.criado_em ? row.criado_em.split('T')[0] : '',
   };
 }
@@ -88,6 +92,7 @@ export default function Prospeccao() {
   );
 
   const totalLigaram = empresas.filter(e => e.ligou).length;
+  const totalNaoAtendeu = empresas.filter(e => e.naoAtendeu && !e.ligou).length;
 
   const abrirNovo = () => {
     setForm(emptyForm);
@@ -178,6 +183,33 @@ export default function Prospeccao() {
     });
   };
 
+  const marcarNaoAtendeu = async (e: EmpresaProspecacao) => {
+    const novasTentativas = e.tentativas + 1;
+    // Otimista
+    setEmpresas(prev => prev.map(x => x.id === e.id
+      ? { ...x, naoAtendeu: true, tentativas: novasTentativas, ligou: false }
+      : x
+    ));
+    try {
+      const { error } = await supabase
+        .from('prospeccao_empresas')
+        .update({ nao_atendeu: true, tentativas: novasTentativas, ligou: false })
+        .eq('id', e.id);
+      if (error) throw error;
+      toast(`Não atendeu — tentativa ${novasTentativas} registrada.`, {
+        description: 'A empresa continua no quadro para você tentar de novo depois.',
+      });
+    } catch (err: unknown) {
+      // Reverte
+      setEmpresas(prev => prev.map(x => x.id === e.id
+        ? { ...x, naoAtendeu: e.naoAtendeu, tentativas: e.tentativas, ligou: e.ligou }
+        : x
+      ));
+      const msg = err instanceof Error ? err.message : 'Erro ao atualizar';
+      toast.error('Erro ao registrar: ' + msg);
+    }
+  };
+
   const normalizarSite = (site: string) => {
     if (!site.trim()) return '';
     return site.startsWith('http://') || site.startsWith('https://')
@@ -206,7 +238,7 @@ export default function Prospeccao() {
       doc.setFontSize(10);
       doc.setTextColor(110);
       doc.text(
-        `Responsável: ${currentUser?.name || '—'}  |  Total: ${empresas.length} empresa(s)  |  Já ligou: ${totalLigaram}  |  Gerado em: ${new Date().toLocaleDateString('pt-BR')}`,
+        `Responsável: ${currentUser?.name || '—'}  |  Total: ${empresas.length} empresa(s)  |  Já ligou: ${totalLigaram}  |  Não atendeu: ${totalNaoAtendeu}  |  Gerado em: ${new Date().toLocaleDateString('pt-BR')}`,
         margin, y
       );
       y += 4;
@@ -231,8 +263,13 @@ export default function Prospeccao() {
         // Status à direita
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(9);
-        doc.setTextColor(e.ligou ? 22 : 150);
-        doc.text(e.ligou ? '✔ JÁ LIGOU' : '○ Pendente', pageW - margin - 40, y);
+        const statusTxt = e.ligou
+          ? '✔ JÁ LIGOU'
+          : e.naoAtendeu
+          ? `✗ NAO ATENDEU (${e.tentativas}x)`
+          : '○ Pendente';
+        doc.setTextColor(e.ligou ? 22 : e.naoAtendeu ? 180 : 150);
+        doc.text(statusTxt, pageW - margin - 45, y);
         doc.setTextColor(0);
         y += 6;
 
@@ -289,6 +326,7 @@ export default function Prospeccao() {
             <p className="text-muted-foreground text-xs mt-0.5">
               {empresas.length} empresa{empresas.length !== 1 ? 's' : ''} no quadro
               {totalLigaram > 0 && ` · ${totalLigaram} já contata${totalLigaram > 1 ? 'das' : 'da'}`}
+              {totalNaoAtendeu > 0 && ` · ${totalNaoAtendeu} não atende${totalNaoAtendeu > 1 ? 'ram' : 'u'}`}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -323,6 +361,11 @@ export default function Prospeccao() {
           {totalLigaram > 0 && (
             <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20">
               <PhoneCall className="w-3 h-3 mr-1" /> {totalLigaram} ligação{totalLigaram > 1 ? 'ns' : ''}
+            </Badge>
+          )}
+          {totalNaoAtendeu > 0 && (
+            <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20">
+              <PhoneOff className="w-3 h-3 mr-1" /> {totalNaoAtendeu} não atendeu
             </Badge>
           )}
         </div>
@@ -368,20 +411,30 @@ export default function Prospeccao() {
                     e.ligou && "border-emerald-400 dark:border-emerald-600"
                   )}
                 >
-                  {/* Faixa lateral verde quando já ligou */}
-                  {e.ligou && (
+                  {/* Faixa lateral colorida conforme status */}
+                  {e.ligou ? (
                     <div className="absolute top-0 left-0 bottom-0 w-1 bg-emerald-500" />
-                  )}
+                  ) : e.naoAtendeu ? (
+                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-amber-500" />
+                  ) : null}
                   <CardContent className="p-4 pl-5 space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2 min-w-0">
                         <div className={cn(
                           "w-8 h-8 rounded-lg flex items-center justify-center shrink-0",
-                          e.ligou ? "bg-emerald-500/15" : "bg-primary/10"
+                          e.ligou
+                            ? "bg-emerald-500/15"
+                            : e.naoAtendeu
+                            ? "bg-amber-500/15"
+                            : "bg-primary/10"
                         )}>
                           <Building2 className={cn(
                             "w-4 h-4",
-                            e.ligou ? "text-emerald-600 dark:text-emerald-400" : "text-primary"
+                            e.ligou
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : e.naoAtendeu
+                              ? "text-amber-600 dark:text-amber-400"
+                              : "text-primary"
                           )} />
                         </div>
                         <div className="min-w-0">
@@ -395,11 +448,15 @@ export default function Prospeccao() {
                           )}
                         </div>
                       </div>
-                      {e.ligou && (
+                      {e.ligou ? (
                         <Badge className="bg-emerald-500 text-white hover:bg-emerald-500 shrink-0">
                           <PhoneCall className="w-3 h-3 mr-1" /> Ligou
                         </Badge>
-                      )}
+                      ) : e.naoAtendeu ? (
+                        <Badge className="bg-amber-500 text-white hover:bg-amber-500 shrink-0">
+                          <PhoneOff className="w-3 h-3 mr-1" /> {e.tentativas}x
+                        </Badge>
+                      ) : null}
                     </div>
 
                     <div className="space-y-1.5 text-xs">
@@ -433,12 +490,12 @@ export default function Prospeccao() {
                     </div>
 
                     {/* Ações */}
-                    <div className="flex items-center gap-2 pt-2 border-t border-border">
+                    <div className="space-y-2 pt-2 border-t border-border">
                       <button
                         onClick={() => registrarLigacao(e)}
                         title="Registrar ligação e criar um lead para esta empresa"
                         className={cn(
-                          "flex items-center justify-center gap-1.5 flex-1 py-2 rounded-lg text-xs font-semibold transition-all border",
+                          "w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all border",
                           e.ligou
                             ? "bg-emerald-500 text-white border-emerald-500 hover:bg-emerald-600"
                             : "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
@@ -447,20 +504,35 @@ export default function Prospeccao() {
                         <PhoneCall className="w-3.5 h-3.5" />
                         Registrar ligação
                       </button>
-                      <button
-                        onClick={() => abrirEditar(e)}
-                        title="Editar"
-                        className="w-8 h-8 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                      >
-                        <Edit className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => excluir(e)}
-                        title="Excluir"
-                        className="w-8 h-8 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => marcarNaoAtendeu(e)}
+                          title={e.naoAtendeu ? `Não atendeu ${e.tentativas}x — clique para somar mais uma tentativa` : 'Marcar que não atendeu'}
+                          className={cn(
+                            "flex items-center justify-center gap-1.5 flex-1 py-2 rounded-lg text-xs font-semibold transition-all border",
+                            e.naoAtendeu
+                              ? "bg-amber-500 text-white border-amber-500 hover:bg-amber-600"
+                              : "bg-background text-muted-foreground border-border hover:border-amber-400 hover:text-amber-600"
+                          )}
+                        >
+                          <PhoneOff className="w-3.5 h-3.5" />
+                          {e.naoAtendeu ? `Não atendeu (${e.tentativas}x)` : 'Não atendeu'}
+                        </button>
+                        <button
+                          onClick={() => abrirEditar(e)}
+                          title="Editar"
+                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                        >
+                          <Edit className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => excluir(e)}
+                          title="Excluir"
+                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
