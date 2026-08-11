@@ -179,7 +179,7 @@ export default function Prospeccao() {
 
   // ── Normalização para comparar nomes/sites (ignora acento, maiúscula, espaços) ──
   const normalizar = (s: string) =>
-    s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+    s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
   const soDigitos = (s: string) => s.replace(/[^0-9A-Za-z]/g, '');
 
