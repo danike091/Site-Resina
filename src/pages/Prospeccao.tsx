@@ -1,3 +1,4 @@
+// Quadro de Prospecção — 4 divisões: Soltas / Sem Cadastro / Inativas / Ativas
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
