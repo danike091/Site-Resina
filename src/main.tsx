@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import { BrowserRouter } from "react-router-dom"
 import { ThemeProvider } from "next-themes"
 
+// Ponto de entrada da aplicação
 import "./index.css"
 import { seedFinanceiroAbril } from "./lib/seed-financeiro-abril"
 import { ErrorBoundary } from "./components/error-boundary"
