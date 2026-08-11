@@ -199,7 +199,7 @@ interface AppContextType {
   updateMetaQualificadosSemana: (valor: number) => Promise<void>;
   login: (username: string, password: string) => boolean;
   logout: () => void;
-  addLead: (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => Promise<void>;
+  addLead: (lead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>) => Promise<Lead | null>;
   updateLead: (id: string, lead: Partial<Lead>, atualizarData?: boolean) => Promise<void>;
   deleteLead: (id: string) => Promise<void>;
   addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => Promise<void>;
@@ -533,7 +533,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       marcado_x: lead.marcadoX ?? false,
       motivo_marcacao_x: lead.motivoMarcacaoX || null,
     }).select().single();
-    if (error) { console.error('Erro addLead:', error); toast.error('Erro ao criar lead: ' + error.message); return; }
+    if (error) { console.error('Erro addLead:', error); toast.error('Erro ao criar lead: ' + error.message); return null; }
     const novoLead = dbLeadToApp(row as Record<string, unknown>);
     setData(d => ({ ...d, leads: [novoLead, ...d.leads] }));
     // Registrar criação no histórico
@@ -544,6 +544,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       vendedor: novoLead.responsavelId || null,
       empresa: novoLead.empresa,
     });
+    return novoLead;
   };
 
   const updateLead = async (id: string, lead: Partial<Lead>, atualizarData: boolean = true) => {

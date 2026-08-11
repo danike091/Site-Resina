@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/lib/supabase';
@@ -47,6 +48,7 @@ const emptyForm = { nomeEmpresa: '', cnpj: '', site: '', telefone: '' };
 
 export default function Prospeccao() {
   const { currentUser } = useApp();
+  const navigate = useNavigate();
   const [empresas, setEmpresas] = useState<EmpresaProspecacao[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -159,27 +161,21 @@ export default function Prospeccao() {
     }
   };
 
-  const toggleLigou = async (e: EmpresaProspecacao) => {
-    const novoValor = !e.ligou;
-    // Otimista
-    setEmpresas(prev => prev.map(x => x.id === e.id ? { ...x, ligou: novoValor } : x));
-    try {
-      const { error } = await supabase
-        .from('prospeccao_empresas')
-        .update({ ligou: novoValor })
-        .eq('id', e.id);
-      if (error) throw error;
-      if (novoValor) {
-        toast.success(`Ligação registrada para ${e.nomeEmpresa}!`, {
-          description: 'O botão ficou verde. Bom trabalho na prospecção!',
-        });
-      }
-    } catch (err: unknown) {
-      // Reverte em caso de erro
-      setEmpresas(prev => prev.map(x => x.id === e.id ? { ...x, ligou: !novoValor } : x));
-      const msg = err instanceof Error ? err.message : 'Erro ao atualizar';
-      toast.error('Erro ao atualizar: ' + msg);
-    }
+  const registrarLigacao = (e: EmpresaProspecacao) => {
+    // Vai para a página de Leads com os dados da empresa preenchidos.
+    // A empresa só some do quadro de prospecção quando o lead for de fato criado.
+    // Se o usuário cancelar, a empresa continua aqui.
+    navigate('/leads', {
+      state: {
+        prospeccao: {
+          id: e.id,
+          nomeEmpresa: e.nomeEmpresa,
+          cnpj: e.cnpj,
+          site: e.site,
+          telefone: e.telefone,
+        },
+      },
+    });
   };
 
   const normalizarSite = (site: string) => {
@@ -439,17 +435,17 @@ export default function Prospeccao() {
                     {/* Ações */}
                     <div className="flex items-center gap-2 pt-2 border-t border-border">
                       <button
-                        onClick={() => toggleLigou(e)}
-                        title={e.ligou ? 'Já ligou — clique para desfazer' : 'Marcar como "já liguei"'}
+                        onClick={() => registrarLigacao(e)}
+                        title="Registrar ligação e criar um lead para esta empresa"
                         className={cn(
                           "flex items-center justify-center gap-1.5 flex-1 py-2 rounded-lg text-xs font-semibold transition-all border",
                           e.ligou
                             ? "bg-emerald-500 text-white border-emerald-500 hover:bg-emerald-600"
-                            : "bg-background text-muted-foreground border-border hover:border-primary hover:text-foreground"
+                            : "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
                         )}
                       >
                         <PhoneCall className="w-3.5 h-3.5" />
-                        {e.ligou ? 'Liguei!' : 'Registrar ligação'}
+                        Registrar ligação
                       </button>
                       <button
                         onClick={() => abrirEditar(e)}

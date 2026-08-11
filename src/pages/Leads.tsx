@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
+import { supabase } from '@/lib/supabase';
 import { Lead, LeadStatus, Material } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -108,8 +109,13 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
 
 export default function Leads() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { currentUser, data, addLead, updateLead, deleteLead,
     metaQualificadosSemana, updateMetaQualificadosSemana } = useApp();
+
+  // Guarda o id da empresa de prospecção que originou o lead em criação.
+  // Só é removida do quadro de prospecção quando o lead for de fato salvo.
+  const prospeccaoParaRemover = useRef<string | null>(null);
 
   const [formOpen, setFormOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -182,6 +188,37 @@ export default function Leads() {
     });
   }, []);
 
+  // ── Veio do quadro de Prospecção? Abre o formulário já preenchido ──────────
+  useEffect(() => {
+    const estado = location.state as
+      | { prospeccao?: { id: string; nomeEmpresa: string; cnpj: string; site: string; telefone: string } }
+      | null
+      | undefined;
+    if (estado?.prospeccao) {
+      const p = estado.prospeccao;
+      prospeccaoParaRemover.current = p.id;
+      const obs = [p.cnpj && `CNPJ: ${p.cnpj}`, p.site && `Site: ${p.site}`]
+        .filter(Boolean)
+        .join(' | ');
+      setForm({
+        ...emptyLead,
+        empresa: p.nomeEmpresa,
+        telefone: p.telefone,
+        observacoes: obs,
+        responsavelId: currentUser?.id || '',
+      });
+      setIsEditing(false);
+      setSelectedLead(null);
+      setFormOpen(true);
+      toast.info('Cadastro vindo da prospecção', {
+        description: `Registre o lead de "${p.nomeEmpresa}". Ao salvar, a empresa sai do quadro de prospecção.`,
+      });
+      // Limpa o state de navegação para não reabrir o formulário em refresh
+      navigate('/leads', { replace: true, state: {} });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Lista de cidades únicas dos leads (para o filtro)
   const cidadesDisponiveis = Array.from(
     new Set(data.leads.map(l => l.cidade?.trim()).filter(Boolean))
@@ -229,17 +266,24 @@ export default function Leads() {
   const progressPct = Math.min(100, Math.round((qualificadosMes / metaQualificadosSemana) * 100));
 
   const openNew = () => {
+    prospeccaoParaRemover.current = null;
     setForm({ ...emptyLead, responsavelId: currentUser?.id || '' });
     setIsEditing(false);
     setFormOpen(true);
   };
 
   const openEdit = (lead: Lead) => {
+    prospeccaoParaRemover.current = null;
     setForm({ ...lead });
     setSelectedLead(lead);
     setIsEditing(true);
     setFormOpen(true);
     setDetailOpen(false);
+  };
+
+  const cancelarForm = () => {
+    prospeccaoParaRemover.current = null;
+    setFormOpen(false);
   };
 
   // Detecção de duplicados
@@ -266,7 +310,7 @@ export default function Leads() {
     ? detectarDuplicado(form.empresa)
     : detectarDuplicado(form.empresa, selectedLead?.id);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (isEditing && selectedLead) {
       const statusMudou = form.status !== selectedLead.status;
       if (statusMudou) {
@@ -279,8 +323,22 @@ export default function Leads() {
         setFormOpen(false);
       }
     } else {
-      addLead(form);
+      const novoLead = await addLead(form);
       setFormOpen(false);
+      // Se o lead veio do quadro de Prospecção e foi criado com sucesso,
+      // remove a empresa do quadro de prospecção.
+      if (novoLead && prospeccaoParaRemover.current) {
+        const id = prospeccaoParaRemover.current;
+        prospeccaoParaRemover.current = null;
+        try {
+          await supabase.from('prospeccao_empresas').delete().eq('id', id);
+          toast.success('Lead criado e empresa removida do quadro de prospecção!', {
+            description: 'Ela agora faz parte do seu pipeline de leads.',
+          });
+        } catch {
+          // não bloqueia o fluxo se a remoção falhar
+        }
+      }
     }
   };
 
@@ -1162,7 +1220,7 @@ export default function Leads() {
       </Dialog>
 
       {/* Form Dialog */}
-      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+      <Dialog open={formOpen} onOpenChange={(open) => { if (open) setFormOpen(true); else cancelarForm(); }}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{isEditing ? 'Editar Lead' : 'Novo Lead'}</DialogTitle>
@@ -1306,7 +1364,7 @@ export default function Leads() {
             </div>
           </ScrollArea>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={cancelarForm}>Cancelar</Button>
             <Button onClick={handleSave}>
               {isEditing ? 'Salvar Alterações' : 'Criar Lead'}
             </Button>
