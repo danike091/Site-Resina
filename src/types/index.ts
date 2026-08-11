@@ -248,6 +248,8 @@ export interface Ferias {
   criadoEm: string;
 }
 
+export type ProspecacaoStatus = 'solta' | 'sem_cadastro' | 'inativa' | 'ativa';
+
 export interface EmpresaProspecacao {
   id: string;
   usuarioId: string;
@@ -258,6 +260,7 @@ export interface EmpresaProspecacao {
   ligou: boolean;
   naoAtendeu: boolean;
   tentativas: number;
+  status: ProspecacaoStatus;
   criadoEm: string;
 }
 

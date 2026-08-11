@@ -331,12 +331,17 @@ export default function Leads() {
         const id = prospeccaoParaRemover.current;
         prospeccaoParaRemover.current = null;
         try {
-          await supabase.from('prospeccao_empresas').delete().eq('id', id);
-          toast.success('Lead criado e empresa removida do quadro de prospecção!', {
-            description: 'Ela agora faz parte do seu pipeline de leads.',
+          // Em vez de excluir, a empresa consultada vai para "Sem Cadastro"
+          // no quadro de prospecção, mantendo o histórico da prospecção.
+          await supabase
+            .from('prospeccao_empresas')
+            .update({ status: 'sem_cadastro', ligou: true, nao_atendeu: false })
+            .eq('id', id);
+          toast.success('Lead criado e empresa movida para "Sem Cadastro"!', {
+            description: 'Ela agora faz parte do seu pipeline de leads e do quadro de prospecção.',
           });
         } catch {
-          // não bloqueia o fluxo se a remoção falhar
+          // não bloqueia o fluxo se a atualização falhar
         }
       }
     }

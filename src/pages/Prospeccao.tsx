@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/lib/supabase';
-import { EmpresaProspecacao } from '@/types';
+import { EmpresaProspecacao, ProspecacaoStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,10 +12,10 @@ import { Badge } from '@/components/ui/badge';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, FileText, Phone, PhoneOff, Building2, Globe, Trash2, Edit,
   PhoneCall, Target, Search, X, ExternalLink, AlertTriangle,
+  Inbox, UserMinus, UserCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { jsPDF } from 'jspdf';
@@ -30,6 +30,7 @@ interface DbEmpresa {
   ligou: boolean;
   nao_atendeu: boolean;
   tentativas: number;
+  status: ProspecacaoStatus | null;
   criado_em: string;
 }
 
@@ -44,11 +45,52 @@ function dbToApp(row: DbEmpresa): EmpresaProspecacao {
     ligou: Boolean(row.ligou),
     naoAtendeu: Boolean(row.nao_atendeu),
     tentativas: Number(row.tentativas) || 0,
+    status: (row.status as ProspecacaoStatus) || 'solta',
     criadoEm: row.criado_em ? row.criado_em.split('T')[0] : '',
   };
 }
 
 const emptyForm = { nomeEmpresa: '', cnpj: '', site: '', telefone: '' };
+
+type Divisao = {
+  id: ProspecacaoStatus;
+  label: string;
+  desc: string;
+  headerColor: string;
+  bodyColor: string;
+  icon: typeof Inbox;
+  accent: string;
+};
+
+const DIVISOES: Divisao[] = [
+  {
+    id: 'sem_cadastro',
+    label: 'Sem Cadastro',
+    desc: 'Consultadas e sem cadastro',
+    headerColor: 'bg-blue-200 dark:bg-blue-900',
+    bodyColor: 'bg-blue-50 dark:bg-blue-950',
+    icon: Inbox,
+    accent: 'text-blue-600 dark:text-blue-300',
+  },
+  {
+    id: 'inativa',
+    label: 'Inativas',
+    desc: 'Consultadas e inativas',
+    headerColor: 'bg-amber-200 dark:bg-amber-900',
+    bodyColor: 'bg-amber-50 dark:bg-amber-950',
+    icon: UserMinus,
+    accent: 'text-amber-600 dark:text-amber-300',
+  },
+  {
+    id: 'ativa',
+    label: 'Ativas',
+    desc: 'Consultadas e ativas',
+    headerColor: 'bg-emerald-200 dark:bg-emerald-900',
+    bodyColor: 'bg-emerald-50 dark:bg-emerald-950',
+    icon: UserCheck,
+    accent: 'text-emerald-600 dark:text-emerald-300',
+  },
+];
 
 export default function Prospeccao() {
   const { currentUser } = useApp();
@@ -62,6 +104,7 @@ export default function Prospeccao() {
   const [search, setSearch] = useState('');
   const [duplicidade, setDuplicidade] = useState<{ nomeEmpresa: string; mesmaPessoa: boolean; campo: string } | null>(null);
   const [checando, setChecando] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
     if (!currentUser) return;
@@ -92,7 +135,6 @@ export default function Prospeccao() {
     const temAlgo = form.nomeEmpresa.trim() || soDigitos(form.cnpj) || limparSite(form.site);
     if (!temAlgo) { setDuplicidade(null); setChecando(false); return; }
 
-    // Limpa o alerta antigo enquanto re-checa, para não ficar vermelho se o usuário corrigiu
     setDuplicidade(null);
     setChecando(true);
     const timer = setTimeout(async () => {
@@ -111,8 +153,13 @@ export default function Prospeccao() {
     e.telefone.includes(search)
   );
 
-  const totalLigaram = empresas.filter(e => e.ligou).length;
-  const totalNaoAtendeu = empresas.filter(e => e.naoAtendeu && !e.ligou).length;
+  const porStatus = (status: ProspecacaoStatus) =>
+    filtradas.filter(e => (e.status || 'solta') === status);
+
+  const soltas = porStatus('solta');
+  const totalConsultadas =
+    porStatus('sem_cadastro').length + porStatus('inativa').length + porStatus('ativa').length;
+  const totalAtivas = porStatus('ativa').length;
 
   const abrirNovo = () => {
     setForm(emptyForm);
@@ -134,13 +181,11 @@ export default function Prospeccao() {
   const normalizar = (s: string) =>
     s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
-  // Remove pontos, barras, traços, parênteses e espaços (CNPJ/telefone)
   const soDigitos = (s: string) => s.replace(/[^0-9A-Za-z]/g, '');
 
   const limparSite = (s: string) =>
     normalizar(s).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
 
-  // Verifica no banco (global, todos os usuários) se a empresa já foi cadastrada.
   async function checarDuplicidade(): Promise<boolean> {
     if (!currentUser) return false;
     const nome = form.nomeEmpresa.trim();
@@ -148,7 +193,6 @@ export default function Prospeccao() {
     const site = limparSite(form.site);
     if (!nome && !cnpj && !site) return false;
 
-    // Monta condições OR com os 3 critérios
     const orCond: string[] = [];
     if (nome) orCond.push(`nome_empresa.ilike.%${nome.replace(/%/g, '\\%')}%`);
     if (cnpj) orCond.push(`cnpj.ilike.%${cnpj}%`);
@@ -164,12 +208,9 @@ export default function Prospeccao() {
       return false;
     }
 
-    // Ignora o próprio registro quando está editando
     const candidatas = (data || []).filter((r: { id: string }) => r.id !== editId);
-
     if (candidatas.length === 0) return false;
 
-    // Validação fina: compara os campos normalizados para evitar falsos positivos
     const nomeNorm = normalizar(nome);
     const cnpjNorm = cnpj;
     const siteNorm = site;
@@ -207,7 +248,6 @@ export default function Prospeccao() {
       return;
     }
 
-    // Bloqueia duplicidade ANTES de salvar
     const ehDuplicada = await checarDuplicidade();
     if (ehDuplicada) {
       const d = duplicidade;
@@ -247,12 +287,13 @@ export default function Prospeccao() {
             cnpj: form.cnpj.trim() || null,
             site: form.site.trim() || null,
             telefone: form.telefone.trim() || null,
+            status: 'solta',
           })
           .select()
           .single();
         if (error) throw error;
         setEmpresas(prev => [dbToApp(data as DbEmpresa), ...prev]);
-        toast.success('Empresa adicionada ao quadro!');
+        toast.success('Empresa adicionada às "Empresas Soltas"!');
       }
       setFormOpen(false);
       setDuplicidade(null);
@@ -274,10 +315,33 @@ export default function Prospeccao() {
     }
   };
 
+  // ── Mover empresa entre divisões (drag-and-drop ou botão) ──
+  const moverPara = async (e: EmpresaProspecacao, status: ProspecacaoStatus) => {
+    if ((e.status || 'solta') === status) { setDragId(null); return; }
+    // Otimista
+    setEmpresas(prev => prev.map(x => x.id === e.id ? { ...x, status } : x));
+    setDragId(null);
+    try {
+      const patch: Partial<Record<string, unknown>> = { status };
+      if (status !== 'solta') {
+        // Ao sair de "Empresas Soltas", consideramos que foi consultada
+        patch.ligou = true;
+        patch.nao_atendeu = false;
+      }
+      const { error } = await supabase
+        .from('prospeccao_empresas')
+        .update(patch)
+        .eq('id', e.id);
+      if (error) throw error;
+    } catch (err: unknown) {
+      // Reverte
+      setEmpresas(prev => prev.map(x => x.id === e.id ? { ...x, status: e.status } : x));
+      const msg = err instanceof Error ? err.message : 'Erro ao mover';
+      toast.error('Erro ao mover empresa: ' + msg);
+    }
+  };
+
   const registrarLigacao = (e: EmpresaProspecacao) => {
-    // Vai para a página de Leads com os dados da empresa preenchidos.
-    // A empresa só some do quadro de prospecção quando o lead for de fato criado.
-    // Se o usuário cancelar, a empresa continua aqui.
     navigate('/leads', {
       state: {
         prospeccao: {
@@ -293,7 +357,6 @@ export default function Prospeccao() {
 
   const marcarNaoAtendeu = async (e: EmpresaProspecacao) => {
     const novasTentativas = e.tentativas + 1;
-    // Otimista
     setEmpresas(prev => prev.map(x => x.id === e.id
       ? { ...x, naoAtendeu: true, tentativas: novasTentativas, ligou: false }
       : x
@@ -308,7 +371,6 @@ export default function Prospeccao() {
         description: 'A empresa continua no quadro para você tentar de novo depois.',
       });
     } catch (err: unknown) {
-      // Reverte
       setEmpresas(prev => prev.map(x => x.id === e.id
         ? { ...x, naoAtendeu: e.naoAtendeu, tentativas: e.tentativas, ligou: e.ligou }
         : x
@@ -337,7 +399,6 @@ export default function Prospeccao() {
       const margin = 14;
       let y = 20;
 
-      // Cabeçalho
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(16);
       doc.text('Quadro de Prospecção Pessoal', margin, y);
@@ -346,7 +407,7 @@ export default function Prospeccao() {
       doc.setFontSize(10);
       doc.setTextColor(110);
       doc.text(
-        `Responsável: ${currentUser?.name || '—'}  |  Total: ${empresas.length} empresa(s)  |  Já ligou: ${totalLigaram}  |  Não atendeu: ${totalNaoAtendeu}  |  Gerado em: ${new Date().toLocaleDateString('pt-BR')}`,
+        `Responsável: ${currentUser?.name || '—'}  |  Total: ${empresas.length} empresa(s)  |  Consultadas: ${totalConsultadas}  |  Ativas: ${totalAtivas}  |  Gerado em: ${new Date().toLocaleDateString('pt-BR')}`,
         margin, y
       );
       y += 4;
@@ -355,59 +416,53 @@ export default function Prospeccao() {
       y += 8;
       doc.setTextColor(0);
 
+      const grupos: { titulo: string; items: EmpresaProspecacao[] }[] = [
+        { titulo: 'Empresas Soltas', items: empresas.filter(e => (e.status || 'solta') === 'solta') },
+        { titulo: 'Sem Cadastro', items: empresas.filter(e => e.status === 'sem_cadastro') },
+        { titulo: 'Inativas', items: empresas.filter(e => e.status === 'inativa') },
+        { titulo: 'Ativas', items: empresas.filter(e => e.status === 'ativa') },
+      ];
+
       doc.setFontSize(10);
-
-      empresas.forEach((e, i) => {
-        // Quebra de página
-        if (y > pageH - 40) {
-          doc.addPage();
-          y = 20;
-        }
-
-        const num = `${i + 1}.`;
+      grupos.forEach(grupo => {
+        if (grupo.items.length === 0) return;
+        if (y > pageH - 30) { doc.addPage(); y = 20; }
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(12);
-        doc.text(`${num} ${e.nomeEmpresa}`, margin, y);
-        // Status à direita
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9);
-        const statusTxt = e.ligou
-          ? '✔ JÁ LIGOU'
-          : e.naoAtendeu
-          ? `✗ NAO ATENDEU (${e.tentativas}x)`
-          : '○ Pendente';
-        doc.setTextColor(e.ligou ? 22 : e.naoAtendeu ? 180 : 150);
-        doc.text(statusTxt, pageW - margin - 45, y);
+        doc.setTextColor(60);
+        doc.text(`${grupo.titulo} (${grupo.items.length})`, margin, y);
         doc.setTextColor(0);
         y += 6;
-
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(10);
-        const linhas: { label: string; valor: string }[] = [
-          { label: 'CNPJ', valor: e.cnpj || '—' },
-          { label: 'Telefone', valor: e.telefone || '—' },
-          { label: 'Site', valor: e.site || '—' },
-        ];
-        linhas.forEach(l => {
-          if (y > pageH - 20) { doc.addPage(); y = 20; }
-          doc.setTextColor(120);
-          doc.text(`${l.label}:`, margin + 4, y);
-          doc.setTextColor(0);
-          // Valor truncado para caber na linha
-          const valor = doc.splitTextToSize(l.valor, pageW - margin * 2 - 30)[0];
-          doc.text(valor, margin + 30, y);
-          y += 5.5;
-        });
 
-        y += 3;
-        if (i < empresas.length - 1) {
-          doc.setDrawColor(235);
-          doc.line(margin, y, pageW - margin, y);
-          y += 6;
-        }
+        grupo.items.forEach((e, i) => {
+          if (y > pageH - 40) { doc.addPage(); y = 20; }
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(11);
+          doc.text(`${i + 1}. ${e.nomeEmpresa}`, margin, y);
+          y += 5;
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9);
+          const linhas: { label: string; valor: string }[] = [
+            { label: 'CNPJ', valor: e.cnpj || '—' },
+            { label: 'Telefone', valor: e.telefone || '—' },
+            { label: 'Site', valor: e.site || '—' },
+          ];
+          linhas.forEach(l => {
+            if (y > pageH - 20) { doc.addPage(); y = 20; }
+            doc.setTextColor(120);
+            doc.text(`${l.label}:`, margin + 4, y);
+            doc.setTextColor(0);
+            const valor = doc.splitTextToSize(l.valor, pageW - margin * 2 - 30)[0];
+            doc.text(valor, margin + 30, y);
+            y += 5;
+          });
+          y += 3;
+        });
+        y += 4;
       });
 
-      // Rodapé na última página
       const roda = `Quadro de Prospecção — ${currentUser?.name || ''}`;
       doc.setFontSize(8);
       doc.setTextColor(150);
@@ -419,6 +474,157 @@ export default function Prospeccao() {
       const msg = err instanceof Error ? err.message : 'Erro ao gerar PDF';
       toast.error('Erro ao exportar PDF: ' + msg);
     }
+  };
+
+  // ── Card reutilizável ──
+  const renderCard = (e: EmpresaProspecacao) => {
+    const status = e.status || 'solta';
+    const naoSolta = status !== 'solta';
+    return (
+      <Card
+        key={e.id}
+        draggable
+        onDragStart={() => setDragId(e.id)}
+        className={cn(
+          "group relative overflow-hidden transition-all hover:shadow-md cursor-grab active:cursor-grabbing",
+          status === 'ativa' && "border-emerald-400 dark:border-emerald-600",
+          status === 'inativa' && "border-amber-400 dark:border-amber-600",
+          status === 'sem_cadastro' && "border-blue-400 dark:border-blue-600",
+          e.naoAtendeu && !naoSolta && "border-amber-400 dark:border-amber-500"
+        )}
+      >
+        {naoSolta ? (
+          <div className={cn(
+            "absolute top-0 left-0 bottom-0 w-1",
+            status === 'ativa' ? "bg-emerald-500"
+            : status === 'inativa' ? "bg-amber-500"
+            : "bg-blue-500"
+          )} />
+        ) : e.naoAtendeu ? (
+          <div className="absolute top-0 left-0 bottom-0 w-1 bg-amber-500" />
+        ) : null}
+        <CardContent className="p-3 pl-4 space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2 min-w-0">
+              <div className={cn(
+                "w-7 h-7 rounded-lg flex items-center justify-center shrink-0",
+                naoSolta
+                  ? status === 'ativa' ? "bg-emerald-500/15"
+                  : status === 'inativa' ? "bg-amber-500/15"
+                  : "bg-blue-500/15"
+                  : "bg-primary/10"
+              )}>
+                <Building2 className={cn(
+                  "w-3.5 h-3.5",
+                  naoSolta
+                    ? status === 'ativa' ? "text-emerald-600 dark:text-emerald-400"
+                    : status === 'inativa' ? "text-amber-600 dark:text-amber-400"
+                    : "text-blue-600 dark:text-blue-400"
+                    : "text-primary"
+                )} />
+              </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-xs text-foreground leading-tight break-words">
+                  {e.nomeEmpresa}
+                </p>
+                {e.criadoEm && (
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    {new Date(e.criadoEm + 'T00:00:00').toLocaleDateString('pt-BR')}
+                  </p>
+                )}
+              </div>
+            </div>
+            {!naoSolta && e.naoAtendeu && (
+              <Badge className="bg-amber-500 text-white hover:bg-amber-500 shrink-0 text-[10px] px-1.5">
+                <PhoneOff className="w-2.5 h-2.5 mr-0.5" /> {e.tentativas}x
+              </Badge>
+            )}
+          </div>
+
+          <div className="space-y-1 text-[11px]">
+            <div className="flex items-center gap-1.5 text-muted-foreground min-w-0">
+              <span className="font-medium text-foreground/70 w-12 shrink-0">CNPJ</span>
+              <span className="truncate">{e.cnpj || '—'}</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <Phone className="w-2.5 h-2.5 shrink-0" />
+              <span className="font-medium text-foreground/70 w-8 shrink-0">Tel</span>
+              <span className="truncate">{e.telefone || '—'}</span>
+            </div>
+            <div className="flex items-center gap-1.5 text-muted-foreground min-w-0">
+              <Globe className="w-2.5 h-2.5 shrink-0" />
+              <span className="font-medium text-foreground/70 w-8 shrink-0">Site</span>
+              {e.site ? (
+                <a
+                  href={normalizarSite(e.site)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary hover:underline truncate flex items-center gap-0.5"
+                  onClick={ev => ev.stopPropagation()}
+                >
+                  <span className="truncate">{e.site}</span>
+                  <ExternalLink className="w-2 h-2 shrink-0" />
+                </a>
+              ) : (
+                <span>—</span>
+              )}
+            </div>
+          </div>
+
+          {/* Ações */}
+          <div className="space-y-1.5 pt-2 border-t border-border">
+            <button
+              onClick={() => registrarLigacao(e)}
+              title="Registrar ligação e criar um lead para esta empresa"
+              className={cn(
+                "w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all border",
+                "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
+              )}
+            >
+              <PhoneCall className="w-3 h-3" />
+              Registrar ligação
+            </button>
+            <div className="flex items-center gap-1.5">
+              {!naoSolta && (
+                <button
+                  onClick={() => marcarNaoAtendeu(e)}
+                  title={e.naoAtendeu ? `Não atendeu ${e.tentativas}x — clique para somar mais uma tentativa` : 'Marcar que não atendeu'}
+                  className={cn(
+                    "flex items-center justify-center gap-1 flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-all border",
+                    e.naoAtendeu
+                      ? "bg-amber-500 text-white border-amber-500 hover:bg-amber-600"
+                      : "bg-background text-muted-foreground border-border hover:border-amber-400 hover:text-amber-600"
+                  )}
+                >
+                  <PhoneOff className="w-3 h-3" />
+                  {e.naoAtendeu ? `${e.tentativas}x` : 'Não atendeu'}
+                </button>
+              )}
+              <button
+                onClick={() => abrirEditar(e)}
+                title="Editar"
+                className="w-7 h-7 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              >
+                <Edit className="w-3 h-3" />
+              </button>
+              <button
+                onClick={() => excluir(e)}
+                title="Excluir"
+                className="w-7 h-7 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+              >
+                <Trash2 className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const handleDrop = (status: ProspecacaoStatus) => {
+    if (!dragId) return;
+    const emp = empresas.find(e => e.id === dragId);
+    if (emp) moverPara(emp, status);
   };
 
   return (
@@ -433,8 +639,9 @@ export default function Prospeccao() {
             </h1>
             <p className="text-muted-foreground text-xs mt-0.5">
               {empresas.length} empresa{empresas.length !== 1 ? 's' : ''} no quadro
-              {totalLigaram > 0 && ` · ${totalLigaram} já contata${totalLigaram > 1 ? 'das' : 'da'}`}
-              {totalNaoAtendeu > 0 && ` · ${totalNaoAtendeu} não atende${totalNaoAtendeu > 1 ? 'ram' : 'u'}`}
+              {soltas.length > 0 && ` · ${soltas.length} solta${soltas.length > 1 ? 's' : ''}`}
+              {totalConsultadas > 0 && ` · ${totalConsultadas} consultada${totalConsultadas > 1 ? 's' : ''}`}
+              {totalAtivas > 0 && ` · ${totalAtivas} ativa${totalAtivas > 1 ? 's' : ''}`}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -466,189 +673,140 @@ export default function Prospeccao() {
               </button>
             )}
           </div>
-          {totalLigaram > 0 && (
-            <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20">
-              <PhoneCall className="w-3 h-3 mr-1" /> {totalLigaram} ligação{totalLigaram > 1 ? 'ns' : ''}
-            </Badge>
-          )}
-          {totalNaoAtendeu > 0 && (
-            <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20">
-              <PhoneOff className="w-3 h-3 mr-1" /> {totalNaoAtendeu} não atendeu
-            </Badge>
-          )}
+          <span className="text-[11px] text-muted-foreground hidden md:inline">
+            Arraste os cards entre as divisões
+          </span>
         </div>
       </div>
 
-      {/* Quadro */}
-      <ScrollArea className="flex-1">
-        <div className="p-6">
+      {/* Quadro rolável */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-6">
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[1, 2, 3].map(i => (
-                <div key={i} className="h-44 rounded-xl bg-muted animate-pulse" />
-              ))}
-            </div>
-          ) : filtradas.length === 0 ? (
-            <Card className="border-dashed">
-              <CardContent className="p-12 text-center">
-                <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
-                  <Building2 className="w-7 h-7 text-primary" />
+            <>
+              <div>
+                <div className="h-7 w-48 bg-muted animate-pulse rounded mb-3" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[1, 2, 3, 4].map(i => (
+                    <div key={i} className="h-40 rounded-xl bg-muted animate-pulse" />
+                  ))}
                 </div>
-                <h3 className="text-base font-semibold text-foreground">
-                  {search ? 'Nenhuma empresa encontrada' : 'Seu quadro está vazio'}
-                </h3>
-                <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
-                  {search
-                    ? 'Tente outro termo de busca.'
-                    : 'Comece adicionando empresas que você quer prospectar. Clique em "Nova empresa".'}
-                </p>
-                {!search && (
-                  <Button size="sm" className="mt-4" onClick={abrirNovo}>
-                    <Plus className="w-4 h-4 mr-1.5" /> Adicionar empresa
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
+              </div>
+            </>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filtradas.map(e => (
-                <Card
-                  key={e.id}
-                  className={cn(
-                    "group relative overflow-hidden transition-all hover:shadow-md",
-                    e.ligou && "border-emerald-400 dark:border-emerald-600"
-                  )}
-                >
-                  {/* Faixa lateral colorida conforme status */}
-                  {e.ligou ? (
-                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-emerald-500" />
-                  ) : e.naoAtendeu ? (
-                    <div className="absolute top-0 left-0 bottom-0 w-1 bg-amber-500" />
-                  ) : null}
-                  <CardContent className="p-4 pl-5 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2 min-w-0">
-                        <div className={cn(
-                          "w-8 h-8 rounded-lg flex items-center justify-center shrink-0",
-                          e.ligou
-                            ? "bg-emerald-500/15"
-                            : e.naoAtendeu
-                            ? "bg-amber-500/15"
-                            : "bg-primary/10"
-                        )}>
-                          <Building2 className={cn(
-                            "w-4 h-4",
-                            e.ligou
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : e.naoAtendeu
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-primary"
-                          )} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-semibold text-sm text-foreground leading-tight break-words">
-                            {e.nomeEmpresa}
-                          </p>
-                          {e.criadoEm && (
-                            <p className="text-[11px] text-muted-foreground mt-0.5">
-                              Adicionada em {new Date(e.criadoEm + 'T00:00:00').toLocaleDateString('pt-BR')}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      {e.ligou ? (
-                        <Badge className="bg-emerald-500 text-white hover:bg-emerald-500 shrink-0">
-                          <PhoneCall className="w-3 h-3 mr-1" /> Ligou
-                        </Badge>
-                      ) : e.naoAtendeu ? (
-                        <Badge className="bg-amber-500 text-white hover:bg-amber-500 shrink-0">
-                          <PhoneOff className="w-3 h-3 mr-1" /> {e.tentativas}x
-                        </Badge>
-                      ) : null}
+            <>
+              {/* ── Empresas Soltas (faixa superior, largura total) ── */}
+              <section
+                onDragOver={e => e.preventDefault()}
+                onDrop={() => handleDrop('solta')}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center">
+                      <Inbox className="w-4 h-4 text-primary" />
                     </div>
-
-                    <div className="space-y-1.5 text-xs">
-                      <div className="flex items-center gap-1.5 text-muted-foreground">
-                        <span className="font-medium text-foreground/70 w-14 shrink-0">CNPJ</span>
-                        <span className="truncate">{e.cnpj || '—'}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-muted-foreground">
-                        <Phone className="w-3 h-3 shrink-0" />
-                        <span className="font-medium text-foreground/70 w-10 shrink-0">Tel</span>
-                        <span className="truncate">{e.telefone || '—'}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-muted-foreground min-w-0">
-                        <Globe className="w-3 h-3 shrink-0" />
-                        <span className="font-medium text-foreground/70 w-10 shrink-0">Site</span>
-                        {e.site ? (
-                          <a
-                            href={normalizarSite(e.site)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-primary hover:underline truncate flex items-center gap-0.5"
-                            onClick={ev => ev.stopPropagation()}
-                          >
-                            <span className="truncate">{e.site}</span>
-                            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
-                          </a>
-                        ) : (
-                          <span>—</span>
-                        )}
-                      </div>
+                    <div>
+                      <h2 className="text-sm font-bold text-foreground">Empresas Soltas</h2>
+                      <p className="text-[11px] text-muted-foreground leading-tight">
+                        Adicionadas e ainda não consultadas
+                      </p>
                     </div>
+                  </div>
+                  <span className="text-xs bg-primary/10 text-primary rounded-full px-2 py-0.5 font-bold">
+                    {soltas.length}
+                  </span>
+                </div>
 
-                    {/* Ações */}
-                    <div className="space-y-2 pt-2 border-t border-border">
-                      <button
-                        onClick={() => registrarLigacao(e)}
-                        title="Registrar ligação e criar um lead para esta empresa"
-                        className={cn(
-                          "w-full flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all border",
-                          e.ligou
-                            ? "bg-emerald-500 text-white border-emerald-500 hover:bg-emerald-600"
-                            : "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
-                        )}
+                {soltas.length === 0 ? (
+                  <div
+                    className={cn(
+                      "rounded-xl border-2 border-dashed border-border p-8 text-center transition-colors",
+                      dragId && "border-primary/50 bg-primary/5"
+                    )}
+                  >
+                    <Building2 className="w-7 h-7 text-muted-foreground/50 mx-auto mb-2" />
+                    <p className="text-xs text-muted-foreground">
+                      {search ? 'Nenhuma empresa solta encontrada' : 'Nenhuma empresa solta — clique em "Nova empresa" para começar'}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    {soltas.map(renderCard)}
+                  </div>
+                )}
+              </section>
+
+              {/* ── 3 divisões lado a lado: Sem Cadastro | Inativas | Ativas ── */}
+              <section>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                  {DIVISOES.map(div => {
+                    const Icon = div.icon;
+                    const lista = porStatus(div.id);
+                    return (
+                      <div
+                        key={div.id}
+                        className="flex flex-col rounded-xl overflow-hidden border border-border"
+                        onDragOver={e => e.preventDefault()}
+                        onDrop={() => handleDrop(div.id)}
                       >
-                        <PhoneCall className="w-3.5 h-3.5" />
-                        Registrar ligação
-                      </button>
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => marcarNaoAtendeu(e)}
-                          title={e.naoAtendeu ? `Não atendeu ${e.tentativas}x — clique para somar mais uma tentativa` : 'Marcar que não atendeu'}
-                          className={cn(
-                            "flex items-center justify-center gap-1.5 flex-1 py-2 rounded-lg text-xs font-semibold transition-all border",
-                            e.naoAtendeu
-                              ? "bg-amber-500 text-white border-amber-500 hover:bg-amber-600"
-                              : "bg-background text-muted-foreground border-border hover:border-amber-400 hover:text-amber-600"
+                        {/* Cabeçalho */}
+                        <div className={cn("px-3 py-2.5 flex items-center justify-between", div.headerColor)}>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Icon className={cn("w-4 h-4 shrink-0", div.accent)} />
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-foreground truncate">{div.label}</p>
+                              <p className="text-[10px] text-muted-foreground leading-tight">{div.desc}</p>
+                            </div>
+                          </div>
+                          <span className="text-xs bg-background/60 rounded-full px-1.5 py-0.5 font-bold shrink-0 ml-1">
+                            {lista.length}
+                          </span>
+                        </div>
+
+                        {/* Corpo */}
+                        <div className={cn(
+                          "flex-1 p-2 space-y-2 min-h-32 transition-colors",
+                          div.bodyColor,
+                          dragId && "ring-1 ring-inset ring-primary/30"
+                        )}>
+                          {lista.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center py-8 text-center">
+                              <Icon className="w-5 h-5 text-muted-foreground/40 mb-1.5" />
+                              <p className="text-[11px] text-muted-foreground">
+                                Arraste aqui uma empresa
+                              </p>
+                            </div>
+                          ) : (
+                            lista.map(renderCard)
                           )}
-                        >
-                          <PhoneOff className="w-3.5 h-3.5" />
-                          {e.naoAtendeu ? `Não atendeu (${e.tentativas}x)` : 'Não atendeu'}
-                        </button>
-                        <button
-                          onClick={() => abrirEditar(e)}
-                          title="Editar"
-                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => excluir(e)}
-                          title="Excluir"
-                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        </div>
                       </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Resumo vazio */}
+              {!loading && empresas.length === 0 && (
+                <Card className="border-dashed mt-2">
+                  <CardContent className="p-10 text-center">
+                    <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
+                      <Building2 className="w-7 h-7 text-primary" />
                     </div>
+                    <h3 className="text-base font-semibold text-foreground">Seu quadro está vazio</h3>
+                    <p className="text-sm text-muted-foreground mt-1 max-w-sm mx-auto">
+                      Comece adicionando empresas que você quer prospectar. Elas entram em "Empresas Soltas".
+                    </p>
+                    <Button size="sm" className="mt-4" onClick={abrirNovo}>
+                      <Plus className="w-4 h-4 mr-1.5" /> Adicionar empresa
+                    </Button>
                   </CardContent>
                 </Card>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </div>
-      </ScrollArea>
+      </div>
 
       {/* Dialog Nova / Editar empresa */}
       <Dialog open={formOpen} onOpenChange={(open) => { if (!open) setDuplicidade(null); setFormOpen(open); }}>
@@ -698,7 +856,6 @@ export default function Prospeccao() {
               />
             </div>
 
-            {/* Aviso de duplicidade (checa no banco de todos os usuários) */}
             {checando ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground px-1">
                 <span className="inline-block w-3 h-3 border-2 border-muted-foreground/40 border-t-transparent rounded-full animate-spin" />
