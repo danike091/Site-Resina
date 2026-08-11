@@ -8,6 +8,7 @@ import { EmpresaProspecacao, ProspecacaoStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -16,7 +17,7 @@ import {
 import {
   Plus, FileText, Phone, PhoneOff, Building2, Globe, Trash2, Edit,
   PhoneCall, Target, Search, X, ExternalLink, AlertTriangle,
-  Inbox, UserMinus, UserCheck,
+  Inbox, UserMinus, UserCheck, ClipboardPaste, Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { jsPDF } from 'jspdf';
@@ -85,7 +86,7 @@ const DIVISOES: Divisao[] = [
   {
     id: 'ativa',
     label: 'Ativas',
-    desc: 'Consultadas e ativas',
+    desc: 'Consultadas e ativas (global)',
     headerColor: 'bg-emerald-200 dark:bg-emerald-900',
     bodyColor: 'bg-emerald-50 dark:bg-emerald-950',
     icon: UserCheck,
@@ -94,7 +95,7 @@ const DIVISOES: Divisao[] = [
 ];
 
 export default function Prospeccao() {
-  const { currentUser } = useApp();
+  const { currentUser, data } = useApp();
   const navigate = useNavigate();
   const [empresas, setEmpresas] = useState<EmpresaProspecacao[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,21 +107,42 @@ export default function Prospeccao() {
   const [duplicidade, setDuplicidade] = useState<{ nomeEmpresa: string; mesmaPessoa: boolean; campo: string } | null>(null);
   const [checando, setChecando] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importProcessing, setImportProcessing] = useState(false);
+
+  const nomeVendedor = (id: string) => data.users.find(u => u.id === id)?.name || 'Outro vendedor';
 
   const carregar = useCallback(async () => {
     if (!currentUser) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('prospeccao_empresas')
-        .select('*')
-        .eq('usuario_id', currentUser.id)
-        .order('criado_em', { ascending: false });
-      if (error) {
-        toast.error('Erro ao carregar empresas: ' + error.message);
+      // Minhas empresas (qualquer status) + todas as ATIVAS globais (de outros vendedores)
+      const [mineRes, ativasRes] = await Promise.all([
+        supabase
+          .from('prospeccao_empresas')
+          .select('*')
+          .eq('usuario_id', currentUser.id)
+          .order('criado_em', { ascending: false }),
+        supabase
+          .from('prospeccao_empresas')
+          .select('*')
+          .eq('status', 'ativa')
+          .order('criado_em', { ascending: false }),
+      ]);
+      if (mineRes.error) {
+        toast.error('Erro ao carregar empresas: ' + mineRes.error.message);
         return;
       }
-      setEmpresas((data || []).map(r => dbToApp(r as DbEmpresa)));
+      if (ativasRes.error) {
+        toast.error('Erro ao carregar ativas: ' + ativasRes.error.message);
+        return;
+      }
+      // Merge deduplicando por id (minhas empresas têm prioridade)
+      const map = new Map<string, DbEmpresa>();
+      (ativasRes.data || []).forEach(r => map.set(r.id, r as DbEmpresa));
+      (mineRes.data || []).forEach(r => map.set(r.id, r as DbEmpresa));
+      setEmpresas(Array.from(map.values()).map(r => dbToApp(r)));
     } catch (err) {
       toast.error('Erro ao carregar empresas');
     } finally {
@@ -381,6 +403,122 @@ export default function Prospeccao() {
     }
   };
 
+  // ── Importar Resultado ──
+  // Reconhece o status em um texto (ordem importa: sem_cadastro e inativa antes de ativa)
+  const detectarStatus = (s: string): ProspecacaoStatus | null => {
+    if (/sem\s*cadastro/i.test(s)) return 'sem_cadastro';
+    if (/inativa|inativo/i.test(s)) return 'inativa';
+    if (/ativa|ativo/i.test(s)) return 'ativa';
+    return null;
+  };
+
+  interface LinhaImportada {
+    raw: string;
+    nome: string;
+    status: ProspecacaoStatus | null;
+  }
+
+  const parseImport = (text: string): LinhaImportada[] =>
+    text.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(line => {
+      // Tenta separador: " - ", " – ", " — ", ":"
+      const m = line.match(/^(.*?)\s*[-–—:]\s*([^-–—]+)$/);
+      if (m) {
+        const s = detectarStatus(m[2]);
+        if (s && m[1].trim()) return { raw: line, nome: m[1].trim(), status: s };
+      }
+      // Sem separador: detecta status em qualquer lugar e remove
+      const s = detectarStatus(line);
+      if (s) {
+        const nome = line
+          .replace(/sem\s*cadastro/i, '')
+          .replace(/inativa|inativo/i, '')
+          .replace(/\bativa\b|\bativo\b/i, '')
+          .replace(/[-–—:]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (nome) return { raw: line, nome, status: s };
+      }
+      return { raw: line, nome: line, status: null };
+    });
+
+  const parsedImport = parseImport(importText);
+  const importValidos = parsedImport.filter(p => p.nome && p.status);
+  const importInvalidos = parsedImport.filter(p => !p.status);
+  const importResumo = {
+    ativa: importValidos.filter(p => p.status === 'ativa').length,
+    inativa: importValidos.filter(p => p.status === 'inativa').length,
+    sem_cadastro: importValidos.filter(p => p.status === 'sem_cadastro').length,
+  };
+
+  const abrirImport = () => {
+    setImportText('');
+    setImportOpen(true);
+  };
+
+  const confirmarImportacao = async () => {
+    if (!currentUser) return;
+    const validos = importValidos;
+    if (validos.length === 0) {
+      toast.error('Nenhuma linha válida.', {
+        description: 'Use o formato: Empresa - Ativa / Inativa / Sem Cadastro',
+      });
+      return;
+    }
+    setImportProcessing(true);
+    let criadas = 0, atualizadas = 0, ignoradas = 0;
+    try {
+      for (const p of validos) {
+        const nomeNorm = normalizar(p.nome);
+        // Procura entre as MINHAS empresas pelo nome normalizado
+        const minha = empresas.find(
+          e => e.usuarioId === currentUser.id && normalizar(e.nomeEmpresa) === nomeNorm
+        );
+        if (minha) {
+          if ((minha.status || 'solta') === p.status) { ignoradas++; continue; }
+          const { error } = await supabase
+            .from('prospeccao_empresas')
+            .update({ status: p.status, ligou: true, nao_atendeu: false })
+            .eq('id', minha.id);
+          if (error) throw error;
+          atualizadas++;
+        } else {
+          if (p.status === 'ativa') {
+            // Ativa é global: se já existe como ativa (de outro vendedor), não duplica
+            const { data: existAtiva } = await supabase
+              .from('prospeccao_empresas')
+              .select('id, nome_empresa')
+              .eq('status', 'ativa')
+              .ilike('nome_empresa', `%${p.nome.replace(/%/g, '\\%')}%`);
+            const jaExiste = (existAtiva || []).some(r => normalizar(r.nome_empresa) === nomeNorm);
+            if (jaExiste) { ignoradas++; continue; }
+          }
+          const { error } = await supabase
+            .from('prospeccao_empresas')
+            .insert({
+              usuario_id: currentUser.id,
+              nome_empresa: p.nome,
+              status: p.status,
+              ligou: true,
+              nao_atendeu: false,
+            });
+          if (error) throw error;
+          criadas++;
+        }
+      }
+      toast.success('Importação concluída!', {
+        description: `${criadas} adicionada(s) · ${atualizadas} atualizada(s) · ${ignoradas} sem alteração.`,
+      });
+      setImportOpen(false);
+      setImportText('');
+      await carregar();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao importar';
+      toast.error('Erro ao importar: ' + msg);
+    } finally {
+      setImportProcessing(false);
+    }
+  };
+
   const normalizarSite = (site: string) => {
     if (!site.trim()) return '';
     return site.startsWith('http://') || site.startsWith('https://')
@@ -481,13 +619,16 @@ export default function Prospeccao() {
   const renderCard = (e: EmpresaProspecacao) => {
     const status = e.status || 'solta';
     const naoSolta = status !== 'solta';
+    const isMine = !!currentUser && e.usuarioId === currentUser.id;
+    const isGlobalAtiva = !isMine && status === 'ativa';
     return (
       <Card
         key={e.id}
-        draggable
-        onDragStart={() => setDragId(e.id)}
+        draggable={isMine}
+        onDragStart={() => { if (isMine) setDragId(e.id); }}
         className={cn(
-          "group relative overflow-hidden transition-all hover:shadow-md cursor-grab active:cursor-grabbing",
+          "group relative overflow-hidden transition-all hover:shadow-md",
+          isMine ? "cursor-grab active:cursor-grabbing" : "cursor-default",
           status === 'ativa' && "border-emerald-400 dark:border-emerald-600",
           status === 'inativa' && "border-amber-400 dark:border-amber-600",
           status === 'sem_cadastro' && "border-blue-400 dark:border-blue-600",
@@ -528,18 +669,26 @@ export default function Prospeccao() {
                 <p className="font-semibold text-xs text-foreground leading-tight break-words">
                   {e.nomeEmpresa}
                 </p>
-                {e.criadoEm && (
+                {isGlobalAtiva ? (
+                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-1">
+                    <Users className="w-2.5 h-2.5" /> por {nomeVendedor(e.usuarioId)}
+                  </p>
+                ) : e.criadoEm ? (
                   <p className="text-[10px] text-muted-foreground mt-0.5">
                     {new Date(e.criadoEm + 'T00:00:00').toLocaleDateString('pt-BR')}
                   </p>
-                )}
+                ) : null}
               </div>
             </div>
-            {!naoSolta && e.naoAtendeu && (
+            {isGlobalAtiva ? (
+              <Badge className="bg-emerald-500 text-white hover:bg-emerald-500 shrink-0 text-[10px] px-1.5 gap-0.5">
+                <Users className="w-2.5 h-2.5" /> Global
+              </Badge>
+            ) : !naoSolta && e.naoAtendeu ? (
               <Badge className="bg-amber-500 text-white hover:bg-amber-500 shrink-0 text-[10px] px-1.5">
                 <PhoneOff className="w-2.5 h-2.5 mr-0.5" /> {e.tentativas}x
               </Badge>
-            )}
+            ) : null}
           </div>
 
           <div className="space-y-1 text-[11px]">
@@ -586,7 +735,7 @@ export default function Prospeccao() {
               Registrar ligação
             </button>
             <div className="flex items-center gap-1.5">
-              {!naoSolta && (
+              {!naoSolta && isMine && (
                 <button
                   onClick={() => marcarNaoAtendeu(e)}
                   title={e.naoAtendeu ? `Não atendeu ${e.tentativas}x — clique para somar mais uma tentativa` : 'Marcar que não atendeu'}
@@ -601,20 +750,28 @@ export default function Prospeccao() {
                   {e.naoAtendeu ? `${e.tentativas}x` : 'Não atendeu'}
                 </button>
               )}
-              <button
-                onClick={() => abrirEditar(e)}
-                title="Editar"
-                className="w-7 h-7 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-              >
-                <Edit className="w-3 h-3" />
-              </button>
-              <button
-                onClick={() => excluir(e)}
-                title="Excluir"
-                className="w-7 h-7 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-              >
-                <Trash2 className="w-3 h-3" />
-              </button>
+              {isMine ? (
+                <>
+                  <button
+                    onClick={() => abrirEditar(e)}
+                    title="Editar"
+                    className="w-7 h-7 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                  >
+                    <Edit className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() => excluir(e)}
+                    title="Excluir"
+                    className="w-7 h-7 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </>
+              ) : (
+                <span className="flex-1 text-center text-[10px] text-muted-foreground italic">
+                  Ativa global — visível para todos
+                </span>
+              )}
             </div>
           </div>
         </CardContent>
@@ -646,6 +803,9 @@ export default function Prospeccao() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={abrirImport}>
+              <ClipboardPaste className="w-4 h-4 mr-1.5" /> Importar Resultado
+            </Button>
             <Button variant="outline" size="sm" onClick={exportarPDF}>
               <FileText className="w-4 h-4 mr-1.5" /> Exportar PDF
             </Button>
@@ -885,6 +1045,79 @@ export default function Prospeccao() {
             <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
             <Button onClick={salvar} disabled={!!duplicidade || checando}>
               {isEditing ? 'Salvar alterações' : 'Adicionar ao quadro'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog Importar Resultado */}
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ClipboardPaste className="w-5 h-5 text-primary" />
+              Importar Resultado
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Cole uma lista com o nome da empresa e o status, separados por traço. Exemplo:
+            </p>
+            <pre className="text-[11px] bg-muted rounded-lg p-2.5 text-muted-foreground overflow-x-auto">
+{`Empresa A - Ativa
+Empresa B - Inativa
+Empresa C - Sem Cadastro`}
+            </pre>
+            <Textarea
+              value={importText}
+              onChange={ev => setImportText(ev.target.value)}
+              placeholder="Cole sua lista aqui..."
+              rows={7}
+              className="text-xs"
+              autoFocus
+            />
+
+            {importText.trim() && (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  <Badge className="bg-emerald-500 text-white hover:bg-emerald-500">
+                    <Users className="w-2.5 h-2.5 mr-0.5" /> {importResumo.ativa} Ativas (global)
+                  </Badge>
+                  <Badge className="bg-amber-500 text-white hover:bg-amber-500">
+                    <UserMinus className="w-2.5 h-2.5 mr-0.5" /> {importResumo.inativa} Inativas
+                  </Badge>
+                  <Badge className="bg-blue-500 text-white hover:bg-blue-500">
+                    <Inbox className="w-2.5 h-2.5 mr-0.5" /> {importResumo.sem_cadastro} Sem Cadastro
+                  </Badge>
+                  {importInvalidos.length > 0 && (
+                    <Badge variant="destructive">
+                      <AlertTriangle className="w-2.5 h-2.5 mr-0.5" /> {importInvalidos.length} não reconhecida(s)
+                    </Badge>
+                  )}
+                </div>
+                {importInvalidos.length > 0 && (
+                  <div className="text-[10px] text-destructive/80 bg-destructive/5 rounded-md p-2">
+                    Não reconheci o status em: {importInvalidos.map(p => `"${p.raw}"`).join(', ')}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="text-[10px] text-muted-foreground bg-muted/50 rounded-md p-2.5 leading-relaxed">
+              <strong>Como funciona:</strong> as <strong>Ativas</strong> viram globais (todos os vendedores veem).
+              As <strong>Inativas</strong> e <strong>Sem Cadastro</strong> ficam no seu quadro.
+              Empresas que você já tem são atualizadas; nomes repetidos não são duplicados.
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setImportOpen(false)} disabled={importProcessing}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={confirmarImportacao}
+              disabled={importProcessing || importValidos.length === 0}
+            >
+              {importProcessing ? 'Importando...' : `Confirmar e atualizar (${importValidos.length})`}
             </Button>
           </DialogFooter>
         </DialogContent>
