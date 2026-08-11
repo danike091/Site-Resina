@@ -6,7 +6,7 @@ import {
   Target, Users, ShoppingCart, BarChart3,
   LogOut, Menu, X, Bell, ChevronRight, MapPin,
   Clock, AlertTriangle, Building2, CalendarClock, BookOpen,
-  Umbrella, FileText, CircleDollarSign
+  Umbrella, FileText, CircleDollarSign, Telescope
 } from 'lucide-react';
 import GastosModal from '@/components/GastosModal';
 import { cn } from '@/lib/utils';
@@ -19,6 +19,7 @@ const navItems = [
   { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
   { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
   { path: '/pedidos', label: 'Gerador de Pedidos', icon: FileText, roles: ['vendedor', 'gestor'] },
+  { path: '/prospeccao', label: 'Prospecção', icon: Telescope, roles: ['vendedor', 'gestor'] },
 ];
 
 export default function Layout() {

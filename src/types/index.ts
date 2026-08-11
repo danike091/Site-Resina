@@ -248,6 +248,17 @@ export interface Ferias {
   criadoEm: string;
 }
 
+export interface EmpresaProspecacao {
+  id: string;
+  usuarioId: string;
+  nomeEmpresa: string;
+  cnpj: string;
+  site: string;
+  telefone: string;
+  ligou: boolean;
+  criadoEm: string;
+}
+
 export interface AppData {
   users: User[];
   metas: Meta[];
