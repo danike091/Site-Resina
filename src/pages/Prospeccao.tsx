@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/lib/supabase';
-import { EmpresaProspecacao, ProspecacaoStatus } from '@/types';
+import { EmpresaProspecacao, ProspecacaoStatus, LeadStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -53,6 +53,69 @@ function dbToApp(row: DbEmpresa): EmpresaProspecacao {
 }
 
 const emptyForm = { nomeEmpresa: '', cnpj: '', site: '', telefone: '' };
+
+// ── Anti-dumping: resultado da checagem de empresa já registrada ──
+interface MatchInfo {
+  origem: 'prospeccao' | 'lead' | 'cliente';
+  nomeEmpresa: string;
+  responsavelId: string;
+  data: string;
+  situacao: string;
+  campo: string; // 'nome' | 'CNPJ' | 'site'
+}
+
+const labelStatusProspecacao = (s: string | null): string => {
+  const mapa: Record<string, string> = {
+    solta: 'Empresas Soltas',
+    sem_cadastro: 'Sem Cadastro',
+    inativa: 'Inativas',
+    ativa: 'Ativas',
+  };
+  return mapa[s || 'solta'] || 'Empresas Soltas';
+};
+
+const labelStatusLead = (s: LeadStatus): string => {
+  const mapa: Record<LeadStatus, string> = {
+    novo_lead: 'Novo Lead',
+    identificacao: 'Identificação',
+    qualificado: 'Qualificado',
+    negociacao: 'Negociação',
+    negociacao_perdida: 'Negociação Perdida',
+  };
+  return mapa[s] || s;
+};
+
+const labelStatusCliente = (s: string): string => {
+  const mapa: Record<string, string> = {
+    ativo: 'Cliente ativo',
+    inativo: 'Cliente inativo',
+    em_risco: 'Cliente em risco',
+  };
+  return mapa[s] || s;
+};
+
+const labelOrigem = (o: MatchInfo['origem']): string => {
+  const mapa: Record<MatchInfo['origem'], string> = {
+    prospeccao: 'Prospecção',
+    lead: 'Leads',
+    cliente: 'Clientes',
+  };
+  return mapa[o];
+};
+
+const formatarDataIso = (iso: string): string => {
+  if (!iso) return '—';
+  try {
+    const apenasData = iso.split('T')[0];
+    const [y, m, d] = apenasData.split('-').map(Number);
+    if (y && m && d) {
+      return new Date(y, m - 1, d).toLocaleDateString('pt-BR');
+    }
+    return new Date(iso).toLocaleDateString('pt-BR');
+  } catch {
+    return iso;
+  }
+};
 
 type Divisao = {
   id: ProspecacaoStatus;
@@ -104,7 +167,7 @@ export default function Prospeccao() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [search, setSearch] = useState('');
-  const [duplicidade, setDuplicidade] = useState<{ nomeEmpresa: string; mesmaPessoa: boolean; campo: string } | null>(null);
+  const [duplicidade, setDuplicidade] = useState<MatchInfo[] | null>(null);
   const [checando, setChecando] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
@@ -151,7 +214,7 @@ export default function Prospeccao() {
 
   useEffect(() => { carregar(); }, [carregar]);
 
-  // ── Checagem de duplicidade automática enquanto digita (com debounce) ──
+  // ── Checagem anti-dumping automática enquanto digita (com debounce) ──
   useEffect(() => {
     if (!formOpen) return;
     const temAlgo = form.nomeEmpresa.trim() || soDigitos(form.cnpj) || limparSite(form.site);
@@ -159,12 +222,15 @@ export default function Prospeccao() {
 
     setDuplicidade(null);
     setChecando(true);
+    let cancelado = false;
     const timer = setTimeout(async () => {
-      const ehDuplicada = await checarDuplicidade();
-      setChecando(false);
-      void ehDuplicada;
+      const res = await checarDuplicidade();
+      if (!cancelado) {
+        setDuplicidade(res);
+        setChecando(false);
+      }
     }, 500);
-    return () => clearTimeout(timer);
+    return () => { cancelado = true; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.nomeEmpresa, form.cnpj, form.site, formOpen]);
 
@@ -208,59 +274,82 @@ export default function Prospeccao() {
   const limparSite = (s: string) =>
     normalizar(s).replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
 
-  async function checarDuplicidade(): Promise<boolean> {
-    if (!currentUser) return false;
+  async function checarDuplicidade(): Promise<MatchInfo[] | null> {
+    if (!currentUser) return null;
     const nome = form.nomeEmpresa.trim();
     const cnpj = soDigitos(form.cnpj);
     const site = limparSite(form.site);
-    if (!nome && !cnpj && !site) return false;
+    if (!nome && !cnpj && !site) return null;
 
+    const matches: MatchInfo[] = [];
+    const nomeNorm = normalizar(nome);
+    const cnpjNorm = cnpj;
+    const siteNorm = site;
+
+    // 1) Prospecção (banco) — por nome, CNPJ ou site
     const orCond: string[] = [];
     if (nome) orCond.push(`nome_empresa.ilike.%${nome.replace(/%/g, '\\%')}%`);
     if (cnpj) orCond.push(`cnpj.ilike.%${cnpj}%`);
     if (site) orCond.push(`site.ilike.%${site.replace(/%/g, '\\%')}%`);
 
-    const { data, error } = await supabase
+    const { data: prosRows, error } = await supabase
       .from('prospeccao_empresas')
-      .select('id, nome_empresa, cnpj, site, usuario_id')
+      .select('id, nome_empresa, cnpj, site, usuario_id, status, criado_em')
       .or(orCond.join(','));
 
-    if (error) {
-      console.error('Erro ao checar duplicidade:', error);
-      return false;
+    if (!error) {
+      for (const r of (prosRows || []).filter((r: { id: string }) => r.id !== editId) as Array<{ id: string; nome_empresa: string; cnpj: string | null; site: string | null; usuario_id: string; status: string | null; criado_em: string | null }>) {
+        let campo = '';
+        if (nomeNorm && nomeNorm.length >= 3 && normalizar(r.nome_empresa) === nomeNorm) campo = 'nome';
+        else if (cnpjNorm && soDigitos(r.cnpj || '') === cnpjNorm) campo = 'CNPJ';
+        else if (siteNorm && limparSite(r.site || '') === siteNorm) campo = 'site';
+        if (!campo) continue;
+        matches.push({
+          origem: 'prospeccao',
+          nomeEmpresa: r.nome_empresa,
+          responsavelId: r.usuario_id,
+          data: r.criado_em ? new Date(r.criado_em).toLocaleDateString('pt-BR') : '—',
+          situacao: labelStatusProspecacao(r.status),
+          campo,
+        });
+      }
+    } else {
+      console.error('Erro ao checar duplicidade (prospecção):', error);
     }
 
-    const candidatas = (data || []).filter((r: { id: string }) => r.id !== editId);
-    if (candidatas.length === 0) return false;
-
-    const nomeNorm = normalizar(nome);
-    const cnpjNorm = cnpj;
-    const siteNorm = site;
-
-    let encontrada: { nome_empresa: string; usuario_id: string; campo: string } | null = null;
-    for (const r of candidatas as Array<{ nome_empresa: string; cnpj: string | null; site: string | null; usuario_id: string }>) {
-      if (nomeNorm && nomeNorm.length >= 3 && normalizar(r.nome_empresa) === nomeNorm) {
-        encontrada = { nome_empresa: r.nome_empresa, usuario_id: r.usuario_id, campo: 'nome' };
-        break;
-      }
-      if (cnpjNorm && soDigitos(r.cnpj || '') === cnpjNorm) {
-        encontrada = { nome_empresa: r.nome_empresa, usuario_id: r.usuario_id, campo: 'CNPJ' };
-        break;
-      }
-      if (siteNorm && limparSite(r.site || '') === siteNorm) {
-        encontrada = { nome_empresa: r.nome_empresa, usuario_id: r.usuario_id, campo: 'site' };
-        break;
+    // 2) Leads (cliente) — por nome normalizado
+    if (nomeNorm && nomeNorm.length >= 3) {
+      for (const l of data.leads) {
+        if (normalizar(l.empresa) === nomeNorm) {
+          matches.push({
+            origem: 'lead',
+            nomeEmpresa: l.empresa,
+            responsavelId: l.responsavelId,
+            data: formatarDataIso(l.criadoEm),
+            situacao: labelStatusLead(l.status),
+            campo: 'nome',
+          });
+        }
       }
     }
 
-    if (!encontrada) return false;
+    // 3) Clientes (cliente) — por nome normalizado
+    if (nomeNorm && nomeNorm.length >= 3) {
+      for (const c of data.clientes) {
+        if (normalizar(c.empresa) === nomeNorm) {
+          matches.push({
+            origem: 'cliente',
+            nomeEmpresa: c.empresa,
+            responsavelId: c.responsavelId,
+            data: formatarDataIso(c.criadoEm),
+            situacao: labelStatusCliente(c.status),
+            campo: 'nome',
+          });
+        }
+      }
+    }
 
-    setDuplicidade({
-      nomeEmpresa: encontrada.nome_empresa,
-      mesmaPessoa: encontrada.usuario_id === currentUser.id,
-      campo: encontrada.campo,
-    });
-    return true;
+    return matches.length > 0 ? matches : null;
   }
 
   const salvar = async () => {
@@ -270,15 +359,13 @@ export default function Prospeccao() {
       return;
     }
 
-    const ehDuplicada = await checarDuplicidade();
-    if (ehDuplicada) {
-      const d = duplicidade;
-      toast.error('Esta empresa já foi cadastrada!', {
-        description: d
-          ? (d.mesmaPessoa
-            ? `"${d.nomeEmpresa}" já está no seu quadro de prospecção.`
-            : `"${d.nomeEmpresa}" já foi consultada por outra pessoa.`)
-          : 'Empresa duplicada.',
+    const matches = await checarDuplicidade();
+    if (matches) {
+      setDuplicidade(matches);
+      toast.error('Empresa já registrada — bloqueada pelo anti-dumping', {
+        description: matches
+          .map(m => `${labelOrigem(m.origem)}: "${m.nomeEmpresa}" — ${m.situacao} (por ${nomeVendedor(m.responsavelId)} em ${m.data})`)
+          .join('\n'),
       });
       return;
     }
@@ -969,15 +1056,33 @@ export default function Prospeccao() {
                 Verificando se a empresa já foi cadastrada...
               </div>
             ) : duplicidade ? (
-              <div className="flex items-start gap-2 px-3 py-2.5 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                <div className="text-xs leading-relaxed">
-                  <p className="font-semibold">
-                    {duplicidade.mesmaPessoa ? 'Empresa já cadastrada por você' : 'Empresa já consultada por outra pessoa'}
+              <div className="flex flex-col gap-2 px-3 py-2.5 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <p className="text-xs font-semibold leading-relaxed">
+                    Empresa já registrada — bloqueada pelo sistema anti-dumping
                   </p>
-                  <p className="opacity-90 mt-0.5">
-                    O {duplicidade.campo === 'nome' ? 'nome da empresa' : duplicidade.campo.toUpperCase()} bateu com &ldquo;{duplicidade.nomeEmpresa}&rdquo;. Para evitar trabalho duplicado, o cadastro foi bloqueado.
-                  </p>
+                </div>
+                <p className="text-[11px] opacity-90 leading-relaxed pl-6">
+                  Esta empresa já existe no sistema. Para evitar trabalho duplicado, o cadastro foi bloqueado.
+                  Veja onde ela se encontra:
+                </p>
+                <div className="space-y-1.5 pl-6">
+                  {duplicidade.map((m, i) => (
+                    <div key={i} className="text-xs bg-background/70 rounded-md p-2 border border-destructive/20 space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-foreground truncate">{m.nomeEmpresa}</span>
+                        <Badge variant="outline" className="text-[10px] shrink-0">{labelOrigem(m.origem)}</Badge>
+                      </div>
+                      <p className="text-muted-foreground">
+                        Situação: <span className="font-medium text-foreground">{m.situacao}</span>
+                      </p>
+                      <p className="text-muted-foreground">
+                        Por {nomeVendedor(m.responsavelId)} em {m.data}
+                        {' '}· bateu pelo {m.campo === 'nome' ? 'nome' : m.campo === 'CNPJ' ? 'CNPJ' : 'site'}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
             ) : (form.nomeEmpresa.trim() || form.cnpj.trim() || form.site.trim()) ? (
