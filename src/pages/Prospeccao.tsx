@@ -17,7 +17,7 @@ import {
 import {
   Plus, FileText, Phone, PhoneOff, Building2, Globe, Trash2, Edit,
   PhoneCall, Target, Search, X, ExternalLink, AlertTriangle,
-  Inbox, UserMinus, UserCheck, ClipboardPaste, Users,
+  Inbox, UserMinus, UserCheck, ClipboardPaste, Users, ArrowRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { jsPDF } from 'jspdf';
@@ -172,6 +172,8 @@ export default function Prospeccao() {
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [importProcessing, setImportProcessing] = useState(false);
+  const [excluirOpen, setExcluirOpen] = useState(false);
+  const [excluirAlvo, setExcluirAlvo] = useState<EmpresaProspecacao | null>(null);
 
   const nomeVendedor = (id: string) => data.users.find(u => u.id === id)?.name || 'Outro vendedor';
 
@@ -424,6 +426,18 @@ export default function Prospeccao() {
     }
   };
 
+  const pedirExclusao = (e: EmpresaProspecacao) => {
+    setExcluirAlvo(e);
+    setExcluirOpen(true);
+  };
+
+  const confirmarExclusao = async () => {
+    if (!excluirAlvo) return;
+    await excluir(excluirAlvo);
+    setExcluirOpen(false);
+    setExcluirAlvo(null);
+  };
+
   const registrarLigacao = (e: EmpresaProspecacao) => {
     navigate('/leads', {
       state: {
@@ -433,6 +447,23 @@ export default function Prospeccao() {
           cnpj: e.cnpj,
           site: e.site,
           telefone: e.telefone,
+          removerDefinitivo: false,
+        },
+      },
+    });
+  };
+
+  // ── Progredir: leva a empresa para a categoria Leads e a remove do quadro de prospecção ──
+  const progredir = (e: EmpresaProspecacao) => {
+    navigate('/leads', {
+      state: {
+        prospeccao: {
+          id: e.id,
+          nomeEmpresa: e.nomeEmpresa,
+          cnpj: e.cnpj,
+          site: e.site,
+          telefone: e.telefone,
+          removerDefinitivo: true,
         },
       },
     });
@@ -784,6 +815,20 @@ export default function Prospeccao() {
               <PhoneCall className="w-3 h-3" />
               Registrar ligação
             </button>
+            {/* Card consultado: ação de Progredir para a categoria Leads */}
+            {naoSolta && isMine && (
+              <button
+                onClick={() => progredir(e)}
+                title="Progredir para Leads — a empresa sai da prospecção e passa a existir apenas nos Leads"
+                className={cn(
+                  "w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all border",
+                  "bg-emerald-500 text-white border-emerald-500 hover:bg-emerald-600"
+                )}
+              >
+                <ArrowRight className="w-3 h-3" />
+                Progredir para Lead
+              </button>
+            )}
             <div className="flex items-center gap-1.5">
               {!naoSolta && isMine && (
                 <button
@@ -810,7 +855,7 @@ export default function Prospeccao() {
                     <Edit className="w-3 h-3" />
                   </button>
                   <button
-                    onClick={() => excluir(e)}
+                    onClick={() => pedirExclusao(e)}
                     title="Excluir"
                     className="w-7 h-7 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
                   >
@@ -1169,6 +1214,30 @@ Empresa C - Sem Cadastro`}
               disabled={importProcessing || importValidos.length === 0}
             >
               {importProcessing ? 'Importando...' : `Confirmar e atualizar (${importValidos.length})`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog — Confirmar exclusão de empresa */}
+      <Dialog open={excluirOpen} onOpenChange={(open) => { if (!open) { setExcluirOpen(false); setExcluirAlvo(null); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-destructive" />
+              Excluir empresa
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Tem certeza que deseja excluir <strong className="text-foreground">{excluirAlvo?.nomeEmpresa}</strong> do quadro de prospecção?
+            Essa ação não pode ser desfeita.
+          </p>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setExcluirOpen(false); setExcluirAlvo(null); }}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={confirmarExclusao}>
+              <Trash2 className="w-4 h-4 mr-1.5" /> Excluir
             </Button>
           </DialogFooter>
         </DialogContent>

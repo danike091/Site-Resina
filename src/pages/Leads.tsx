@@ -116,6 +116,9 @@ export default function Leads() {
   // Guarda o id da empresa de prospecção que originou o lead em criação.
   // Só é removida do quadro de prospecção quando o lead for de fato salvo.
   const prospeccaoParaRemover = useRef<string | null>(null);
+  // Quando true, a empresa é excluída do quadro de prospecção (ação "Progredir");
+  // quando false, ela apenas é movida para "Sem Cadastro" (ação "Registrar ligação").
+  const prospeccaoRemoverDefinitivo = useRef<boolean>(false);
 
   const [formOpen, setFormOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -191,12 +194,13 @@ export default function Leads() {
   // ── Veio do quadro de Prospecção? Abre o formulário já preenchido ──────────
   useEffect(() => {
     const estado = location.state as
-      | { prospeccao?: { id: string; nomeEmpresa: string; cnpj: string; site: string; telefone: string } }
+      | { prospeccao?: { id: string; nomeEmpresa: string; cnpj: string; site: string; telefone: string; removerDefinitivo?: boolean } }
       | null
       | undefined;
     if (estado?.prospeccao) {
       const p = estado.prospeccao;
       prospeccaoParaRemover.current = p.id;
+      prospeccaoRemoverDefinitivo.current = p.removerDefinitivo === true;
       const obs = [p.cnpj && `CNPJ: ${p.cnpj}`, p.site && `Site: ${p.site}`]
         .filter(Boolean)
         .join(' | ');
@@ -210,9 +214,15 @@ export default function Leads() {
       setIsEditing(false);
       setSelectedLead(null);
       setFormOpen(true);
-      toast.info('Cadastro vindo da prospecção', {
-        description: `Registre o lead de "${p.nomeEmpresa}". Ao salvar, a empresa sai do quadro de prospecção.`,
-      });
+      if (p.removerDefinitivo) {
+        toast.info('Progredindo para Lead', {
+          description: `Ao salvar, "${p.nomeEmpresa}" sai da prospecção e passa a existir apenas aqui nos Leads.`,
+        });
+      } else {
+        toast.info('Cadastro vindo da prospecção', {
+          description: `Registre o lead de "${p.nomeEmpresa}". Ao salvar, a empresa vai para "Sem Cadastro" na prospecção.`,
+        });
+      }
       // Limpa o state de navegação para não reabrir o formulário em refresh
       navigate('/leads', { replace: true, state: {} });
     }
@@ -326,20 +336,33 @@ export default function Leads() {
       const novoLead = await addLead(form);
       setFormOpen(false);
       // Se o lead veio do quadro de Prospecção e foi criado com sucesso,
-      // remove a empresa do quadro de prospecção.
+      // atualiza a empresa de origem conforme a ação que originou o lead.
       if (novoLead && prospeccaoParaRemover.current) {
         const id = prospeccaoParaRemover.current;
+        const definitivo = prospeccaoRemoverDefinitivo.current;
         prospeccaoParaRemover.current = null;
+        prospeccaoRemoverDefinitivo.current = false;
         try {
-          // Em vez de excluir, a empresa consultada vai para "Sem Cadastro"
-          // no quadro de prospecção, mantendo o histórico da prospecção.
-          await supabase
-            .from('prospeccao_empresas')
-            .update({ status: 'sem_cadastro', ligou: true, nao_atendeu: false })
-            .eq('id', id);
-          toast.success('Lead criado e empresa movida para "Sem Cadastro"!', {
-            description: 'Ela agora faz parte do seu pipeline de leads e do quadro de prospecção.',
-          });
+          if (definitivo) {
+            // "Progredir": a empresa sai da prospecção e fica apenas nos Leads.
+            await supabase
+              .from('prospeccao_empresas')
+              .delete()
+              .eq('id', id);
+            toast.success('Empresa progredida para Lead!', {
+              description: 'Ela saiu da prospecção e agora existe apenas na categoria Leads.',
+            });
+          } else {
+            // "Registrar ligação": a empresa consultada vai para "Sem Cadastro"
+            // no quadro de prospecção, mantendo o histórico da prospecção.
+            await supabase
+              .from('prospeccao_empresas')
+              .update({ status: 'sem_cadastro', ligou: true, nao_atendeu: false })
+              .eq('id', id);
+            toast.success('Lead criado e empresa movida para "Sem Cadastro"!', {
+              description: 'Ela agora faz parte do seu pipeline de leads e do quadro de prospecção.',
+            });
+          }
         } catch {
           // não bloqueia o fluxo se a atualização falhar
         }
