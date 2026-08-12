@@ -500,8 +500,11 @@ export default function Prospeccao() {
   };
 
   const exportarPDF = () => {
-    if (empresas.length === 0) {
-      toast.error('Adicione empresas antes de exportar.');
+    const soltasExport = empresas.filter(e => (e.status || 'solta') === 'solta');
+    if (soltasExport.length === 0) {
+      toast.error('Não há empresas soltas para exportar.', {
+        description: 'O PDF exporta apenas as empresas ainda não consultadas (Empresas Soltas).',
+      });
       return;
     }
     try {
@@ -513,13 +516,13 @@ export default function Prospeccao() {
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(16);
-      doc.text('Quadro de Prospecção Pessoal', margin, y);
+      doc.text('Empresas Soltas para Prospecção', margin, y);
       y += 7;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
       doc.setTextColor(110);
       doc.text(
-        `Responsável: ${currentUser?.name || '—'}  |  Total: ${empresas.length} empresa(s)  |  Consultadas: ${totalConsultadas}  |  Ativas: ${totalAtivas}  |  Gerado em: ${new Date().toLocaleDateString('pt-BR')}`,
+        `Responsável: ${currentUser?.name || '—'}  |  Total: ${soltasExport.length} empresa(s)  |  Gerado em: ${new Date().toLocaleDateString('pt-BR')}`,
         margin, y
       );
       y += 4;
@@ -528,51 +531,39 @@ export default function Prospeccao() {
       y += 8;
       doc.setTextColor(0);
 
-      const grupos: { titulo: string; items: EmpresaProspecacao[] }[] = [
-        { titulo: 'Empresas Soltas', items: empresas.filter(e => (e.status || 'solta') === 'solta') },
-        { titulo: 'Sem Cadastro', items: empresas.filter(e => e.status === 'sem_cadastro') },
-        { titulo: 'Inativas', items: empresas.filter(e => e.status === 'inativa') },
-        { titulo: 'Ativas', items: empresas.filter(e => e.status === 'ativa') },
-      ];
-
+      if (y > pageH - 30) { doc.addPage(); y = 20; }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(60);
+      doc.text(`Empresas Soltas (${soltasExport.length})`, margin, y);
+      doc.setTextColor(0);
+      y += 6;
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
-      grupos.forEach(grupo => {
-        if (grupo.items.length === 0) return;
-        if (y > pageH - 30) { doc.addPage(); y = 20; }
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(12);
-        doc.setTextColor(60);
-        doc.text(`${grupo.titulo} (${grupo.items.length})`, margin, y);
-        doc.setTextColor(0);
-        y += 6;
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
 
-        grupo.items.forEach((e, i) => {
-          if (y > pageH - 40) { doc.addPage(); y = 20; }
-          doc.setFont('helvetica', 'bold');
-          doc.setFontSize(11);
-          doc.text(`${i + 1}. ${e.nomeEmpresa}`, margin, y);
+      soltasExport.forEach((e, i) => {
+        if (y > pageH - 40) { doc.addPage(); y = 20; }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.text(`${i + 1}. ${e.nomeEmpresa}`, margin, y);
+        y += 5;
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        const linhas: { label: string; valor: string }[] = [
+          { label: 'CNPJ', valor: e.cnpj || '—' },
+          { label: 'Telefone', valor: e.telefone || '—' },
+          { label: 'Site', valor: e.site || '—' },
+        ];
+        linhas.forEach(l => {
+          if (y > pageH - 20) { doc.addPage(); y = 20; }
+          doc.setTextColor(120);
+          doc.text(`${l.label}:`, margin + 4, y);
+          doc.setTextColor(0);
+          const valor = doc.splitTextToSize(l.valor, pageW - margin * 2 - 30)[0];
+          doc.text(valor, margin + 30, y);
           y += 5;
-          doc.setFont('helvetica', 'normal');
-          doc.setFontSize(9);
-          const linhas: { label: string; valor: string }[] = [
-            { label: 'CNPJ', valor: e.cnpj || '—' },
-            { label: 'Telefone', valor: e.telefone || '—' },
-            { label: 'Site', valor: e.site || '—' },
-          ];
-          linhas.forEach(l => {
-            if (y > pageH - 20) { doc.addPage(); y = 20; }
-            doc.setTextColor(120);
-            doc.text(`${l.label}:`, margin + 4, y);
-            doc.setTextColor(0);
-            const valor = doc.splitTextToSize(l.valor, pageW - margin * 2 - 30)[0];
-            doc.text(valor, margin + 30, y);
-            y += 5;
-          });
-          y += 3;
         });
-        y += 4;
+        y += 3;
       });
 
       const roda = `Quadro de Prospecção — ${currentUser?.name || ''}`;
@@ -580,8 +571,10 @@ export default function Prospeccao() {
       doc.setTextColor(150);
       doc.text(roda, pageW / 2, pageH - 8, { align: 'center' });
 
-      doc.save(`prospeccao-${new Date().toISOString().split('T')[0]}.pdf`);
-      toast.success('PDF exportado com sucesso!');
+      doc.save(`prospeccao-soltas-${new Date().toISOString().split('T')[0]}.pdf`);
+      toast.success('PDF exportado com sucesso!', {
+        description: `${soltasExport.length} empresa(s) solta(s) no arquivo.`,
+      });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erro ao gerar PDF';
       toast.error('Erro ao exportar PDF: ' + msg);
