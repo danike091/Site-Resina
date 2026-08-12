@@ -330,7 +330,6 @@ export default function Leads() {
       if (novoLead && prospeccaoParaRemover.current) {
         const id = prospeccaoParaRemover.current;
         prospeccaoParaRemover.current = null;
-        prospeccaoRemoverDefinitivo.current = false;
         try {
           await supabase
             .from('prospeccao_empresas')
