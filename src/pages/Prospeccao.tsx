@@ -106,7 +106,6 @@ export default function Prospeccao() {
   const [search, setSearch] = useState('');
   const [duplicidade, setDuplicidade] = useState<{ nomeEmpresa: string; mesmaPessoa: boolean; campo: string } | null>(null);
   const [checando, setChecando] = useState(false);
-  const [dragId, setDragId] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [importProcessing, setImportProcessing] = useState(false);
@@ -335,32 +334,6 @@ export default function Prospeccao() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Erro ao excluir';
       toast.error('Erro ao excluir: ' + msg);
-    }
-  };
-
-  // ── Mover empresa entre divisões (drag-and-drop ou botão) ──
-  const moverPara = async (e: EmpresaProspecacao, status: ProspecacaoStatus) => {
-    if ((e.status || 'solta') === status) { setDragId(null); return; }
-    // Otimista
-    setEmpresas(prev => prev.map(x => x.id === e.id ? { ...x, status } : x));
-    setDragId(null);
-    try {
-      const patch: Partial<Record<string, unknown>> = { status };
-      if (status !== 'solta') {
-        // Ao sair de "Empresas Soltas", consideramos que foi consultada
-        patch.ligou = true;
-        patch.nao_atendeu = false;
-      }
-      const { error } = await supabase
-        .from('prospeccao_empresas')
-        .update(patch)
-        .eq('id', e.id);
-      if (error) throw error;
-    } catch (err: unknown) {
-      // Reverte
-      setEmpresas(prev => prev.map(x => x.id === e.id ? { ...x, status: e.status } : x));
-      const msg = err instanceof Error ? err.message : 'Erro ao mover';
-      toast.error('Erro ao mover empresa: ' + msg);
     }
   };
 
@@ -624,11 +597,8 @@ export default function Prospeccao() {
     return (
       <Card
         key={e.id}
-        draggable={isMine}
-        onDragStart={() => { if (isMine) setDragId(e.id); }}
         className={cn(
-          "group relative overflow-hidden transition-all hover:shadow-md",
-          isMine ? "cursor-grab active:cursor-grabbing" : "cursor-default",
+          "group relative overflow-hidden transition-all hover:shadow-md cursor-default",
           status === 'ativa' && "border-emerald-400 dark:border-emerald-600",
           status === 'inativa' && "border-amber-400 dark:border-amber-600",
           status === 'sem_cadastro' && "border-blue-400 dark:border-blue-600",
@@ -779,12 +749,6 @@ export default function Prospeccao() {
     );
   };
 
-  const handleDrop = (status: ProspecacaoStatus) => {
-    if (!dragId) return;
-    const emp = empresas.find(e => e.id === dragId);
-    if (emp) moverPara(emp, status);
-  };
-
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
@@ -835,7 +799,7 @@ export default function Prospeccao() {
             )}
           </div>
           <span className="text-[11px] text-muted-foreground hidden md:inline">
-            Arraste os cards entre as divisões
+            Os cards mudam de divisão ao importar um resultado
           </span>
         </div>
       </div>
@@ -857,10 +821,7 @@ export default function Prospeccao() {
           ) : (
             <>
               {/* ── Empresas Soltas (faixa superior, largura total) ── */}
-              <section
-                onDragOver={e => e.preventDefault()}
-                onDrop={() => handleDrop('solta')}
-              >
+              <section>
                 <div className="flex items-center justify-between mb-3">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -879,12 +840,7 @@ export default function Prospeccao() {
                 </div>
 
                 {soltas.length === 0 ? (
-                  <div
-                    className={cn(
-                      "rounded-xl border-2 border-dashed border-border p-8 text-center transition-colors",
-                      dragId && "border-primary/50 bg-primary/5"
-                    )}
-                  >
+                  <div className="rounded-xl border-2 border-dashed border-border p-8 text-center transition-colors">
                     <Building2 className="w-7 h-7 text-muted-foreground/50 mx-auto mb-2" />
                     <p className="text-xs text-muted-foreground">
                       {search ? 'Nenhuma empresa solta encontrada' : 'Nenhuma empresa solta — clique em "Nova empresa" para começar'}
@@ -907,8 +863,6 @@ export default function Prospeccao() {
                       <div
                         key={div.id}
                         className="flex flex-col rounded-xl overflow-hidden border border-border"
-                        onDragOver={e => e.preventDefault()}
-                        onDrop={() => handleDrop(div.id)}
                       >
                         {/* Cabeçalho */}
                         <div className={cn("px-3 py-2.5 flex items-center justify-between", div.headerColor)}>
@@ -927,14 +881,13 @@ export default function Prospeccao() {
                         {/* Corpo */}
                         <div className={cn(
                           "flex-1 p-2 space-y-2 min-h-32 transition-colors",
-                          div.bodyColor,
-                          dragId && "ring-1 ring-inset ring-primary/30"
+                          div.bodyColor
                         )}>
                           {lista.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-8 text-center">
                               <Icon className="w-5 h-5 text-muted-foreground/40 mb-1.5" />
                               <p className="text-[11px] text-muted-foreground">
-                                Arraste aqui uma empresa
+                                {search ? 'Nenhuma empresa encontrada' : 'Nenhuma empresa nesta divisão'}
                               </p>
                             </div>
                           ) : (
