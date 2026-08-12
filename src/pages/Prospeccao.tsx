@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import {
   Plus, FileText, Phone, PhoneOff, Building2, Globe, Trash2, Edit,
-  PhoneCall, Target, Search, X, ExternalLink, AlertTriangle,
+  Target, Search, X, ExternalLink, AlertTriangle,
   Inbox, UserMinus, UserCheck, ClipboardPaste, Users, ArrowRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -438,21 +438,6 @@ export default function Prospeccao() {
     setExcluirAlvo(null);
   };
 
-  const registrarLigacao = (e: EmpresaProspecacao) => {
-    navigate('/leads', {
-      state: {
-        prospeccao: {
-          id: e.id,
-          nomeEmpresa: e.nomeEmpresa,
-          cnpj: e.cnpj,
-          site: e.site,
-          telefone: e.telefone,
-          removerDefinitivo: false,
-        },
-      },
-    });
-  };
-
   // ── Progredir: leva a empresa para a categoria Leads e a remove do quadro de prospecção ──
   const progredir = (e: EmpresaProspecacao) => {
     navigate('/leads', {
@@ -463,7 +448,6 @@ export default function Prospeccao() {
           cnpj: e.cnpj,
           site: e.site,
           telefone: e.telefone,
-          removerDefinitivo: true,
         },
       },
     });
@@ -804,17 +788,6 @@ export default function Prospeccao() {
 
           {/* Ações */}
           <div className="space-y-1.5 pt-2 border-t border-border">
-            <button
-              onClick={() => registrarLigacao(e)}
-              title="Registrar ligação e criar um lead para esta empresa"
-              className={cn(
-                "w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all border",
-                "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
-              )}
-            >
-              <PhoneCall className="w-3 h-3" />
-              Registrar ligação
-            </button>
             {/* Card consultado: ação de Progredir para a categoria Leads */}
             {naoSolta && isMine && (
               <button
@@ -822,7 +795,7 @@ export default function Prospeccao() {
                 title="Progredir para Leads — a empresa sai da prospecção e passa a existir apenas nos Leads"
                 className={cn(
                   "w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all border",
-                  "bg-emerald-500 text-white border-emerald-500 hover:bg-emerald-600"
+                  "bg-primary text-primary-foreground border-primary hover:bg-primary/90"
                 )}
               >
                 <ArrowRight className="w-3 h-3" />
