@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { User, Relatorio, RelatorioVendedor } from '@/types';
+import { User, Relatorio, RelatorioVendedor, EmpresaProspecacao, ProspecacaoStatus, LeadStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -2042,6 +2042,436 @@ function FinanceiroSenha({ onSuccess }: { onSuccess: () => void }) {
   );
 }
 
+// ─── Aba Desempenho: perfil de cada vendedor ──────────────────────────────────
+function DesempenhoTab() {
+  const { data } = useApp();
+  const vendedores = data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor');
+
+  const [perfilUserId, setPerfilUserId] = useState<string | null>(null);
+  const [filtroMes, setFiltroMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+  const [empresasProspecacao, setEmpresasProspecacao] = useState<EmpresaProspecacao[]>([]);
+  const [progressoes, setProgressoes] = useState<{ id: string; nome_empresa: string; lead_id: string | null; criado_em: string }[]>([]);
+  const [loadingPerfil, setLoadingPerfil] = useState(false);
+
+  const usuario = perfilUserId ? data.users.find(u => u.id === perfilUserId) : null;
+
+  useEffect(() => {
+    if (!perfilUserId) return;
+    setLoadingPerfil(true);
+    (async () => {
+      try {
+        const [prosRes, progRes] = await Promise.all([
+          supabase
+            .from('prospeccao_empresas')
+            .select('*')
+            .eq('usuario_id', perfilUserId)
+            .order('criado_em', { ascending: false }),
+          supabase
+            .from('prospeccao_progressoes')
+            .select('id, nome_empresa, lead_id, criado_em')
+            .eq('usuario_id', perfilUserId)
+            .order('criado_em', { ascending: false }),
+        ]);
+        if (prosRes.data) {
+          setEmpresasProspecacao((prosRes.data as Record<string, unknown>[]).map(r => ({
+            id: r.id as string,
+            usuarioId: r.usuario_id as string,
+            nomeEmpresa: r.nome_empresa as string,
+            cnpj: (r.cnpj as string) || '',
+            site: (r.site as string) || '',
+            telefone: (r.telefone as string) || '',
+            ligou: Boolean(r.ligou),
+            naoAtendeu: Boolean(r.nao_atendeu),
+            tentativas: Number(r.tentativas) || 0,
+            status: (r.status as ProspecacaoStatus) || 'solta',
+            criadoEm: r.criado_em ? String(r.criado_em).split('T')[0] : '',
+          })));
+        }
+        if (progRes.data) {
+          setProgressoes(progRes.data as { id: string; nome_empresa: string; lead_id: string | null; criado_em: string }[]);
+        }
+      } catch (err) {
+        console.error('Erro ao carregar perfil de desempenho:', err);
+        toast.error('Erro ao carregar desempenho do vendedor');
+      } finally {
+        setLoadingPerfil(false);
+      }
+    })();
+  }, [perfilUserId]);
+
+  // ── Métricas do mês selecionado ──
+  const [mesNum, anoNum] = filtroMes.split('-').map(Number);
+  const vendasMes = perfilUserId
+    ? data.vendas.filter(v => v.vendedorId === perfilUserId && vendaDoMes(v.dataEmissao, mesNum, anoNum))
+    : [];
+
+  // Agrupa vendas do mês por empresa (valor R$ + kg)
+  const empresasVendidas = (() => {
+    const mapa = new Map<string, { nome: string; totalReais: number; totalKg: number; vendas: number }>();
+    vendasMes.forEach(v => {
+      const nome = v.clienteNome?.trim() || '—';
+      const atual = mapa.get(nome) || { nome, totalReais: 0, totalKg: 0, vendas: 0 };
+      atual.totalReais += v.valorTotal;
+      atual.totalKg += v.totalKg;
+      atual.vendas += 1;
+      mapa.set(nome, atual);
+    });
+    return Array.from(mapa.values()).sort((a, b) => b.totalReais - a.totalReais);
+  })();
+
+  const totalReaisMes = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
+  const totalKgMes = vendasMes.reduce((s, v) => s + v.totalKg, 0);
+
+  // Filtra progressões pelo mês selecionado
+  const progressoesMes = progressoes.filter(p => {
+    const { mes, ano } = mesAnoDeData(p.criado_em);
+    return mes === mesNum && ano === anoNum;
+  });
+
+  const labelStatusProspecacao = (s: ProspecacaoStatus): string => {
+    const mapa: Record<ProspecacaoStatus, string> = {
+      solta: 'Solta',
+      sem_cadastro: 'Sem cadastro',
+      inativa: 'Inativa',
+      ativa: 'Ativa',
+    };
+    return mapa[s] || 'Solta';
+  };
+
+  // ── Lista de vendedores (cards) ──
+  if (!perfilUserId) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-primary" /> Desempenho dos Vendedores
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Selecione um vendedor para ver o perfil completo com suas métricas
+          </p>
+        </div>
+
+        {vendedores.length === 0 ? (
+          <Card>
+            <CardContent className="p-12 text-center">
+              <Users className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+              <p className="text-muted-foreground font-medium">Nenhum vendedor cadastrado</p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {vendedores.map(v => {
+              const vendasV = data.vendas.filter(ve => ve.vendedorId === v.id && vendaDoMes(ve.dataEmissao, MONTH, YEAR));
+              const reais = vendasV.reduce((s, ve) => s + ve.valorTotal, 0);
+              const kg = vendasV.reduce((s, ve) => s + ve.totalKg, 0);
+              const numEmpresas = new Set(vendasV.map(ve => ve.clienteNome?.trim() || '—')).size;
+              return (
+                <Card
+                  key={v.id}
+                  className="hover:shadow-md hover:border-primary/40 transition-all cursor-pointer group"
+                  onClick={() => setPerfilUserId(v.id)}
+                >
+                  <CardContent className="p-5">
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+                        {v.avatar ? (
+                          <img src={v.avatar} alt={v.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <span className="text-primary-foreground font-bold">{v.name.charAt(0)}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-foreground truncate">{v.name}</p>
+                        <p className="text-xs text-muted-foreground">@{v.username}</p>
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="bg-muted/50 rounded-lg p-2.5 text-center">
+                        <p className="text-sm font-bold text-foreground">{formatCurrency(reais)}</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">Vendido ({MESES[MONTH - 1]})</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-2.5 text-center">
+                        <p className="text-sm font-bold text-foreground">{formatKg(kg)}</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">Volume</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-lg p-2.5 text-center">
+                        <p className="text-sm font-bold text-foreground">{numEmpresas}</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">Empresas</p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t border-border text-center">
+                      <span className="text-xs text-primary font-medium flex items-center justify-center gap-1">
+                        Ver perfil completo <ChevronRight className="w-3 h-3" />
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── Perfil detalhado do vendedor ──
+  if (loadingPerfil) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="text-center space-y-3">
+          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-muted-foreground">Carregando perfil...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header do perfil */}
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={() => setPerfilUserId(null)} className="gap-1.5 text-muted-foreground">
+          <ArrowLeft className="w-4 h-4" /> Voltar
+        </Button>
+      </div>
+
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-14 h-14 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+            {usuario?.avatar ? (
+              <img src={usuario.avatar} alt={usuario.name} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-primary-foreground font-bold text-xl">{usuario?.name.charAt(0)}</span>
+            )}
+          </div>
+          <div>
+            <h2 className="text-xl font-bold text-foreground">{usuario?.name}</h2>
+            <p className="text-xs text-muted-foreground">@{usuario?.username}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <CalendarDays className="w-4 h-4 text-muted-foreground" />
+          <input
+            type="month"
+            value={filtroMes}
+            onChange={e => setFiltroMes(e.target.value)}
+            className="bg-background border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+      </div>
+
+      {/* KPIs do mês */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="p-1.5 rounded-lg bg-primary/10">
+                <Target className="w-3.5 h-3.5 text-primary" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Prospecção</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{empresasProspecacao.length}</p>
+            <p className="text-xs text-muted-foreground mt-1">empresas no quadro</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="p-1.5 rounded-lg bg-blue-500/10">
+                <ArrowRight className="w-3.5 h-3.5 text-blue-600" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Progrediu</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{progressoesMes.length}</p>
+            <p className="text-xs text-muted-foreground mt-1">p/ leads em {MESES[mesNum - 1]}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="p-1.5 rounded-lg bg-emerald-500/10">
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Vendas</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{empresasVendidas.length}</p>
+            <p className="text-xs text-muted-foreground mt-1">empresas em {MESES[mesNum - 1]}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="p-1.5 rounded-lg bg-chart-2/10">
+                <DollarSign className="w-3.5 h-3.5 text-chart-2" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Faturado</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{formatCurrency(totalReaisMes)}</p>
+            <p className="text-xs text-muted-foreground mt-1">{formatKg(totalKgMes)} no mês</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 1. Empresas em prospecção */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Target className="w-4 h-4 text-primary" /> Empresas em Prospecção
+            <span className="ml-auto text-xs font-bold text-foreground normal-case">
+              {empresasProspecacao.length} empresa{empresasProspecacao.length !== 1 ? 's' : ''}
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {empresasProspecacao.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">Nenhuma empresa registrada em prospecção.</p>
+          ) : (
+            <div className="divide-y divide-border max-h-80 overflow-y-auto">
+              {empresasProspecacao.map(e => (
+                <div key={e.id} className="flex items-center gap-3 px-5 py-3">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4 text-primary" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{e.nomeEmpresa}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {e.criadoEm ? new Date(e.criadoEm + 'T00:00:00').toLocaleDateString('pt-BR') : '—'}
+                      {e.telefone ? ` · ${e.telefone}` : ''}
+                    </p>
+                  </div>
+                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                    (e.status || 'solta') === 'ativa' ? 'bg-emerald-500/15 text-emerald-700'
+                    : (e.status || 'solta') === 'inativa' ? 'bg-amber-500/15 text-amber-600'
+                    : (e.status || 'solta') === 'sem_cadastro' ? 'bg-blue-500/15 text-blue-600'
+                    : 'bg-muted text-muted-foreground'
+                  }`}>
+                    {labelStatusProspecacao(e.status || 'solta')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 2. Empresas progredidas de prospecção para leads */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <ArrowRight className="w-4 h-4 text-blue-600" /> Progrediu de Prospecção para Leads
+            <span className="ml-auto text-xs font-bold text-foreground normal-case">
+              {progressoesMes.length} em {MESES[mesNum - 1]}/{anoNum}
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {progressoesMes.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              Nenhuma empresa progredida de prospecção para leads neste mês.
+            </p>
+          ) : (
+            <div className="divide-y divide-border max-h-80 overflow-y-auto">
+              {progressoesMes.map(p => {
+                const lead = p.lead_id ? data.leads.find(l => l.id === p.lead_id) : null;
+                return (
+                  <div key={p.id} className="flex items-center gap-3 px-5 py-3">
+                    <div className="w-8 h-8 rounded-lg bg-blue-500/10 flex items-center justify-center shrink-0">
+                      <ArrowRight className="w-4 h-4 text-blue-600" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">{p.nome_empresa}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(p.criado_em).toLocaleDateString('pt-BR')}
+                        {lead ? ` · ${labelStatusLeadPerfil(lead.status)}` : ' · lead removido'}
+                      </p>
+                    </div>
+                    {lead && (
+                      <span className="text-xs text-muted-foreground shrink-0">{lead.cidade || '—'}</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 3 & 4. Empresas vendidas no mês + quanto cada uma comprou */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-emerald-600" /> Empresas Vendidas em {MESES[mesNum - 1]}/{anoNum}
+            <span className="ml-auto text-xs font-bold text-foreground normal-case">
+              Total: {formatCurrency(totalReaisMes)} · {formatKg(totalKgMes)}
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {empresasVendidas.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              Nenhuma venda registrada para este vendedor no mês selecionado.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40">
+                    <th className="text-left px-5 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Empresa</th>
+                    <th className="text-center px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Vendas</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Quantidade (kg)</th>
+                    <th className="text-right px-5 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor (R$)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {empresasVendidas.map((ev, idx) => (
+                    <tr key={ev.nome + idx} className="hover:bg-muted/20 transition-colors">
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
+                            <Building2 className="w-3.5 h-3.5 text-emerald-600" />
+                          </div>
+                          <span className="font-medium text-foreground">{ev.nome}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-center text-muted-foreground">{ev.vendas}</td>
+                      <td className="px-4 py-3 text-right text-muted-foreground">{formatKg(ev.totalKg)}</td>
+                      <td className="px-5 py-3 text-right font-bold text-foreground">{formatCurrency(ev.totalReais)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-border bg-muted/30">
+                    <td className="px-5 py-3 font-semibold text-foreground">Total</td>
+                    <td className="px-4 py-3 text-center font-semibold text-foreground">
+                      {vendasMes.length}
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-foreground">{formatKg(totalKgMes)}</td>
+                    <td className="px-5 py-3 text-right font-bold text-primary">{formatCurrency(totalReaisMes)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function labelStatusLeadPerfil(s: LeadStatus): string {
+  const mapa: Record<LeadStatus, string> = {
+    novo_lead: 'Novo Lead',
+    identificacao: 'Identificação',
+    qualificado: 'Qualificado',
+    negociacao: 'Negociação',
+    negociacao_perdida: 'Negociação Perdida',
+  };
+  return mapa[s] || s;
+}
+
 // ─── Página principal ─────────────────────────────────────────────────────────
 export default function Gestao() {
   const { currentUser, data, addUser, updateUser, deleteUser, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio, forcarResetMes } = useApp();
@@ -2324,6 +2754,7 @@ export default function Gestao() {
           <TabsTrigger value="equipe"><Users className="w-4 h-4 mr-1.5" />Equipe</TabsTrigger>
           <TabsTrigger value="usuarios"><ShieldCheck className="w-4 h-4 mr-1.5" />Usuários</TabsTrigger>
           <TabsTrigger value="gastos"><CircleDollarSign className="w-4 h-4 mr-1.5" />Gastos</TabsTrigger>
+          <TabsTrigger value="desempenho"><Trophy className="w-4 h-4 mr-1.5" />Desempenho</TabsTrigger>
 
           {/* Divisor visual */}
           <div className="w-px h-6 bg-border mx-1 self-center" />
@@ -2901,6 +3332,11 @@ export default function Gestao() {
               </table>
             </div>
           )}
+        </TabsContent>
+
+        {/* DESEMPENHO */}
+        <TabsContent value="desempenho" className="space-y-4">
+          <DesempenhoTab />
         </TabsContent>
       </Tabs>
 

@@ -331,6 +331,14 @@ export default function Leads() {
         const id = prospeccaoParaRemover.current;
         prospeccaoParaRemover.current = null;
         try {
+          // Registra a progressão (prospecção → lead) no histórico de desempenho
+          await supabase
+            .from('prospeccao_progressoes')
+            .insert({
+              usuario_id: novoLead.responsavelId || '',
+              nome_empresa: novoLead.empresa,
+              lead_id: novoLead.id,
+            });
           await supabase
             .from('prospeccao_empresas')
             .delete()
