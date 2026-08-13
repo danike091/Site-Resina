@@ -2100,9 +2100,17 @@ function DesempenhoTab() {
   }, [perfilUserId]);
 
   // ── Métricas do mês selecionado ──
-  const [mesNum, anoNum] = filtroMes.split('-').map(Number);
+  // filtroMes vem no formato "YYYY-MM" → split devolve [ano, mes]
+  const [anoNum, mesNum] = filtroMes.split('-').map(Number);
   const vendasMes = perfilUserId
     ? data.vendas.filter(v => v.vendedorId === perfilUserId && vendaDoMes(v.dataEmissao, mesNum, anoNum))
+    : [];
+
+  // Leads do vendedor que ele já qualificou (qualificado=true ou status=qualificado)
+  const leadsQualificados = perfilUserId
+    ? data.leads.filter(l =>
+        l.responsavelId === perfilUserId && (l.qualificado || l.status === 'qualificado')
+      )
     : [];
 
   // Agrupa vendas do mês por empresa (valor R$ + kg)
@@ -2264,7 +2272,7 @@ function DesempenhoTab() {
       </div>
 
       {/* KPIs do mês */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <Card>
           <CardContent className="p-5">
             <div className="flex items-center gap-2 mb-2">
@@ -2287,6 +2295,18 @@ function DesempenhoTab() {
             </div>
             <p className="text-2xl font-bold text-foreground">{progressoesMes.length}</p>
             <p className="text-xs text-muted-foreground mt-1">p/ leads em {MESES[mesNum - 1]}</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-5">
+            <div className="flex items-center gap-2 mb-2">
+              <div className="p-1.5 rounded-lg bg-green-500/10">
+                <ShieldCheck className="w-3.5 h-3.5 text-green-600" />
+              </div>
+              <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">Qualificados</p>
+            </div>
+            <p className="text-2xl font-bold text-foreground">{leadsQualificados.length}</p>
+            <p className="text-xs text-muted-foreground mt-1">leads qualificados</p>
           </CardContent>
         </Card>
         <Card>
@@ -2399,7 +2419,47 @@ function DesempenhoTab() {
         </CardContent>
       </Card>
 
-      {/* 3 & 4. Empresas vendidas no mês + quanto cada uma comprou */}
+      {/* 3. Empresas qualificadas (leads) */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-green-600" /> Empresas Qualificadas (Leads)
+            <span className="ml-auto text-xs font-bold text-foreground normal-case">
+              {leadsQualificados.length} empresa{leadsQualificados.length !== 1 ? 's' : ''}
+            </span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {leadsQualificados.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">
+              Nenhuma empresa qualificada por este vendedor.
+            </p>
+          ) : (
+            <div className="divide-y divide-border max-h-80 overflow-y-auto">
+              {leadsQualificados.map(l => (
+                <div key={l.id} className="flex items-center gap-3 px-5 py-3">
+                  <div className="w-8 h-8 rounded-lg bg-green-500/10 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-4 h-4 text-green-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{l.empresa}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {l.comprador || 'Sem comprador'}
+                      {l.cidade ? ` · ${l.cidade}/${l.estado || ''}` : ''}
+                      {l.volumeEstimado ? ` · ${formatKg(l.volumeEstimado)}/mês est.` : ''}
+                    </p>
+                  </div>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 bg-green-500/15 text-green-700">
+                    {labelStatusLeadPerfil(l.status)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 4. Empresas vendidas no mês + quanto cada uma comprou */}
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
