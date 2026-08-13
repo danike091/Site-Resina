@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import GastosModal from '@/components/GastosModal';
 import RelatorioPessoalButton from '@/components/RelatorioPessoalButton';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 
@@ -33,6 +34,7 @@ export default function Layout() {
   };
 
   const [gastosOpen, setGastosOpen] = useState(false);
+  const [relOpen, setRelOpen] = useState(false);
 
   const filteredNav = navItems.filter(item =>
     currentUser ? item.roles.includes(currentUser.role) : false
@@ -219,8 +221,10 @@ export default function Layout() {
             )}
           </NavLink>
 
-          {/* Ver relatório pessoal (aparece quando o gestor envia) */}
-          {currentUser?.role === 'vendedor' && <RelatorioPessoalButton />}
+          {/* Botão "Ver relatório pessoal" (notificação, quando o gestor envia) */}
+          {currentUser?.role === 'vendedor' && (
+            <RelatorioPessoalButton externalOpen={relOpen} onExternalOpenChange={setRelOpen} />
+          )}
 
           <ThemeToggle />
 
@@ -238,17 +242,53 @@ export default function Layout() {
               <Umbrella className="w-4 h-4" />
             </NavLink>
 
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-                <span className="text-primary-foreground font-semibold text-xs">
-                  {currentUser?.name.charAt(0)}
-                </span>
-              </div>
-              <div className="hidden sm:block text-right leading-tight">
-                <p className="text-[13px] font-semibold text-foreground">{currentUser?.name.split(' ')[0]}</p>
-                <p className="text-[11px] text-muted-foreground">{roleLabel}</p>
-              </div>
-            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="flex items-center gap-2.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition-colors hover:bg-accent/50 -mr-1 pr-1">
+                  <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center overflow-hidden">
+                    {currentUser?.avatar ? (
+                      <img src={currentUser.avatar} alt={currentUser.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="text-primary-foreground font-semibold text-xs">
+                        {currentUser?.name.charAt(0)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="hidden sm:block text-right leading-tight">
+                    <p className="text-[13px] font-semibold text-foreground">{currentUser?.name.split(' ')[0]}</p>
+                    <p className="text-[11px] text-muted-foreground">{roleLabel}</p>
+                  </div>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="font-normal">
+                  <div className="flex flex-col space-y-1">
+                    <p className="text-sm font-medium leading-none">{currentUser?.name}</p>
+                    <p className="text-xs leading-none text-muted-foreground">{roleLabel}</p>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {currentUser?.role === 'vendedor' && (
+                  <>
+                    <DropdownMenuItem
+                      className="cursor-pointer gap-2 text-primary focus:text-primary"
+                      onSelect={(e) => { e.preventDefault(); setRelOpen(true); }}
+                    >
+                      <FileText className="w-4 h-4" />
+                      Meus relatórios
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                  </>
+                )}
+                <DropdownMenuItem
+                  className="cursor-pointer gap-2 text-destructive focus:text-destructive"
+                  onSelect={(e) => { e.preventDefault(); handleLogout(); }}
+                >
+                  <LogOut className="w-4 h-4" />
+                  Sair do sistema
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
