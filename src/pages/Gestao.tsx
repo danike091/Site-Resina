@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { User, Relatorio, RelatorioVendedor, EmpresaProspecacao, ProspecacaoStatus, LeadStatus } from '@/types';
+import { Relatorio, RelatorioVendedor, EmpresaProspecacao, ProspecacaoStatus, LeadStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,11 +19,10 @@ import {
   FileText, ChevronRight, ArrowLeft, ArrowRight, Building2,
   DollarSign, Lock, Eye, EyeOff, TrendingDown, Wallet,
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
-  Camera, Upload, X, RefreshCw, CircleDollarSign, ExternalLink,
+  RefreshCw, CircleDollarSign, ExternalLink,
   Receipt, Filter
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { useRef } from 'react';
 import { toast } from 'sonner';
 
 const now = new Date();
@@ -2534,10 +2533,7 @@ function labelStatusLeadPerfil(s: LeadStatus): string {
 
 // ─── Página principal ─────────────────────────────────────────────────────────
 export default function Gestao() {
-  const { currentUser, data, addUser, updateUser, deleteUser, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio, forcarResetMes } = useApp();
-  const [userFormOpen, setUserFormOpen] = useState(false);
-  const [editUserId, setEditUserId] = useState('');
-  const [userForm, setUserForm] = useState({ name: '', username: '', password: '', role: 'vendedor' as User['role'] });
+  const { currentUser, data, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio, forcarResetMes } = useApp();
   const [relatorioAberto, setRelatorioAberto] = useState<Relatorio | null>(null);
   const [financeiroDesbloqueado, setFinanceiroDesbloqueado] = useState(false);
   const [relatoriosDesbloqueado, setRelatoriosDesbloqueado] = useState(false);
@@ -2646,61 +2642,9 @@ export default function Gestao() {
     if (financeiroDesbloqueado) carregarMesesPublicados();
   }, [financeiroDesbloqueado]);
 
-  // Gerenciamento de foto de perfil
+  // Comprovantes (modal)
   const [comprovanteModalUrl, setComprovanteModalUrl] = useState<string | null>(null);
   const [comprovanteModalNome, setComprovanteModalNome] = useState<string | null>(null);
-  const [avatarDialogUserId, setAvatarDialogUserId] = useState<string | null>(null);
-  const [avatarUploading, setAvatarUploading] = useState(false);
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
-  const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
-
-  const openAvatarDialog = (userId: string) => {
-    const user = data.users.find(u => u.id === userId);
-    setAvatarDialogUserId(userId);
-    setAvatarPreview(user?.avatar || null);
-    setAvatarFile(null);
-  };
-
-  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setAvatarFile(file);
-    const reader = new FileReader();
-    reader.onload = ev => setAvatarPreview(ev.target?.result as string);
-    reader.readAsDataURL(file);
-  };
-
-  const salvarAvatar = async () => {
-    if (!avatarDialogUserId) return;
-    setAvatarUploading(true);
-    try {
-      let avatarUrl: string | undefined;
-      if (avatarFile) {
-        const ext = avatarFile.name.split('.').pop();
-        const path = `user-${avatarDialogUserId}-${Date.now()}.${ext}`;
-        const { error: upErr } = await supabase.storage.from('avatares').upload(path, avatarFile, { upsert: true });
-        if (upErr) throw upErr;
-        const { data: urlData } = supabase.storage.from('avatares').getPublicUrl(path);
-        avatarUrl = urlData.publicUrl;
-      }
-      updateUser(avatarDialogUserId, { avatar: avatarUrl });
-      toast.success('Foto de perfil atualizada!');
-      setAvatarDialogUserId(null);
-    } catch (err) {
-      console.error(err);
-      toast.error('Erro ao salvar a foto. Tente novamente.');
-    } finally {
-      setAvatarUploading(false);
-    }
-  };
-
-  const removerAvatar = async () => {
-    if (!avatarDialogUserId) return;
-    updateUser(avatarDialogUserId, { avatar: undefined });
-    toast.success('Foto removida!');
-    setAvatarDialogUserId(null);
-  };
 
   if (currentUser?.role !== 'gestor') {
     return (
@@ -2768,23 +2712,6 @@ export default function Gestao() {
     .reduce((s, v) => s + v.totalKg, 0);
   const metaEsc = data.metaEscritorio.find(m => m.month === MONTH && m.year === YEAR);
 
-  const openNewUser = () => {
-    setEditUserId('');
-    setUserForm({ name: '', username: '', password: '', role: 'vendedor' });
-    setUserFormOpen(true);
-  };
-
-  const openEditUser = (u: User) => {
-    setEditUserId(u.id);
-    setUserForm({ name: u.name, username: u.username, password: u.password, role: u.role });
-    setUserFormOpen(true);
-  };
-
-  const saveUser = () => {
-    if (editUserId) updateUser(editUserId, userForm);
-    else addUser(userForm);
-    setUserFormOpen(false);
-  };
 
   const relatorios = [...(data.relatorios || [])].sort((a, b) => {
     if (a.ano !== b.ano) return b.ano - a.ano;
@@ -2811,8 +2738,6 @@ export default function Gestao() {
       }}>
         <TabsList className="mb-4 flex-wrap h-auto gap-1 overflow-visible">
           <TabsTrigger value="dashboard"><BarChart3 className="w-4 h-4 mr-1.5" />Dashboard</TabsTrigger>
-          <TabsTrigger value="equipe"><Users className="w-4 h-4 mr-1.5" />Equipe</TabsTrigger>
-          <TabsTrigger value="usuarios"><ShieldCheck className="w-4 h-4 mr-1.5" />Usuários</TabsTrigger>
           <TabsTrigger value="gastos"><CircleDollarSign className="w-4 h-4 mr-1.5" />Gastos</TabsTrigger>
           <TabsTrigger value="desempenho"><Trophy className="w-4 h-4 mr-1.5" />Desempenho</TabsTrigger>
 
@@ -2942,67 +2867,6 @@ export default function Gestao() {
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-
-        {/* EQUIPE */}
-        <TabsContent value="equipe" className="space-y-4">
-          {vendedorStats.map(vs => (
-            <Card key={vs.user.id}>
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
-                      {vs.user.avatar ? (
-                        <img src={vs.user.avatar} alt={vs.user.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-primary-foreground font-bold">{vs.user.name.charAt(0)}</span>
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-foreground">{vs.user.name}</p>
-                      <p className="text-xs text-muted-foreground">@{vs.user.username}</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-bold text-foreground">{formatCurrency(vs.reais)}</p>
-                    <p className="text-xs text-muted-foreground">{(vs.kg / 1000).toFixed(1)}t vendidos</p>
-                  </div>
-                </div>
-                {vs.meta && (
-                  <div className="mb-4">
-                    <div className="flex justify-between text-xs mb-1">
-                      <span className="text-muted-foreground">Meta {formatCurrency(vs.meta.metaReais)}</span>
-                      <span className="font-medium text-foreground">{vs.pct}%</span>
-                    </div>
-                    <Progress value={vs.pct} className="h-2" />
-                  </div>
-                )}
-                <div className="grid grid-cols-3 md:grid-cols-5 gap-3">
-                  {[
-                    { label: 'Leads', value: vs.leads, icon: <Users className="w-3.5 h-3.5" /> },
-                    { label: 'Clientes', value: vs.clientes, icon: <UserPlus className="w-3.5 h-3.5" /> },
-                    { label: 'Visitas', value: vs.visitas, icon: <Target className="w-3.5 h-3.5" /> },
-                    { label: 'Cotações', value: vs.cotacoes, icon: <TrendingUp className="w-3.5 h-3.5" /> },
-                    { label: 'KG', value: `${(vs.kg / 1000).toFixed(1)}t`, icon: <Package className="w-3.5 h-3.5" /> },
-                  ].map(m => (
-                    <div key={m.label} className="bg-muted rounded-lg p-2.5 text-center">
-                      <div className="flex justify-center text-muted-foreground mb-1">{m.icon}</div>
-                      <p className="text-sm font-bold text-foreground">{m.value}</p>
-                      <p className="text-xs text-muted-foreground">{m.label}</p>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-          {vendedorStats.length === 0 && (
-            <Card>
-              <CardContent className="p-8 text-center text-muted-foreground">
-                <Users className="w-10 h-10 mx-auto mb-3 opacity-40" />
-                Nenhum vendedor cadastrado
-              </CardContent>
-            </Card>
-          )}
         </TabsContent>
 
         {/* RELATÓRIOS */}
@@ -3184,78 +3048,6 @@ export default function Gestao() {
               )}
             </div>
           )}
-        </TabsContent>
-
-        {/* USUÁRIOS */}
-        <TabsContent value="usuarios" className="space-y-4">
-          <div className="flex justify-between items-center">
-            <p className="text-sm text-muted-foreground">{data.users.length} usuários cadastrados</p>
-            <Button size="sm" onClick={openNewUser}>
-              <Plus className="w-4 h-4 mr-1.5" /> Novo Usuário
-            </Button>
-          </div>
-          <div className="bg-card rounded-xl border border-border overflow-hidden">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/40">
-                  <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Nome</th>
-                  <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Usuário</th>
-                  <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Perfil</th>
-                  <th className="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {data.users.map(u => (
-                  <tr key={u.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="relative group shrink-0">
-                          {u.avatar ? (
-                            <img src={u.avatar} alt={u.name} className="w-8 h-8 rounded-full object-cover" />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center">
-                              <span className="text-primary-foreground font-bold text-xs">{u.name.charAt(0)}</span>
-                            </div>
-                          )}
-                          <button
-                            onClick={() => openAvatarDialog(u.id)}
-                            className="absolute inset-0 rounded-full bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                            title="Alterar foto"
-                          >
-                            <Camera className="w-3 h-3 text-white" />
-                          </button>
-                        </div>
-                        <span className="font-medium text-foreground">{u.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">@{u.username}</td>
-                    <td className="px-4 py-3">
-                      <span className={`text-xs px-2 py-1 rounded-full font-medium ${
-                        u.role === 'gestor' ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
-                      }`}>
-                        {u.role === 'gestor' ? 'Gestor' : 'Vendedor'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex gap-1 justify-end">
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={() => openAvatarDialog(u.id)} title="Foto de perfil">
-                          <Camera className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditUser(u)}>
-                          <Edit className="w-3.5 h-3.5" />
-                        </Button>
-                        {u.id !== currentUser?.id && (
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => deleteUser(u.id)}>
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </TabsContent>
 
         {/* GASTOS VENDEDORES */}
@@ -3468,121 +3260,6 @@ export default function Gestao() {
         </DialogContent>
       </Dialog>
 
-      {/* Dialog Foto de Perfil */}
-      <Dialog open={!!avatarDialogUserId} onOpenChange={open => { if (!open) setAvatarDialogUserId(null); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Camera className="w-5 h-5 text-primary" />
-              Foto de Perfil — {data.users.find(u => u.id === avatarDialogUserId)?.name}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="flex flex-col items-center gap-4 py-2">
-            {/* Preview da foto */}
-            <div
-              className="w-28 h-28 rounded-full border-2 border-dashed border-border flex items-center justify-center overflow-hidden cursor-pointer hover:border-primary transition-colors relative group bg-muted/30"
-              onClick={() => avatarInputRef.current?.click()}
-            >
-              {avatarPreview ? (
-                <>
-                  <img src={avatarPreview} alt="Preview" className="w-full h-full object-cover" />
-                  <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Camera className="w-6 h-6 text-white" />
-                  </div>
-                </>
-              ) : (
-                <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                  <Upload className="w-8 h-8" />
-                  <span className="text-xs text-center">Clique para selecionar</span>
-                </div>
-              )}
-            </div>
-
-            <input
-              ref={avatarInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleAvatarFileChange}
-            />
-
-            <div className="flex gap-2 w-full">
-              <Button
-                variant="outline"
-                className="flex-1"
-                onClick={() => avatarInputRef.current?.click()}
-                disabled={avatarUploading}
-              >
-                <Upload className="w-4 h-4 mr-1.5" />
-                {avatarPreview ? 'Trocar foto' : 'Selecionar foto'}
-              </Button>
-              {(avatarPreview || data.users.find(u => u.id === avatarDialogUserId)?.avatar) && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-destructive"
-                  onClick={removerAvatar}
-                  disabled={avatarUploading}
-                  title="Remover foto"
-                >
-                  <X className="w-4 h-4" />
-                </Button>
-              )}
-            </div>
-
-            <p className="text-xs text-muted-foreground text-center">
-              JPG, PNG ou WebP. Recomendado: imagem quadrada.
-            </p>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAvatarDialogUserId(null)} disabled={avatarUploading}>
-              Cancelar
-            </Button>
-            <Button onClick={salvarAvatar} disabled={!avatarFile || avatarUploading}>
-              {avatarUploading ? 'Salvando...' : 'Salvar foto'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* User Form Dialog */}
-      <Dialog open={userFormOpen} onOpenChange={setUserFormOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{editUserId ? 'Editar Usuário' : 'Novo Usuário'}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-1">
-              <Label className="text-xs">Nome completo</Label>
-              <Input value={userForm.name} onChange={e => setUserForm(f => ({ ...f, name: e.target.value }))} />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Nome de usuário</Label>
-              <Input placeholder="ex: joao.silva" value={userForm.username} onChange={e => setUserForm(f => ({ ...f, username: e.target.value }))} />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Senha</Label>
-              <Input type="password" value={userForm.password} onChange={e => setUserForm(f => ({ ...f, password: e.target.value }))} />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Perfil de Acesso</Label>
-              <Select value={userForm.role} onValueChange={v => setUserForm(f => ({ ...f, role: v as User['role'] }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="vendedor">Vendedor</SelectItem>
-                  <SelectItem value="gestor">Gestor</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setUserFormOpen(false)}>Cancelar</Button>
-            <Button onClick={saveUser}>{editUserId ? 'Salvar' : 'Criar Usuário'}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
