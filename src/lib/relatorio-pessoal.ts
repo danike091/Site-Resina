@@ -1,0 +1,300 @@
+import { supabase } from '@/lib/supabase';
+import { jsPDF } from 'jspdf';
+import type { Venda, Cliente, Visita, Lead } from '@/types';
+
+export interface ClienteRelatorio {
+  nome: string;
+  vendas: number;
+  kg: number;
+  valor: number;
+}
+
+export interface RelatorioPessoalPayload {
+  userId: string;
+  nome: string;
+  username: string;
+  mes: number;
+  ano: number;
+  mesChave: string;
+  mesNome: string;
+  geradoEm: string;
+
+  // Clientes vendidos no mês
+  clientes: ClienteRelatorio[];
+  totalReais: number;
+  totalKg: number;
+  numVendas: number;
+  numEmpresasVendidas: number;
+
+  // Outras métricas
+  novosClientes: number;
+  visitasFeitas: number;
+
+  // Financeiro (puxado do relatório do financeiro)
+  salarioFixo: number;
+  comissao: number;
+  totalRecebido: number;
+
+  // Prospecção
+  prospeccaoRegistradas: number;   // empresas adicionadas ao quadro no mês
+  prospeccaoResultados: number;    // empresas que importou resultado no mês
+  progrediuParaLead: number;       // empresas progredidas para lead no mês
+}
+
+const MESES = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+];
+
+// Extrai mês/ano de uma string ISO/Date sem depender de fuso horário
+function mesAnoDeData(dataStr: string): { mes: number; ano: number } {
+  if (!dataStr) return { mes: 0, ano: 0 };
+  const partes = dataStr.split('T')[0].split('-');
+  return { ano: parseInt(partes[0]), mes: parseInt(partes[1]) };
+}
+
+function doMes(dataStr: string, mes: number, ano: number): boolean {
+  const { mes: m, ano: a } = mesAnoDeData(dataStr);
+  return m === mes && a === ano;
+}
+
+/**
+ * Monta o relatório individual de um vendedor para um determinado mês,
+ * consultando vendas/clientes/visitas (passados via data) e financeiro/
+ * prospecção/progressões (consultados no banco).
+ */
+export async function montarRelatorioPessoal(
+  userId: string,
+  nome: string,
+  username: string,
+  mes: number,
+  ano: number,
+  vendas: Venda[],
+  clientes: Cliente[],
+  visitas: Visita[],
+  _leads: Lead[],
+): Promise<RelatorioPessoalPayload> {
+  const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
+
+  // 1. Clientes vendidos no mês (agrupados por empresa)
+  const vendasMes = vendas.filter(v => v.vendedorId === userId && doMes(v.dataEmissao, mes, ano));
+  const mapa = new Map<string, ClienteRelatorio>();
+  vendasMes.forEach(v => {
+    const nomeEmp = v.clienteNome?.trim() || '—';
+    const atual = mapa.get(nomeEmp) || { nome: nomeEmp, vendas: 0, kg: 0, valor: 0 };
+    atual.vendas += 1;
+    atual.kg += v.totalKg;
+    atual.valor += v.valorTotal;
+    mapa.set(nomeEmp, atual);
+  });
+  const clientesVendidos = Array.from(mapa.values()).sort((a, b) => b.valor - a.valor);
+
+  // 2. Novos clientes abertos no mês
+  const novosClientes = clientes.filter(
+    c => c.responsavelId === userId && doMes(c.criadoEm, mes, ano),
+  ).length;
+
+  // 3. Visitas feitas (realizadas) no mês
+  const visitasFeitas = visitas.filter(
+    v => v.responsavelId === userId && doMes(v.data, mes, ano) && v.realizada,
+  ).length;
+
+  // 4. Financeiro — salário + comissão do mês (do relatório do financeiro)
+  const { data: salRow } = await supabase
+    .from('financeiro_salarios')
+    .select('fixo, comissao')
+    .eq('user_id', userId)
+    .eq('mes_comissao', mesChave)
+    .maybeSingle();
+  const salarioFixo = Number(salRow?.fixo ?? 0);
+  const comissao = Number(salRow?.comissao ?? 0);
+
+  // 5. Prospecção — registradas no mês
+  const { count: prospeccaoRegistradas } = await supabase
+    .from('prospeccao_empresas')
+    .select('id', { count: 'exact', head: true })
+    .eq('usuario_id', userId)
+    .gte('criado_em', `${mesChave}-01`)
+    .lt('criado_em', mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, '0')}-01`);
+
+  // 6. Prospecção — importou resultado no mês (resultado_em)
+  const { count: prospeccaoResultados } = await supabase
+    .from('prospeccao_empresas')
+    .select('id', { count: 'exact', head: true })
+    .eq('usuario_id', userId)
+    .in('status', ['sem_cadastro', 'inativa', 'ativa'])
+    .gte('resultado_em', `${mesChave}-01`)
+    .lt('resultado_em', mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, '0')}-01`);
+
+  // 7. Progressões para lead no mês
+  const { count: progrediuParaLead } = await supabase
+    .from('prospeccao_progressoes')
+    .select('id', { count: 'exact', head: true })
+    .eq('usuario_id', userId)
+    .gte('criado_em', `${mesChave}-01`)
+    .lt('criado_em', mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, '0')}-01`);
+
+  return {
+    userId,
+    nome,
+    username,
+    mes,
+    ano,
+    mesChave,
+    mesNome: MESES[mes - 1],
+    geradoEm: new Date().toISOString(),
+    clientes: clientesVendidos,
+    totalReais: vendasMes.reduce((s, v) => s + v.valorTotal, 0),
+    totalKg: vendasMes.reduce((s, v) => s + v.totalKg, 0),
+    numVendas: vendasMes.length,
+    numEmpresasVendidas: clientesVendidos.length,
+    novosClientes,
+    visitasFeitas,
+    salarioFixo,
+    comissao,
+    totalRecebido: salarioFixo + comissao,
+    prospeccaoRegistradas: prospeccaoRegistradas ?? 0,
+    prospeccaoResultados: prospeccaoResultados ?? 0,
+    progrediuParaLead: progrediuParaLead ?? 0,
+  };
+}
+
+function formatCurrency(v: number) {
+  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+function formatKg(v: number) {
+  if (v >= 1000) return `${(v / 1000).toFixed(1)}t`;
+  return `${v.toLocaleString('pt-BR')} kg`;
+}
+
+/** Gera e baixa o PDF do relatório individual do vendedor. */
+export function exportarRelatorioPessoalPDF(p: RelatorioPessoalPayload) {
+  const doc = new jsPDF();
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  let y = 18;
+
+  // Cabeçalho
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18);
+  doc.setTextColor(30);
+  doc.text('Relatório Individual de Desempenho', margin, y);
+  y += 8;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  doc.setTextColor(110);
+  doc.text(`${p.nome} (@${p.username})`, margin, y);
+  y += 6;
+  doc.setFontSize(10);
+  doc.text(`Período: ${p.mesNome} de ${p.ano}`, margin, y);
+  y += 5;
+  doc.text(`Gerado em: ${new Date(p.geradoEm).toLocaleDateString('pt-BR')} às ${new Date(p.geradoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`, margin, y);
+  y += 4;
+  doc.setDrawColor(210);
+  doc.line(margin, y, pageW - margin, y);
+  y += 8;
+  doc.setTextColor(0);
+
+  // Resumo de métricas (2 colunas)
+  const metricas = [
+    ['Vendas realizadas', String(p.numVendas)],
+    ['Empresas vendidas', String(p.numEmpresasVendidas)],
+    ['Faturamento total', formatCurrency(p.totalReais)],
+    ['Volume total', formatKg(p.totalKg)],
+    ['Novos clientes abertos', String(p.novosClientes)],
+    ['Visitas feitas', String(p.visitasFeitas)],
+    ['Prospecção — registradas', String(p.prospeccaoRegistradas)],
+    ['Prospecção — importou resultado', String(p.prospeccaoResultados)],
+    ['Prospecção — progrediu p/ lead', String(p.progrediuParaLead)],
+  ];
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('Resumo do mês', margin, y);
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  metricas.forEach(([label, val], i) => {
+    if (y > pageH - 20) { doc.addPage(); y = 18; }
+    const col = i % 2;
+    const x = margin + col * (pageW / 2 - margin / 2);
+    if (col === 0 && i > 0) y += 7;
+    doc.setTextColor(120);
+    doc.text(label + ':', x, y);
+    doc.setTextColor(0);
+    doc.text(val, x + 70, y);
+  });
+  y += 12;
+
+  // Financeiro
+  if (y > pageH - 30) { doc.addPage(); y = 18; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('Remuneração (do Financeiro)', margin, y);
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  const fin = [
+    ['Salário fixo', formatCurrency(p.salarioFixo)],
+    ['Comissão', formatCurrency(p.comissao)],
+    ['Total a receber', formatCurrency(p.totalRecebido)],
+  ];
+  fin.forEach(([label, val]) => {
+    if (y > pageH - 20) { doc.addPage(); y = 18; }
+    doc.setTextColor(120);
+    doc.text(label + ':', margin, y);
+    doc.setTextColor(0);
+    doc.text(val, margin + 60, y);
+    y += 6;
+  });
+  y += 6;
+
+  // Tabela de clientes vendidos
+  if (y > pageH - 30) { doc.addPage(); y = 18; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.text('Clientes vendidos no mês', margin, y);
+  y += 5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(120);
+  doc.text('Empresa', margin, y);
+  doc.text('Vendas', pageW - margin - 70, y, { align: 'right' });
+  doc.text('Quantidade', pageW - margin - 38, y, { align: 'right' });
+  doc.text('Valor (R$)', pageW - margin, y, { align: 'right' });
+  y += 3;
+  doc.setDrawColor(220);
+  doc.line(margin, y, pageW - margin, y);
+  y += 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(0);
+
+  if (p.clientes.length === 0) {
+    doc.setFontSize(10);
+    doc.setTextColor(150);
+    doc.text('Nenhuma venda registrada no período.', margin, y);
+    y += 6;
+  } else {
+    p.clientes.forEach(c => {
+      if (y > pageH - 16) { doc.addPage(); y = 18; }
+      doc.setFontSize(9);
+      const nomeTrunc = doc.splitTextToSize(c.nome, pageW - margin - 130)[0];
+      doc.text(nomeTrunc, margin, y);
+      doc.text(String(c.vendas), pageW - margin - 70, y, { align: 'right' });
+      doc.text(formatKg(c.kg), pageW - margin - 38, y, { align: 'right' });
+      doc.text(formatCurrency(c.valor), pageW - margin, y, { align: 'right' });
+      y += 6;
+    });
+  }
+
+  // Rodapé
+  doc.setFontSize(8);
+  doc.setTextColor(150);
+  doc.text(
+    `BlueResin CRM — Relatório individual de ${p.nome} — ${p.mesNome}/${p.ano}`,
+    pageW / 2, pageH - 8, { align: 'center' },
+  );
+
+  doc.save(`relatorio-${p.nome.replace(/\s+/g, '-').toLowerCase()}-${p.mesChave}.pdf`);
+}

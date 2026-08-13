@@ -552,7 +552,7 @@ export default function Prospeccao() {
           if ((minha.status || 'solta') === p.status) { ignoradas++; continue; }
           const { error } = await supabase
             .from('prospeccao_empresas')
-            .update({ status: p.status, ligou: true, nao_atendeu: false })
+            .update({ status: p.status, ligou: true, nao_atendeu: false, resultado_em: new Date().toISOString() })
             .eq('id', minha.id);
           if (error) throw error;
           atualizadas++;
@@ -575,6 +575,7 @@ export default function Prospeccao() {
               status: p.status,
               ligou: true,
               nao_atendeu: false,
+              resultado_em: new Date().toISOString(),
             });
           if (error) throw error;
           criadas++;

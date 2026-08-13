@@ -9,6 +9,7 @@ import {
   Umbrella, FileText, CircleDollarSign, Telescope
 } from 'lucide-react';
 import GastosModal from '@/components/GastosModal';
+import RelatorioPessoalButton from '@/components/RelatorioPessoalButton';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 
@@ -217,6 +218,9 @@ export default function Layout() {
               </>
             )}
           </NavLink>
+
+          {/* Ver relatório pessoal (aparece quando o gestor envia) */}
+          {currentUser?.role === 'vendedor' && <RelatorioPessoalButton />}
 
           <ThemeToggle />
 

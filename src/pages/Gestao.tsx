@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
+import RelatoriosIndividuais from '@/components/RelatoriosIndividuais';
 
 const now = new Date();
 const MONTH = now.getMonth() + 1;
@@ -2954,6 +2955,11 @@ export default function Gestao() {
                   ))}
                 </div>
               )}
+
+              {/* Relatórios individuais por vendedor */}
+              <div className="pt-4 mt-4 border-t border-border">
+                <RelatoriosIndividuais />
+              </div>
             </div>
           )}
         </TabsContent>
