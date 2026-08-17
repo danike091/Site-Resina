@@ -544,7 +544,6 @@ export default function Prospeccao() {
     let criadas = 0, atualizadas = 0, ignoradas = 0;
     try {
       for (const p of validos) {
-        const nomeNorm = normalizar(p.nome);
         // Procura entre as MINHAS empresas pelo nome (reconhecimento inteligente:
         // entende abreviações e sufixos, ex.: "Inapel" = "Inapel Embalagens Ltda")
         const minha = empresas.find(
