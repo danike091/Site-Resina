@@ -20,6 +20,7 @@ import {
   Inbox, UserMinus, UserCheck, ClipboardPaste, Users, ArrowRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { empresasIguais } from '@/lib/matchEmpresa';
 import { jsPDF } from 'jspdf';
 
 interface DbEmpresa {
@@ -302,7 +303,7 @@ export default function Prospeccao() {
     if (!error) {
       for (const r of (prosRows || []).filter((r: { id: string }) => r.id !== editId) as Array<{ id: string; nome_empresa: string; cnpj: string | null; site: string | null; usuario_id: string; status: string | null; criado_em: string | null }>) {
         let campo = '';
-        if (nomeNorm && nomeNorm.length >= 3 && normalizar(r.nome_empresa) === nomeNorm) campo = 'nome';
+        if (nomeNorm && nomeNorm.length >= 3 && empresasIguais(r.nome_empresa, nome)) campo = 'nome';
         else if (cnpjNorm && soDigitos(r.cnpj || '') === cnpjNorm) campo = 'CNPJ';
         else if (siteNorm && limparSite(r.site || '') === siteNorm) campo = 'site';
         if (!campo) continue;
@@ -322,7 +323,7 @@ export default function Prospeccao() {
     // 2) Leads (cliente) — por nome normalizado
     if (nomeNorm && nomeNorm.length >= 3) {
       for (const l of data.leads) {
-        if (normalizar(l.empresa) === nomeNorm) {
+        if (empresasIguais(l.empresa, nome)) {
           matches.push({
             origem: 'lead',
             nomeEmpresa: l.empresa,
@@ -338,7 +339,7 @@ export default function Prospeccao() {
     // 3) Clientes (cliente) — por nome normalizado
     if (nomeNorm && nomeNorm.length >= 3) {
       for (const c of data.clientes) {
-        if (normalizar(c.empresa) === nomeNorm) {
+        if (empresasIguais(c.empresa, nome)) {
           matches.push({
             origem: 'cliente',
             nomeEmpresa: c.empresa,
@@ -544,9 +545,10 @@ export default function Prospeccao() {
     try {
       for (const p of validos) {
         const nomeNorm = normalizar(p.nome);
-        // Procura entre as MINHAS empresas pelo nome normalizado
+        // Procura entre as MINHAS empresas pelo nome (reconhecimento inteligente:
+        // entende abreviações e sufixos, ex.: "Inapel" = "Inapel Embalagens Ltda")
         const minha = empresas.find(
-          e => e.usuarioId === currentUser.id && normalizar(e.nomeEmpresa) === nomeNorm
+          e => e.usuarioId === currentUser.id && empresasIguais(e.nomeEmpresa, p.nome)
         );
         if (minha) {
           if ((minha.status || 'solta') === p.status) { ignoradas++; continue; }
@@ -564,7 +566,7 @@ export default function Prospeccao() {
               .select('id, nome_empresa')
               .eq('status', 'ativa')
               .ilike('nome_empresa', `%${p.nome.replace(/%/g, '\\%')}%`);
-            const jaExiste = (existAtiva || []).some(r => normalizar(r.nome_empresa) === nomeNorm);
+            const jaExiste = (existAtiva || []).some(r => empresasIguais(r.nome_empresa, p.nome));
             if (jaExiste) { ignoradas++; continue; }
           }
           const { error } = await supabase

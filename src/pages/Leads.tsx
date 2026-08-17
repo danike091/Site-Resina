@@ -19,6 +19,7 @@ import {
   ArrowLeftRight, CheckSquare, Square, Eye
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { empresasIguais } from '@/lib/matchEmpresa';
 
 // ─── Campos obrigatórios por coluna ──────────────────────────────────────────
 
@@ -289,16 +290,15 @@ export default function Leads() {
   // Detecção de duplicados
   function detectarDuplicado(nomeEmpresa: string, ignorarLeadId?: string) {
     if (!nomeEmpresa.trim() || nomeEmpresa.trim().length < 3) return null;
-    const q = nomeEmpresa.toLowerCase().trim();
     const leadDup = data.leads.find(l => {
       if (ignorarLeadId && l.id === ignorarLeadId) return false;
-      return l.empresa?.toLowerCase().trim() === q;
+      return !!l.empresa && empresasIguais(l.empresa, nomeEmpresa);
     });
     if (leadDup) {
       const responsavel = data.users.find(u => u.id === leadDup.responsavelId)?.name.split(' ')[0] || 'alguém';
       return { tipo: 'lead' as const, empresa: leadDup.empresa, responsavel };
     }
-    const clienteDup = data.clientes.find(c => c.empresa?.toLowerCase().trim() === q);
+    const clienteDup = data.clientes.find(c => !!c.empresa && empresasIguais(c.empresa, nomeEmpresa));
     if (clienteDup) {
       const responsavel = data.users.find(u => u.id === clienteDup.responsavelId)?.name.split(' ')[0] || 'alguém';
       return { tipo: 'cliente' as const, empresa: clienteDup.empresa, responsavel };
