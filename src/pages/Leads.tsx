@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
@@ -16,10 +16,16 @@ import {
   Plus, MapPin, User, Trash2, Edit, Building2,
   Filter, X, Search, AlertTriangle,
   ShieldCheck, Settings2, CheckCircle2, XCircle,
-  ArrowLeftRight, CheckSquare, Square, Eye, EyeOff, ChevronRight
+  ArrowLeftRight, CheckSquare, Square, Eye, EyeOff, ChevronRight,
+  Loader2, ShieldBan, Sparkles
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { empresasIguais } from '@/lib/matchEmpresa';
+import {
+  verificarDuplicidadeIA,
+  formatarDataRegistro,
+  type EmpresaRegistrada,
+  type StatusDumping,
+} from '@/lib/antiDumpingIA';
 
 // ─── Campos obrigatórios por coluna ──────────────────────────────────────────
 
@@ -156,6 +162,14 @@ export default function Leads() {
   // Painel "Marcados com X" pode ser ocultado para não ficar fixo na tela
   const [painelXOculto, setPainelXOculto] = useState(false);
 
+  // ── Sistema Anti-Dumping com IA ─────────────────────────────────────────────
+  // Empresas que estão no quadro de Prospecção (precisamos consultar direto no
+  // banco, pois não vêm no contexto). Vira candidato do anti-dumping.
+  const [prospeccaoEmpresas, setProspeccaoEmpresas] = useState<EmpresaRegistrada[]>([]);
+  const [dumpStatus, setDumpStatus] = useState<StatusDumping>('idle');
+  const [dumpEmpresa, setDumpEmpresa] = useState<EmpresaRegistrada | null>(null);
+  const [dumpMetodo, setDumpMetodo] = useState<'ia' | 'deterministico' | 'nenhum'>('nenhum');
+
   const isAdmin = currentUser?.role === 'gestor';
 
   // ── Conjunto de empresas com venda fechada neste mês (para troféu) ───────────
@@ -221,6 +235,89 @@ export default function Leads() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ── Carrega empresas do quadro de Prospecção (candidatos do anti-dumping) ──
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: rows } = await supabase
+          .from('prospeccao_empresas')
+          .select('id, nome_empresa, usuario_id, criado_em');
+        if (cancelled || !rows) return;
+        setProspeccaoEmpresas(rows.map((r: { id: string; nome_empresa: string; usuario_id: string; criado_em: string }) => ({
+          id: r.id,
+          origem: 'prospecção' as const,
+          nome: r.nome_empresa,
+          registradoPorId: r.usuario_id,
+          criadoEm: r.criado_em,
+        })));
+      } catch {
+        // não bloqueia o fluxo se a consulta falhar
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Lista de empresas já registradas no sistema (Leads + Clientes + Prospecção)
+  const candidatosDumping: EmpresaRegistrada[] = useMemo(() => {
+    const leadsC: EmpresaRegistrada[] = data.leads.map(l => ({
+      id: l.id, origem: 'lead', nome: l.empresa,
+      registradoPorId: l.responsavelId, criadoEm: l.criadoEm,
+    }));
+    const clientesC: EmpresaRegistrada[] = data.clientes.map(c => ({
+      id: c.id, origem: 'cliente', nome: c.empresa,
+      registradoPorId: c.responsavelId, criadoEm: c.criadoEm,
+    }));
+    return [...leadsC, ...clientesC, ...prospeccaoEmpresas];
+  }, [data.leads, data.clientes, prospeccaoEmpresas]);
+
+  const nomeUsuario = (id: string) =>
+    data.users.find(u => u.id === id)?.name || 'outro vendedor';
+
+  const origemLabel = (o: string) =>
+    o === 'lead' ? 'Lead' : o === 'cliente' ? 'Cliente' : 'Prospecção';
+
+  // ── Verificação anti-dumping com IA (debounce de 600ms ao digitar) ──────────
+  useEffect(() => {
+    if (isEditing) {
+      setDumpStatus('idle');
+      setDumpEmpresa(null);
+      return;
+    }
+    const nome = form.empresa.trim();
+    if (nome.length < 3) {
+      setDumpStatus('idle');
+      setDumpEmpresa(null);
+      return;
+    }
+    // No fluxo "Progredir" a empresa veio da prospecção e ainda está lá —
+    // excluímos justamente aquela linha para não bloquear a própria progressão.
+    const excluirId = prospeccaoParaRemover.current;
+    const lista = excluirId
+      ? candidatosDumping.filter(c => !(c.origem === 'prospecção' && c.id === excluirId))
+      : candidatosDumping;
+
+    setDumpStatus('checking');
+    setDumpEmpresa(null);
+    setDumpMetodo('nenhum');
+
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      const res = await verificarDuplicidadeIA(nome, lista);
+      if (cancelled) return;
+      if (res.duplicado && res.empresa) {
+        setDumpStatus('bloqueado');
+        setDumpEmpresa(res.empresa);
+        setDumpMetodo(res.metodo);
+      } else {
+        setDumpStatus('livre');
+      }
+    }, 600);
+    return () => { cancelled = true; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.empresa, isEditing, candidatosDumping]);
 
   // Lista de cidades únicas dos leads (para o filtro)
   const cidadesDisponiveis = Array.from(
@@ -289,30 +386,20 @@ export default function Leads() {
     setFormOpen(false);
   };
 
-  // Detecção de duplicados
-  function detectarDuplicado(nomeEmpresa: string, ignorarLeadId?: string) {
-    if (!nomeEmpresa.trim() || nomeEmpresa.trim().length < 3) return null;
-    const leadDup = data.leads.find(l => {
-      if (ignorarLeadId && l.id === ignorarLeadId) return false;
-      return !!l.empresa && empresasIguais(l.empresa, nomeEmpresa);
-    });
-    if (leadDup) {
-      const responsavel = data.users.find(u => u.id === leadDup.responsavelId)?.name.split(' ')[0] || 'alguém';
-      return { tipo: 'lead' as const, empresa: leadDup.empresa, responsavel };
-    }
-    const clienteDup = data.clientes.find(c => !!c.empresa && empresasIguais(c.empresa, nomeEmpresa));
-    if (clienteDup) {
-      const responsavel = data.users.find(u => u.id === clienteDup.responsavelId)?.name.split(' ')[0] || 'alguém';
-      return { tipo: 'cliente' as const, empresa: clienteDup.empresa, responsavel };
-    }
-    return null;
-  }
-
-  const duplicadoLead = !isEditing
-    ? detectarDuplicado(form.empresa)
-    : detectarDuplicado(form.empresa, selectedLead?.id);
+  // Bloqueia o salvamento se o anti-dumping (IA) detectou empresa duplicada,
+  // ou enquanto a verificação ainda está em andamento (evita cadastrar uma
+  // duplicata antes de a IA terminar de analisar).
+  const dumpBloqueado = !isEditing && (dumpStatus === 'bloqueado' || dumpStatus === 'checking');
 
   const handleSave = async () => {
+    if (dumpBloqueado) {
+      toast.error('Empresa duplicada — registro bloqueado', {
+        description: dumpEmpresa
+          ? `Já registrada como ${dumpEmpresa.origem} por ${nomeUsuario(dumpEmpresa.registradoPorId)}${dumpMetodo === 'ia' ? ' (identificado pela IA)' : ''}`
+          : undefined,
+      });
+      return;
+    }
     if (isEditing && selectedLead) {
       const statusMudou = form.status !== selectedLead.status;
       if (statusMudou) {
@@ -1264,18 +1351,63 @@ export default function Leads() {
           <ScrollArea className="max-h-[70vh]">
             <div className="grid grid-cols-2 gap-4 pr-4">
               <div className="space-y-1 col-span-2">
-                <Label className="text-xs">Empresa *</Label>
+                <Label className="text-xs flex items-center gap-1.5">
+                  Empresa *
+                  <span className="flex items-center gap-1 text-[10px] font-medium text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full">
+                    <Sparkles className="w-3 h-3" /> Anti-dumping IA
+                  </span>
+                </Label>
                 <Input
                   value={form.empresa}
                   onChange={e => setForm(f => ({ ...f, empresa: e.target.value }))}
-                  className={duplicadoLead ? 'border-amber-400 focus-visible:ring-amber-400' : ''}
+                  className={cn(
+                    dumpStatus === 'bloqueado' && 'border-red-500 focus-visible:ring-red-500',
+                    dumpStatus === 'checking' && 'border-amber-400 focus-visible:ring-amber-400',
+                    dumpStatus === 'livre' && 'border-emerald-400 focus-visible:ring-emerald-400',
+                  )}
                 />
-                {duplicadoLead && (
-                  <div className="flex items-start gap-2 mt-1.5 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 rounded-lg">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                {/* Verificando com IA */}
+                {dumpStatus === 'checking' && (
+                  <div className="flex items-center gap-2 mt-1.5 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 rounded-lg">
+                    <Loader2 className="w-3.5 h-3.5 text-amber-500 shrink-0 animate-spin" />
                     <p className="text-xs text-amber-700 dark:text-amber-400">
-                      Empresa já cadastrada como <span className="font-semibold">{duplicadoLead.tipo === 'lead' ? 'lead' : 'cliente'}</span> pelo <span className="font-semibold">{duplicadoLead.responsavel}</span>: &ldquo;{duplicadoLead.empresa}&rdquo;
+                      Verificando com IA se essa empresa já foi registrada por alguém…
                     </p>
+                  </div>
+                )}
+                {/* Empresa livre — pode registrar */}
+                {dumpStatus === 'livre' && !isEditing && (
+                  <div className="flex items-center gap-2 mt-1.5 px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 rounded-lg">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                      Nenhuma empresa duplicada encontrada. Liberada para registro.
+                    </p>
+                  </div>
+                )}
+                {/* Empresa duplicada — bloqueia o registro */}
+                {dumpStatus === 'bloqueado' && dumpEmpresa && (
+                  <div className="flex items-start gap-2 mt-1.5 px-3 py-2.5 bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-700 rounded-lg">
+                    <ShieldBan className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                    <div className="text-xs text-red-700 dark:text-red-400 space-y-1">
+                      <p className="font-semibold">
+                        Empresa já registrada — bloqueada pelo anti-dumping
+                        {dumpMetodo === 'ia' && (
+                          <span className="ml-1 inline-flex items-center gap-0.5 font-medium text-red-500/80">
+                            <Sparkles className="w-3 h-3" /> identificado pela IA
+                          </span>
+                        )}
+                      </p>
+                      <p>
+                        Encontrada como <span className="font-semibold">{origemLabel(dumpEmpresa.origem)}</span>:{' '}
+                        &ldquo;<span className="font-semibold">{dumpEmpresa.empresa}</span>&rdquo;
+                      </p>
+                      <p>
+                        Registrada por <span className="font-semibold">{nomeUsuario(dumpEmpresa.registradoPorId)}</span>
+                        {dumpEmpresa.criadoEm && (
+                          <> em <span className="font-semibold">{formatarDataRegistro(dumpEmpresa.criadoEm)}</span></>
+                        )}.
+                      </p>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1401,8 +1533,12 @@ export default function Leads() {
           </ScrollArea>
           <DialogFooter>
             <Button variant="outline" onClick={cancelarForm}>Cancelar</Button>
-            <Button onClick={handleSave}>
-              {isEditing ? 'Salvar Alterações' : 'Criar Lead'}
+            <Button
+              onClick={handleSave}
+              disabled={dumpBloqueado}
+              title={dumpBloqueado && dumpStatus === 'bloqueado' ? 'Empresa duplicada bloqueada pelo anti-dumping' : undefined}
+            >
+              {isEditing ? 'Salvar Alterações' : dumpStatus === 'checking' ? 'Verificando com IA…' : 'Criar Lead'}
             </Button>
           </DialogFooter>
         </DialogContent>
