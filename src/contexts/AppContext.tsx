@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { montarRelatorioPessoal } from '@/lib/relatorio-pessoal';
 import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, RelatorioMetaVendedor, LeadStatus, Ferias } from '@/types';
 
 // Extrai mês e ano diretamente da string "YYYY-MM-DD" sem usar new Date()
@@ -342,6 +343,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         console.log(`[Reset Mensal] Relatório de ${mesAlvo}/${anoAlvo} gerado automaticamente.`);
       }
 
+      // 0.5. Enviar relatórios individuais do mês alvo ANTES de limpar os dados
+      // (cada vendedor receberá o snapshot do seu desempenho do mês que está fechando)
+      await enviarRelatoriosIndividuais(mesAlvo, anoAlvo);
+
       // 1. Apagar VENDAS do mês alvo
       await supabase
         .from('vendas')
@@ -421,6 +426,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           console.log(`[Relatório D28] Gerando relatório antecipado de ${mesBR}/${anoBR}...`);
           await gerarRelatorio(mesBR, anoBR);
         }
+        // Envia automaticamente os relatórios individuais do mês corrente (preview)
+        await enviarRelatoriosIndividuais(mesBR, anoBR);
       }
 
       // ── Reset do mês anterior (acontece a partir do dia 1 do mês seguinte) ──
@@ -868,6 +875,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   // ─── Relatórios ───────────────────────────────────────────────────────────
+
+  // Envia automaticamente os relatórios individuais de todos os vendedores para o
+  // mês/ano informados. É idempotente: só gera para quem ainda não recebeu.
+  // Usado no fim do mês (preview dia 28) e na virada do mês (relatório final).
+  const enviarRelatoriosIndividuais = async (mes: number, ano: number): Promise<void> => {
+    const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
+    const vendedores = data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor');
+    if (vendedores.length === 0) return;
+
+    // Quais já têm relatório enviado para esse mês?
+    const { data: existentes } = await supabase
+      .from('relatorios_pessoais')
+      .select('user_id')
+      .eq('mes_chave', mesChave);
+    const jaTem = new Set((existentes || []).map((r: { user_id: string }) => r.user_id));
+
+    let enviados = 0;
+    for (const v of vendedores) {
+      if (jaTem.has(v.id)) continue;
+      try {
+        const payload = await montarRelatorioPessoal(
+          v.id, v.name, v.username, mes, ano,
+          data.vendas, data.clientes, data.visitas, data.leads,
+        );
+        const { error } = await supabase.from('relatorios_pessoais').upsert({
+          user_id: v.id,
+          nome_vendedor: v.name,
+          mes_chave: mesChave,
+          mes,
+          ano,
+          payload,
+          gerado_por: currentUser?.id || null,
+          enviado_em: new Date().toISOString(),
+        }, { onConflict: 'user_id,mes_chave' });
+        if (!error) enviados++;
+      } catch (err) {
+        console.error('[Relatórios Individuais Auto] Erro para', v.name, err);
+      }
+    }
+    if (enviados > 0) {
+      console.log(`[Relatórios Individuais Auto] ${enviados} relatório(s) enviado(s) para ${mesChave}.`);
+    }
+  };
+
   const gerarRelatorio = async (mes: number, ano: number) => {
     const jaExiste = data.relatorios.find(r => r.mes === mes && r.ano === ano);
     if (jaExiste) return;

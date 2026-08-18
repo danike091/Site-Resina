@@ -38,6 +38,7 @@ export default function RelatoriosIndividuais() {
   const [loadingEnv, setLoadingEnv] = useState(false);
   const [gerando, setGerando] = useState<string | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
+  const [enviandoTodos, setEnviandoTodos] = useState(false);
   const [preview, setPreview] = useState<RelatorioPessoalPayload | null>(null);
 
   const mesChave = `${anoSel}-${String(mesSel).padStart(2, '0')}`;
@@ -108,6 +109,45 @@ export default function RelatoriosIndividuais() {
     }
   };
 
+  const enviarTodos = async () => {
+    setEnviandoTodos(true);
+    let ok = 0;
+    let erros = 0;
+    try {
+      for (const v of vendedores) {
+        try {
+          const payload = await montarRelatorioPessoal(
+            v.id, v.name, v.username, mesSel, anoSel,
+            data.vendas, data.clientes, data.visitas, data.leads,
+          );
+          const { error } = await supabase.from('relatorios_pessoais').upsert({
+            user_id: v.id,
+            nome_vendedor: v.name,
+            mes_chave: mesChave,
+            mes: mesSel,
+            ano: anoSel,
+            payload,
+            gerado_por: currentUser?.id || null,
+            enviado_em: new Date().toISOString(),
+          }, { onConflict: 'user_id,mes_chave' });
+          if (error) { erros++; } else { ok++; }
+        } catch {
+          erros++;
+        }
+      }
+      if (erros === 0) {
+        toast.success(`${ok} relatório(s) enviado(s) com sucesso! Os vendedores verão a notificação no topo.`);
+      } else if (ok > 0) {
+        toast.warning(`${ok} enviados, ${erros} com erro.`);
+      } else {
+        toast.error('Não foi possível enviar os relatórios.');
+      }
+      await carregarEnviados();
+    } finally {
+      setEnviandoTodos(false);
+    }
+  };
+
   // Lista de meses/anos disponíveis para seleção (últimos 12 + atual)
   const mesesOpcoes: { mes: number; ano: number; chave: string }[] = [];
   let m = now.getMonth() + 1;
@@ -130,6 +170,15 @@ export default function RelatoriosIndividuais() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            onClick={enviarTodos}
+            disabled={enviandoTodos || vendedores.length === 0}
+            className="gap-1.5"
+          >
+            {enviandoTodos ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+            Enviar para todos
+          </Button>
           <CalendarDays className="w-4 h-4 text-muted-foreground" />
           <Select
             value={mesChave}
