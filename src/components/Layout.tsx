@@ -124,10 +124,10 @@ export default function Layout() {
               end={item.path === '/'}
               onClick={() => setSidebarOpen(false)}
               className={({ isActive }) => cn(
-                "group relative flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all",
+                "group relative flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all border",
                 isActive
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                  : "text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground border-sidebar-primary/60 ring-1 ring-sidebar-primary/30 shadow-sm shadow-sidebar-primary/10"
+                  : "border-sidebar-border text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground hover:border-sidebar-primary/40 hover:ring-1 hover:ring-sidebar-primary/20"
               )}
             >
               {({ isActive }) => (
