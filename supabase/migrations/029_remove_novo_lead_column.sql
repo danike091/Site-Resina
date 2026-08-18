@@ -1,0 +1,11 @@
+-- A coluna "Novo Lead" do quadro de Leads foi extinta. As empresas sem comprador
+-- identificado agora vivem em "Empresas Soltas" do quadro de Prospecção (por
+-- vendedor). Os leads antigos em status 'novo_lead' foram migrados para
+-- prospeccao_empresas (status='solta') pelo script
+-- scripts/migrate-novo-lead-to-prospeccao.js — que copia nome_empresa + telefone
+-- preservando o vendedor (vendedor_responsavel → usuario_id) e então remove os
+-- leads novo_lead (lead_history é limpa em cascata via ON DELETE CASCADE).
+
+-- Mantém 'novo_lead' na constraint de status para não quebrar registros
+-- históricos residuais ou integridade, mas o app não cria mais leads nesse
+-- status (a coluna e o seletor de status não o oferecem mais).

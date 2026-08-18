@@ -61,13 +61,6 @@ function getInicioMes(): Date {
 
 const COLUMNS: { id: LeadStatus; label: string; color: string; bodyColor: string; desc: string }[] = [
   {
-    id: 'novo_lead',
-    label: 'Novo Lead',
-    color: 'bg-slate-200 dark:bg-slate-700',
-    bodyColor: 'bg-slate-100 dark:bg-slate-800',
-    desc: 'Não atendeu, caiu na recepção ou sem comprador identificado',
-  },
-  {
     id: 'identificacao',
     label: 'Identificação',
     color: 'bg-blue-200 dark:bg-blue-900',
@@ -104,7 +97,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   empresa: '', cidade: '', estado: 'SP', comprador: '', telefone: '', email: '',
   condicaoPagamento: '', materiais: [], volumeEstimado: 0, clienteNovo: true,
   analiseCredito: 'nao', observacoes: '', ultimoContato: '', proximaAcao: '',
-  dataRetorno: '', responsavelId: '', status: 'novo_lead', emailEnviado: false,
+  dataRetorno: '', responsavelId: '', status: 'identificacao', emailEnviado: false,
   qualificado: false,
   vendaFechada: false,
   motivoPerda: '',
@@ -448,8 +441,8 @@ export default function Leads() {
     const lead = data.leads.find(l => l.id === id);
     if (!lead) return;
 
-    // Qualquer lead pode ir para novo_lead, negociação e negociacao_perdida sem restrição
-    if (status === 'novo_lead' || status === 'negociacao' || status === 'negociacao_perdida') {
+    // Negociação e Negociação Perdida aceitam qualquer lead sem restrição
+    if (status === 'negociacao' || status === 'negociacao_perdida') {
       updateLead(id, { status });
       setDragId(null);
       return;
