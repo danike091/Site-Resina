@@ -1391,7 +1391,7 @@ export default function Leads() {
                       </p>
                       <p>
                         Encontrada como <span className="font-semibold">{origemLabel(dumpEmpresa.origem)}</span>:{' '}
-                        &ldquo;<span className="font-semibold">{dumpEmpresa.empresa}</span>&rdquo;
+                        &ldquo;<span className="font-semibold">{dumpEmpresa.nome}</span>&rdquo;
                       </p>
                       <p>
                         Registrada por <span className="font-semibold">{nomeUsuario(dumpEmpresa.registradoPorId)}</span>
