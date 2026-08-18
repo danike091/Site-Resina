@@ -6,13 +6,14 @@ import {
   Target, Users, ShoppingCart, BarChart3,
   LogOut, Menu, X, ChevronRight, MapPin,
   BookOpen,
-  Umbrella, FileText, CircleDollarSign, Telescope
+  Umbrella, FileText, CircleDollarSign, Telescope,
+  Sun, Moon, Monitor
 } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import GastosModal from '@/components/GastosModal';
 import RelatorioPessoalButton from '@/components/RelatorioPessoalButton';
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { ThemeToggle } from '@/components/theme-toggle';
 
 const navItems = [
   { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor'] },
@@ -26,6 +27,7 @@ const navItems = [
 export default function Layout() {
   const { currentUser, logout } = useApp();
   const navigate = useNavigate();
+  const { theme, setTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleLogout = () => {
@@ -41,10 +43,6 @@ export default function Layout() {
   );
 
   const roleLabel = currentUser?.role === 'gestor' ? 'Gestor' : 'Vendedor';
-
-  const roleBadgeColor = currentUser?.role === 'gestor'
-    ? 'bg-accent text-accent-foreground'
-    : 'bg-primary/10 text-primary';
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
@@ -77,30 +75,6 @@ export default function Layout() {
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
-
-        {/* User info */}
-        <div className="px-3 pt-4">
-          <div className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl border border-sidebar-border bg-sidebar-accent/40">
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
-              <span className="text-primary-foreground font-semibold text-xs">
-                {currentUser?.name.charAt(0)}
-              </span>
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sidebar-foreground text-[13px] font-semibold truncate leading-tight">{currentUser?.name}</p>
-              <span className={cn("text-[10px] px-1.5 py-0.5 rounded-md font-medium mt-0.5 inline-block", roleBadgeColor)}>
-                {roleLabel}
-              </span>
-            </div>
-            <button
-              title="Registrar gasto"
-              onClick={() => setGastosOpen(true)}
-              className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-sidebar-foreground/50 hover:text-sidebar-accent-foreground hover:bg-sidebar-accent transition-colors"
-            >
-              <CircleDollarSign className="w-4 h-4" />
-            </button>
-          </div>
         </div>
 
         {currentUser && (
@@ -226,22 +200,7 @@ export default function Layout() {
             <RelatorioPessoalButton externalOpen={relOpen} onExternalOpenChange={setRelOpen} />
           )}
 
-          <ThemeToggle />
-
           <div className="flex items-center gap-3 pl-2 ml-1 border-l border-border">
-            <NavLink
-              to="/ferias"
-              title="Férias"
-              className={({ isActive }) => cn(
-                "w-8 h-8 rounded-lg flex items-center justify-center transition-colors",
-                isActive
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
-              )}
-            >
-              <Umbrella className="w-4 h-4" />
-            </NavLink>
-
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="flex items-center gap-2.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/40 transition-colors hover:bg-accent/50 -mr-1 pr-1">
@@ -268,8 +227,42 @@ export default function Layout() {
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="cursor-pointer gap-2"
+                  onSelect={(e) => { e.preventDefault(); setGastosOpen(true); }}
+                >
+                  <CircleDollarSign className="w-4 h-4" />
+                  Registrar gastos
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="cursor-pointer gap-2"
+                  onSelect={(e) => { e.preventDefault(); navigate('/ferias'); }}
+                >
+                  <Umbrella className="w-4 h-4" />
+                  Férias
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="cursor-pointer gap-2">
+                    {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                    Tema
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
+                      <DropdownMenuRadioItem value="light" className="cursor-pointer gap-2">
+                        <Sun className="w-4 h-4" /> Claro
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="dark" className="cursor-pointer gap-2">
+                        <Moon className="w-4 h-4" /> Escuro
+                      </DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="system" className="cursor-pointer gap-2">
+                        <Monitor className="w-4 h-4" /> Sistema
+                      </DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
                 {currentUser?.role === 'vendedor' && (
                   <>
+                    <DropdownMenuSeparator />
                     <DropdownMenuItem
                       className="cursor-pointer gap-2 text-primary focus:text-primary"
                       onSelect={(e) => { e.preventDefault(); setRelOpen(true); }}
@@ -277,9 +270,9 @@ export default function Layout() {
                       <FileText className="w-4 h-4" />
                       Meus relatórios
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator />
                   </>
                 )}
+                <DropdownMenuSeparator />
                 <DropdownMenuItem
                   className="cursor-pointer gap-2 text-destructive focus:text-destructive"
                   onSelect={(e) => { e.preventDefault(); handleLogout(); }}
