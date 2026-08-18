@@ -56,12 +56,18 @@ function tokensFortes(s: string): string[] {
 // com o nome digitado. Maximiza recall (a IA cuida da precisão).
 function shortlist(nome: string, candidatos: EmpresaRegistrada[]): EmpresaRegistrada[] {
   const nb = base(nome);
+  const cn = nb.replace(/\s+/g, ''); // forma compacta (sem espaços)
   const ts = tokensFortes(nome);
   const out: EmpresaRegistrada[] = [];
   for (const c of candidatos) {
     const cb = base(c.nome);
+    const cc = cb.replace(/\s+/g, '');
     let hit = false;
-    if (nb && cb && (nb.length >= 3 && cb.length >= 3) && (nb.includes(cb) || cb.includes(nb))) hit = true;
+    // Igualdade/substring na forma normalizada (com espaços).
+    if (nb && cb && nb.length >= 3 && cb.length >= 3 && (nb.includes(cb) || cb.includes(nb))) hit = true;
+    // Igualdade/substring na forma compacta: pega "NekPlast" vs "Nek Plast".
+    if (!hit && cn && cc && cn.length >= 4 && cc.length >= 4 && (cn.includes(cc) || cc.includes(cn))) hit = true;
+    // Compartilha ao menos um token forte.
     if (!hit && ts.length) {
       const ct = tokensFortes(c.nome);
       hit = ts.some(t => ct.includes(t));

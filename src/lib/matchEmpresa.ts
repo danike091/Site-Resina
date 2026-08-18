@@ -75,6 +75,13 @@ export function empresasIguais(a: string, b: string): boolean {
   if (!na || !nb) return false;
   if (na === nb) return true;
 
+  // Forma compacta (remove todos os espaços): pega variações de junção/separação.
+  //   "NekPlast" == "Nek Plast" == "Nek-Plast"  →  "nekplast" == "nekplast"
+  // Exige comprimento mínimo para evitar casar palavras triviais de 1-2 letras.
+  const ca = na.replace(/\s+/g, '');
+  const cb = nb.replace(/\s+/g, '');
+  if (ca === cb && ca.length >= 4) return true;
+
   // Um nome é parte (substring) do outro após normalização.
   // Ex.: "inapel" contido em "inapel embalagens ltda".
   if (na.length >= 3 && nb.length >= 3) {
