@@ -1119,6 +1119,8 @@ const CATEGORIAS_RECEITA = ['Comissão', 'Bônus', 'Outros'];
 const CATEGORIAS_DESPESA = ['Aluguel', 'Salários', 'Marketing', 'Operacional', 'Impostos', 'Outros'];
 
 const FINANCEIRO_SENHA = '56969826899';
+const SENHA_RELATORIOS_GERAIS = '56969826899';
+const SENHA_RELATORIOS_PESSOAIS = '56969826899';
 
 // ID do Juan — caixa da empresa (recebe todas as comissões e arca com as despesas)
 const JUAN_USER_ID = '1';
@@ -2160,13 +2162,25 @@ function FinanceiroMesViewer({ mesPublicado, onBack }: { mesPublicado: MesPublic
 }
 
 // ─── Tela de senha do financeiro ───────────────────────────────────────────────
-function FinanceiroSenha({ onSuccess }: { onSuccess: () => void }) {
+function FinanceiroSenha({
+  onSuccess,
+  senha: senhaEsperada = FINANCEIRO_SENHA,
+  titulo = 'Área Financeira',
+  subtitulo = 'Digite a senha para acessar o financeiro',
+  onBack,
+}: {
+  onSuccess: () => void;
+  senha?: string;
+  titulo?: string;
+  subtitulo?: string;
+  onBack?: () => void;
+}) {
   const [senha, setSenha] = useState('');
   const [mostrar, setMostrar] = useState(false);
   const [erro, setErro] = useState(false);
 
   const verificar = () => {
-    if (senha === FINANCEIRO_SENHA) {
+    if (senha === senhaEsperada) {
       onSuccess();
     } else {
       setErro(true);
@@ -2178,12 +2192,17 @@ function FinanceiroSenha({ onSuccess }: { onSuccess: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 px-4">
       <div className="w-full max-w-sm space-y-6">
+        {onBack && (
+          <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5 text-muted-foreground self-start -ml-1">
+            <ArrowLeft className="w-4 h-4" /> Voltar às categorias
+          </Button>
+        )}
         <div className="text-center">
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
             <Lock className="w-8 h-8 text-primary" />
           </div>
-          <h2 className="text-xl font-bold text-foreground">Área Financeira</h2>
-          <p className="text-sm text-muted-foreground mt-1">Digite a senha para acessar o financeiro</p>
+          <h2 className="text-xl font-bold text-foreground">{titulo}</h2>
+          <p className="text-sm text-muted-foreground mt-1">{subtitulo}</p>
         </div>
         <div className="space-y-3">
           <div className="relative">
@@ -2712,7 +2731,9 @@ export default function Gestao() {
   const { currentUser, data, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio, forcarResetMes } = useApp();
   const [relatorioAberto, setRelatorioAberto] = useState<Relatorio | null>(null);
   const [financeiroDesbloqueado, setFinanceiroDesbloqueado] = useState(false);
-  const [relatoriosDesbloqueado, setRelatoriosDesbloqueado] = useState(false);
+  const [relatoriosGeraisDesbloqueado, setRelatoriosGeraisDesbloqueado] = useState(false);
+  const [relatoriosPessoaisDesbloqueado, setRelatoriosPessoaisDesbloqueado] = useState(false);
+  const [relatoriosView, setRelatoriosView] = useState<'menu' | 'gerais' | 'pessoais'>('menu');
   const [mesesPublicados, setMesesPublicados] = useState<MesPublicado[]>([]);
   const [mesFinanceiroAberto, setMesFinanceiroAberto] = useState<MesPublicado | null>(null);
   const [financeiroAbaModo, setFinanceiroAbaModo] = useState<'historico' | 'atual'>('historico');
@@ -3047,17 +3068,24 @@ export default function Gestao() {
 
         {/* RELATÓRIOS */}
         <TabsContent value="relatorios">
-          {!relatoriosDesbloqueado ? (
-            <FinanceiroSenha onSuccess={() => setRelatoriosDesbloqueado(true)} />
-          ) : relatorioAberto ? (
+          {relatorioAberto ? (
             <RelatorioViewer rel={relatorioAberto} onBack={() => setRelatorioAberto(null)} />
-          ) : (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <p className="text-sm text-muted-foreground">
-                  {relatorios.length} {relatorios.length === 1 ? 'relatório disponível' : 'relatórios disponíveis'}
-                </p>
-                <div className="flex items-center gap-2">
+          ) : relatoriosView === 'gerais' ? (
+            relatoriosGeraisDesbloqueado ? (
+              <div className="space-y-4">
+                <Button variant="ghost" size="sm" onClick={() => setRelatoriosView('menu')} className="gap-1.5 text-muted-foreground">
+                  <ArrowLeft className="w-4 h-4" /> Voltar às categorias
+                </Button>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4 text-primary" />
+                    <p className="text-sm font-semibold text-foreground">Relatórios Gerais do Escritório</p>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {relatorios.length} {relatorios.length === 1 ? 'relatório disponível' : 'relatórios disponíveis'}
+                  </p>
+                </div>
+                <div className="flex items-center justify-end gap-2 flex-wrap">
                   <Button
                     size="sm"
                     variant="outline"
@@ -3080,60 +3108,141 @@ export default function Gestao() {
                     Gerar Relatório do Mês Atual
                   </Button>
                 </div>
-              </div>
 
-              {relatorios.length === 0 ? (
-                <Card>
-                  <CardContent className="p-12 text-center">
-                    <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
-                    <p className="text-muted-foreground font-medium">Nenhum relatório disponível</p>
-                    <p className="text-sm text-muted-foreground/70 mt-1">
-                      Os relatórios são gerados automaticamente no final de cada mês.
+                {relatorios.length === 0 ? (
+                  <Card>
+                    <CardContent className="p-12 text-center">
+                      <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-4" />
+                      <p className="text-muted-foreground font-medium">Nenhum relatório disponível</p>
+                      <p className="text-sm text-muted-foreground/70 mt-1">
+                        Os relatórios são gerados automaticamente no final de cada mês.
+                      </p>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="space-y-3">
+                    {relatorios.map(rel => (
+                      <Card
+                        key={rel.id}
+                        className="cursor-pointer hover:shadow-md transition-shadow"
+                        onClick={() => setRelatorioAberto(rel)}
+                      >
+                        <CardContent className="p-4">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <div className="p-2.5 rounded-lg bg-primary/10">
+                                <FileText className="w-5 h-5 text-primary" />
+                              </div>
+                              <div>
+                                <p className="font-semibold text-foreground">
+                                  Relatório — {MESES[rel.mes - 1]} de {rel.ano}
+                                </p>
+                                <p className="text-xs text-muted-foreground mt-0.5">
+                                  Gerado em {new Date(rel.geradoEm).toLocaleDateString('pt-BR')}
+                                  {' · '}
+                                  {formatCurrency(rel.faturamentoTotal)} · {formatKg(rel.kgTotal)}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <div className="text-right hidden sm:block">
+                                <p className="text-sm font-bold text-foreground">{formatCurrency(rel.faturamentoTotal)}</p>
+                                <p className="text-xs text-muted-foreground">{formatKg(rel.kgTotal)}</p>
+                              </div>
+                              <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <FinanceiroSenha
+                titulo="Relatórios Gerais do Escritório"
+                subtitulo="Digite a senha para acessar os relatórios gerais"
+                senha={SENHA_RELATORIOS_GERAIS}
+                onSuccess={() => setRelatoriosGeraisDesbloqueado(true)}
+                onBack={() => setRelatoriosView('menu')}
+              />
+            )
+          ) : relatoriosView === 'pessoais' ? (
+            relatoriosPessoaisDesbloqueado ? (
+              <div className="space-y-4">
+                <Button variant="ghost" size="sm" onClick={() => setRelatoriosView('menu')} className="gap-1.5 text-muted-foreground">
+                  <ArrowLeft className="w-4 h-4" /> Voltar às categorias
+                </Button>
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-primary" />
+                  <p className="text-sm font-semibold text-foreground">Relatórios Pessoais dos Vendedores</p>
+                </div>
+                <RelatoriosIndividuais />
+              </div>
+            ) : (
+              <FinanceiroSenha
+                titulo="Relatórios Pessoais"
+                subtitulo="Digite a senha para acessar os relatórios individuais dos vendedores"
+                senha={SENHA_RELATORIOS_PESSOAIS}
+                onSuccess={() => setRelatoriosPessoaisDesbloqueado(true)}
+                onBack={() => setRelatoriosView('menu')}
+              />
+            )
+          ) : (
+            // Menu de categorias
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-lg font-bold text-foreground">Relatórios</h2>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Escolha uma categoria para visualizar. Cada categoria é protegida por senha.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Card
+                  className="cursor-pointer hover:shadow-md transition-shadow group"
+                  onClick={() => setRelatoriosView('gerais')}
+                >
+                  <CardContent className="p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="p-3 rounded-xl bg-primary/10">
+                        <BarChart3 className="w-6 h-6 text-primary" />
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground bg-muted/50 rounded-full px-2 py-1">
+                        <Lock className="w-3 h-3" /> Protegido
+                      </span>
+                    </div>
+                    <h3 className="text-base font-semibold text-foreground mt-4">Relatórios Gerais do Escritório</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Faturamento e volume total, desempenho por vendedor, clientes, visitas e remuneração.
                     </p>
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-primary mt-4 group-hover:gap-2.5 transition-all">
+                      Acessar <ChevronRight className="w-4 h-4" />
+                    </div>
                   </CardContent>
                 </Card>
-              ) : (
-                <div className="space-y-3">
-                  {relatorios.map(rel => (
-                    <Card
-                      key={rel.id}
-                      className="cursor-pointer hover:shadow-md transition-shadow"
-                      onClick={() => setRelatorioAberto(rel)}
-                    >
-                      <CardContent className="p-4">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div className="p-2.5 rounded-lg bg-primary/10">
-                              <FileText className="w-5 h-5 text-primary" />
-                            </div>
-                            <div>
-                              <p className="font-semibold text-foreground">
-                                Relatório — {MESES[rel.mes - 1]} de {rel.ano}
-                              </p>
-                              <p className="text-xs text-muted-foreground mt-0.5">
-                                Gerado em {new Date(rel.geradoEm).toLocaleDateString('pt-BR')}
-                                {' · '}
-                                {formatCurrency(rel.faturamentoTotal)} · {formatKg(rel.kgTotal)}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <div className="text-right hidden sm:block">
-                              <p className="text-sm font-bold text-foreground">{formatCurrency(rel.faturamentoTotal)}</p>
-                              <p className="text-xs text-muted-foreground">{formatKg(rel.kgTotal)}</p>
-                            </div>
-                            <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              )}
 
-              {/* Relatórios individuais por vendedor */}
-              <div className="pt-4 mt-4 border-t border-border">
-                <RelatoriosIndividuais />
+                <Card
+                  className="cursor-pointer hover:shadow-md transition-shadow group"
+                  onClick={() => setRelatoriosView('pessoais')}
+                >
+                  <CardContent className="p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="p-3 rounded-xl bg-chart-2/10">
+                        <Users className="w-6 h-6 text-chart-2" />
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground bg-muted/50 rounded-full px-2 py-1">
+                        <Lock className="w-3 h-3" /> Protegido
+                      </span>
+                    </div>
+                    <h3 className="text-base font-semibold text-foreground mt-4">Relatórios Pessoais</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Relatórios individuais de cada vendedor, com seus clientes, vendas e remuneração.
+                    </p>
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-chart-2 mt-4 group-hover:gap-2.5 transition-all">
+                      Acessar <ChevronRight className="w-4 h-4" />
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
             </div>
           )}
