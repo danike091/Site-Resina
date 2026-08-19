@@ -20,7 +20,8 @@ import {
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
   RefreshCw, CircleDollarSign, ExternalLink,
   Receipt, Filter, FileDown,
-  Upload, FileSpreadsheet, Download, Paperclip, ClipboardList
+  Upload, FileSpreadsheet, Download, Paperclip, ClipboardList,
+  Sparkles
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
@@ -30,6 +31,12 @@ import {
   exportarRelatorioGeralPDF,
   type BlocoVendedorRelatorio,
 } from '@/lib/relatorio-geral-pdf';
+import {
+  arquivoParaTexto,
+  interpretarComissaoPorVendedor,
+  iaDisponivel,
+  type ResultadoComissaoIA,
+} from '@/lib/comissao-ia';
 
 const now = new Date();
 const MONTH = now.getMonth() + 1;
@@ -1154,6 +1161,12 @@ function ComissaoMesTab({ mesChave, onAtualizado }: { mesChave: string; onAtuali
   const [salvando, setSalvando] = useState(false);
   const [uploading, setUploading] = useState(false);
 
+  // ── Mapeamento de empresas por vendedor + interpretação por IA ─────────────
+  const [fileObj, setFileObj] = useState<File | null>(null);
+  const [mapeamentoTexto, setMapeamentoTexto] = useState('');
+  const [interpretando, setInterpretando] = useState(false);
+  const [resultadoIA, setResultadoIA] = useState<ResultadoComissaoIA | null>(null);
+
   // Form de gasto rápido
   const [gastoForm, setGastoForm] = useState({
     data: new Date().toISOString().slice(0, 10),
@@ -1284,6 +1297,8 @@ function ComissaoMesTab({ mesChave, onAtualizado }: { mesChave: string; onAtuali
 
       setPlanilhaUrl(url);
       setPlanilhaNome(nome);
+      setFileObj(file);
+      setResultadoIA(null);
       toast.success('Planilha anexada com sucesso!');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao anexar planilha';
@@ -1302,10 +1317,101 @@ function ComissaoMesTab({ mesChave, onAtualizado }: { mesChave: string; onAtuali
       if (error) throw error;
       setPlanilhaUrl(null);
       setPlanilhaNome(null);
+      setFileObj(null);
+      setResultadoIA(null);
       toast.success('Planilha removida.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao remover planilha';
       toast.error(msg);
+    }
+  };
+
+  const obterTextoPlanilha = async (): Promise<string | null> => {
+    // 1) Tenta o arquivo que ainda está em memória (mais rápido e confiável)
+    if (fileObj) {
+      try {
+        const { texto } = await arquivoParaTexto(fileObj);
+        if (texto.trim()) return texto;
+      } catch { /* tenta via URL abaixo */ }
+    }
+    // 2) Senão, baixa a planilha do storage (ex.: recarregou a página)
+    if (planilhaUrl) {
+      try {
+        const resp = await fetch(planilhaUrl);
+        if (!resp.ok) return null;
+        const blob = await resp.blob();
+        const nomeArq = planilhaNome || 'planilha.csv';
+        const file = new File([blob], nomeArq, { type: blob.type || 'application/octet-stream' });
+        const { texto } = await arquivoParaTexto(file);
+        setFileObj(file);
+        return texto.trim() ? texto : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+
+  const interpretarComissao = async () => {
+    if (!mapeamentoTexto.trim()) {
+      toast.error('Cole a lista informando quais empresas são de cada vendedor.');
+      return;
+    }
+    if (!planilhaUrl && !fileObj) {
+      toast.error('Anexe a planilha de comissão do mês antes de interpretar.');
+      return;
+    }
+    if (!iaDisponivel()) {
+      toast.error('Configure a chave da IA (OpenAI) para interpretar a planilha.');
+      return;
+    }
+    setInterpretando(true);
+    setResultadoIA(null);
+    try {
+      const texto = await obterTextoPlanilha();
+      if (!texto || !texto.trim()) {
+        toast.error('Não consegui ler o conteúdo da planilha. Reanexe o arquivo.');
+        return;
+      }
+      const res = await interpretarComissaoPorVendedor(texto, mapeamentoTexto);
+      setResultadoIA(res);
+
+      // Preenche a comissão total
+      setComissaoTotal(res.comissaoTotal > 0 ? String(res.comissaoTotal) : comissaoTotal);
+
+      // Casa o resultado da IA com os vendedores do CRM (por nome) e preenche a comissão de cada um
+      const novosValores: Record<string, string> = { ...comissaoVend };
+      let casados = 0;
+      res.vendedores.forEach(rv => {
+        const vend = vendedores.find(v =>
+          v.name.trim().toLowerCase() === rv.nome.trim().toLowerCase() ||
+          v.name.trim().toLowerCase().startsWith(rv.nome.trim().toLowerCase()) ||
+          rv.nome.trim().toLowerCase().startsWith(v.name.trim().toLowerCase()),
+        );
+        if (vend) {
+          novosValores[vend.id] = String(rv.comissao);
+          casados++;
+        }
+      });
+      setComissaoVend(novosValores);
+
+      if (casados === 0) {
+        toast('A IA leu a planilha, mas não casou os nomes com os vendedores do CRM. Confira os nomes.', {
+          description: 'Você pode ajustar a comissão manualmente abaixo.',
+        });
+      } else {
+        toast.success(`Comissão separada por vendedor! ${casados} vendedor(es) preenchido(s).`);
+      }
+      onAtualizado?.();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao interpretar a planilha';
+      if (msg === 'NO_KEY') {
+        toast.error('Configure a chave da IA (OpenAI) para usar esta função.');
+      } else {
+        toast.error(msg.startsWith('IA_ERROR_') ? 'A IA retornou um erro. Tente novamente.' : msg);
+      }
+    } finally {
+      setInterpretando(false);
     }
   };
 
@@ -1432,6 +1538,73 @@ function ComissaoMesTab({ mesChave, onAtualizado }: { mesChave: string; onAtuali
                 )}
                 <input type="file" accept=".xlsx,.xls,.csv,.pdf,image/*" className="hidden" onChange={handleUploadPlanilha} disabled={uploading} />
               </label>
+            )}
+          </div>
+
+          {/* ── Interpretar comissão por vendedor (IA) ── */}
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 space-y-3">
+            <div className="flex items-start gap-2">
+              <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-foreground">Interpretar comissão por vendedor (IA)</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Os nomes da planilha podem ser diferentes dos do CRM. Cole abaixo quais empresas (com os nomes que constam <span className="font-medium">na planilha</span>) são de cada vendedor, e a IA separa a comissão de cada um automaticamente.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Empresas por vendedor (uma lista por vendedor)</Label>
+              <textarea
+                value={mapeamentoTexto}
+                onChange={e => setMapeamentoTexto(e.target.value)}
+                rows={6}
+                placeholder={`Clientes Juan\ncbs\naguia plast\n\nClientes Gian Luca\nral plast\n...`}
+                className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 resize-y"
+              />
+              <p className="text-xs text-muted-foreground">
+                Ex.: comece um grupo com “Clientes [nome do vendedor]” e, nas linhas seguintes, uma empresa por linha.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button size="sm" onClick={interpretarComissao} disabled={interpretando || !planilhaUrl} className="gap-1.5">
+                {interpretando
+                  ? <><div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> Interpretando...</>
+                  : <><Sparkles className="w-3.5 h-3.5" /> Interpretar e separar comissão</>}
+              </Button>
+              {!iaDisponivel() && (
+                <span className="text-xs text-amber-600 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5" /> Configure a chave da IA (OpenAI) para usar esta função.
+                </span>
+              )}
+              {!planilhaUrl && (
+                <span className="text-xs text-muted-foreground">Anexe a planilha primeiro.</span>
+              )}
+            </div>
+
+            {resultadoIA && (
+              <div className="space-y-2 pt-2 border-t border-border">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                  Resultado da IA — comissão total: {formatCurrency(resultadoIA.comissaoTotal)}
+                </p>
+                <div className="space-y-1.5">
+                  {resultadoIA.vendedores.map((rv, i) => (
+                    <div key={i} className="flex items-center gap-2 text-sm bg-background rounded-lg px-3 py-2 border border-border">
+                      <span className="font-semibold text-foreground w-32 shrink-0 truncate">{rv.nome}</span>
+                      <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate">
+                        {rv.empresas.length} {rv.empresas.length === 1 ? 'empresa' : 'empresas'}{rv.empresas.length > 0 ? `: ${rv.empresas.join(', ')}` : ''}
+                      </span>
+                      <span className="font-bold text-primary shrink-0">{formatCurrency(rv.comissao)}</span>
+                    </div>
+                  ))}
+                </div>
+                {resultadoIA.naoIdentificados.length > 0 && (
+                  <p className="text-xs text-amber-600">
+                    Empresas na planilha sem vendedor informado: {resultadoIA.naoIdentificados.join(', ')}
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
