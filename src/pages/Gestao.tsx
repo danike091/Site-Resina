@@ -19,7 +19,8 @@ import {
   DollarSign, Lock, Eye, EyeOff, TrendingDown, Wallet,
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
   RefreshCw, CircleDollarSign, ExternalLink,
-  Receipt, Filter, FileDown
+  Receipt, Filter, FileDown,
+  Upload, FileSpreadsheet, Download, Paperclip, ClipboardList
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
@@ -1136,10 +1137,499 @@ interface PagamentoStatus {
   pago: boolean;
 }
 
-// ─── Componente Financeiro ─────────────────────────────────────────────────────
-function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
+// ─── Comissão do Mês + Caixa da Empresa ───────────────────────────────────────
+function ComissaoMesTab({ mesChave, onAtualizado }: { mesChave: string; onAtualizado?: () => void }) {
   const { data } = useApp();
-  const vendedores = data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor');
+  const vendedores = data.users.filter(u => u.role === 'vendedor');
+
+  const [loading, setLoading] = useState(true);
+  const [comissaoTotal, setComissaoTotal] = useState('');
+  const [planilhaUrl, setPlanilhaUrl] = useState<string | null>(null);
+  const [planilhaNome, setPlanilhaNome] = useState<string | null>(null);
+  // comissão por vendedor (userId -> valor string)
+  const [comissaoVend, setComissaoVend] = useState<Record<string, string>>({});
+  // despesas do mês (para o caixa)
+  const [despesasMes, setDespesasMes] = useState<LancamentoFinanceiro[]>([]);
+  const [sobraLancadaValor, setSobraLancadaValor] = useState(0);
+  const [salvando, setSalvando] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  // Form de gasto rápido
+  const [gastoForm, setGastoForm] = useState({
+    data: new Date().toISOString().slice(0, 10),
+    categoria: 'Operacional',
+    descricao: '',
+    valor: '',
+  });
+  const [salvandoGasto, setSalvandoGasto] = useState(false);
+
+  const carregar = async () => {
+    setLoading(true);
+    try {
+      const inicioMes = `${mesChave}-01`;
+      const [y, m] = mesChave.split('-').map(Number);
+      const fimMes = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+
+      const [{ data: comRow }, { data: salRows }, { data: lancRows }] = await Promise.all([
+        supabase.from('financeiro_comissao_mes').select('*').eq('mes_chave', mesChave).maybeSingle(),
+        supabase.from('financeiro_salarios').select('*').eq('mes_comissao', mesChave),
+        supabase.from('financeiro_lancamentos').select('*').gte('data', inicioMes).lt('data', fimMes),
+      ]);
+
+      setComissaoTotal(comRow?.comissao_total ? String(comRow.comissao_total) : '');
+      setPlanilhaUrl((comRow?.planilha_url as string) || null);
+      setPlanilhaNome((comRow?.planilha_nome as string) || null);
+
+      const mapa: Record<string, string> = {};
+      (salRows || []).forEach(r => {
+        const v = Number(r.comissao ?? 0);
+        if (v > 0) mapa[r.user_id as string] = String(v);
+      });
+      setComissaoVend(mapa);
+
+      const lancs = (lancRows || []).map(r => ({
+        id: r.id as string,
+        tipo: r.tipo as 'receita' | 'despesa',
+        categoria: r.categoria as string,
+        descricao: r.descricao as string,
+        valor: Number(r.valor),
+        data: r.data as string,
+      }));
+      setDespesasMes(lancs.filter(l => l.tipo === 'despesa'));
+
+      const sobraLanc = lancs.find(l => l.id === `comissao-caixa-${mesChave}`);
+      setSobraLancadaValor(sobraLanc?.valor ?? 0);
+    } catch (err) {
+      console.error('Erro ao carregar comissão do mês:', err);
+      toast.error('Erro ao carregar comissão do mês');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mesChave]);
+
+  const totalComissaoNum = parseFloat(comissaoTotal.replace(',', '.')) || 0;
+  const comissaoVendedoresNum = vendedores.reduce((s, v) => s + (parseFloat((comissaoVend[v.id] || '').replace(',', '.')) || 0), 0);
+  const sobraCaixa = Math.max(0, totalComissaoNum - comissaoVendedoresNum);
+  const totalDespesas = despesasMes.reduce((s, l) => s + l.valor, 0);
+  const caixaEmpresa = sobraCaixa - totalDespesas;
+
+  const salvarComissaoTotal = async () => {
+    setSalvando(true);
+    try {
+      const { error } = await supabase.from('financeiro_comissao_mes').upsert({
+        mes_chave: mesChave,
+        comissao_total: totalComissaoNum,
+        planilha_url: planilhaUrl,
+        planilha_nome: planilhaNome,
+        atualizado_em: new Date().toISOString(),
+      }, { onConflict: 'mes_chave' });
+      if (error) throw error;
+      toast.success('Comissão total do mês salva!');
+      onAtualizado?.();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao salvar comissão';
+      toast.error(msg);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const salvarComissaoVendedor = async (userId: string) => {
+    const valor = parseFloat((comissaoVend[userId] || '').replace(',', '.')) || 0;
+    try {
+      // preserva fixo/rendimento existente
+      const { data: existente } = await supabase
+        .from('financeiro_salarios').select('fixo, rendimento').eq('user_id', userId).eq('mes_comissao', mesChave).maybeSingle();
+      const { error } = await supabase.from('financeiro_salarios').upsert({
+        user_id: userId,
+        mes_comissao: mesChave,
+        fixo: Number(existente?.fixo ?? 0),
+        comissao: valor,
+        rendimento: Number(existente?.rendimento ?? 0),
+      }, { onConflict: 'user_id,mes_comissao' });
+      if (error) throw error;
+      toast.success('Comissão do vendedor atualizada!');
+      onAtualizado?.();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao salvar comissão do vendedor';
+      toast.error(msg);
+    }
+  };
+
+  const handleUploadPlanilha = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const ext = file.name.split('.').pop();
+      const nomeArquivo = `${mesChave}/${Date.now()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from('planilhas-comissao')
+        .upload(nomeArquivo, file, { upsert: false });
+      if (upErr) throw upErr;
+      const { data: urlData } = supabase.storage.from('planilhas-comissao').getPublicUrl(nomeArquivo);
+      const url = urlData.publicUrl;
+      const nome = file.name;
+
+      const { error } = await supabase.from('financeiro_comissao_mes').upsert({
+        mes_chave: mesChave,
+        comissao_total: totalComissaoNum,
+        planilha_url: url,
+        planilha_nome: nome,
+        atualizado_em: new Date().toISOString(),
+      }, { onConflict: 'mes_chave' });
+      if (error) throw error;
+
+      setPlanilhaUrl(url);
+      setPlanilhaNome(nome);
+      toast.success('Planilha anexada com sucesso!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao anexar planilha';
+      toast.error(msg);
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const removerPlanilha = async () => {
+    try {
+      const { error } = await supabase.from('financeiro_comissao_mes').update({
+        planilha_url: null, planilha_nome: null, atualizado_em: new Date().toISOString(),
+      }).eq('mes_chave', mesChave);
+      if (error) throw error;
+      setPlanilhaUrl(null);
+      setPlanilhaNome(null);
+      toast.success('Planilha removida.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao remover planilha';
+      toast.error(msg);
+    }
+  };
+
+  const lancarSobraReceita = async () => {
+    if (sobraCaixa <= 0) {
+      toast.error('Não há sobra de comissão para lançar (verifique a comissão total e as comissões dos vendedores).');
+      return;
+    }
+    const lancId = `comissao-caixa-${mesChave}`;
+    try {
+      // remove se já existir e recria com o valor atual
+      await supabase.from('financeiro_lancamentos').delete().eq('id', lancId);
+      const { error } = await supabase.from('financeiro_lancamentos').insert({
+        id: lancId,
+        tipo: 'receita',
+        categoria: 'Comissão',
+        descricao: `Sobra de comissão — caixa da empresa (${MESES[parseInt(mesChave.split('-')[1]) - 1]}/${mesChave.split('-')[0]})`,
+        valor: sobraCaixa,
+        data: `${mesChave}-28`,
+      });
+      if (error) throw error;
+      toast.success('Sobra lançada como receita do caixa!');
+      onAtualizado?.();
+      carregar();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao lançar sobra';
+      toast.error(msg);
+    }
+  };
+
+  const registrarGasto = async () => {
+    if (!gastoForm.valor || !gastoForm.categoria) {
+      toast.error('Preencha a categoria e o valor do gasto.');
+      return;
+    }
+    const valor = parseFloat(gastoForm.valor.replace(',', '.'));
+    if (isNaN(valor) || valor <= 0) {
+      toast.error('Informe um valor válido.');
+      return;
+    }
+    setSalvandoGasto(true);
+    try {
+      const { error } = await supabase.from('financeiro_lancamentos').insert({
+        id: `gasto-${Date.now()}`,
+        tipo: 'despesa',
+        categoria: gastoForm.categoria,
+        descricao: gastoForm.descricao.trim() || gastoForm.categoria,
+        valor,
+        data: gastoForm.data,
+      });
+      if (error) throw error;
+      toast.success('Gasto registrado e descontado do caixa!');
+      setGastoForm({ data: new Date().toISOString().slice(0, 10), categoria: 'Operacional', descricao: '', valor: '' });
+      onAtualizado?.();
+      carregar();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao registrar gasto';
+      toast.error(msg);
+    } finally {
+      setSalvandoGasto(false);
+    }
+  };
+
+  // Atribuir cliente a um vendedor
+  const atribuirCliente = async (clienteId: string, vendedorId: string) => {
+    try {
+      const { error } = await supabase.from('clientes').update({ vendedor_responsavel: vendedorId || null }).eq('id', clienteId);
+      if (error) throw error;
+      toast.success('Cliente atribuído ao vendedor!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao atribuir cliente';
+      toast.error(msg);
+    }
+  };
+
+  const [numMes, anoMes] = mesChave.split('-').map(Number);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Cabeçalho do mês */}
+      <div className="flex items-center gap-2">
+        <CircleDollarSign className="w-4 h-4 text-primary" />
+        <h3 className="text-sm font-semibold text-foreground">Comissão &amp; Caixa — {MESES[numMes - 1]} de {anoMes}</h3>
+      </div>
+
+      {/* ── Comissão do Mês ── */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <FileSpreadsheet className="w-4 h-4 text-primary" /> Comissão do Mês
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Planilha */}
+          <div className="space-y-2">
+            <Label className="text-xs">Planilha de comissão do mês</Label>
+            {planilhaUrl ? (
+              <div className="flex items-center justify-between gap-3 bg-muted/40 rounded-lg px-3 py-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Paperclip className="w-4 h-4 text-primary shrink-0" />
+                  <a href={planilhaUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline truncate">
+                    {planilhaNome || 'Abrir planilha'}
+                  </a>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a href={planilhaUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground"><Download className="w-4 h-4" /></a>
+                  <button onClick={removerPlanilha} className="text-destructive hover:opacity-80"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              </div>
+            ) : (
+              <label className={`flex items-center justify-center gap-2 border-2 border-dashed border-border rounded-lg py-4 cursor-pointer hover:border-primary/40 hover:bg-primary/5 transition-colors ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
+                {uploading ? (
+                  <><div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" /> Enviando...</>
+                ) : (
+                  <><Upload className="w-4 h-4 text-muted-foreground" /> <span className="text-sm text-muted-foreground">Anexar planilha (Excel, PDF ou CSV)</span></>
+                )}
+                <input type="file" accept=".xlsx,.xls,.csv,.pdf,image/*" className="hidden" onChange={handleUploadPlanilha} disabled={uploading} />
+              </label>
+            )}
+          </div>
+
+          {/* Comissão total */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Comissão total do mês (R$)</Label>
+              <Input
+                type="number" min="0" step="0.01" placeholder="Ex: 5000"
+                value={comissaoTotal}
+                onChange={e => setComissaoTotal(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">Valor total de comissão do mês (conforme a planilha)</p>
+            </div>
+            <div className="flex items-end">
+              <Button size="sm" onClick={salvarComissaoTotal} disabled={salvando} className="gap-1.5">
+                <CheckCircle2 className="w-4 h-4" /> Salvar comissão total
+              </Button>
+            </div>
+          </div>
+
+          {/* Comissão por vendedor */}
+          <div>
+            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+              Comissão que cada vendedor recebe
+            </p>
+            {vendedores.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhum vendedor cadastrado.</p>
+            ) : (
+              <div className="space-y-2">
+                {vendedores.map(v => (
+                  <div key={v.id} className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+                      {v.avatar
+                        ? <img src={v.avatar} alt={v.name} className="w-full h-full object-cover" />
+                        : <span className="text-primary-foreground font-bold text-xs">{v.name.charAt(0)}</span>}
+                    </div>
+                    <span className="text-sm font-medium text-foreground flex-1 truncate">{v.name}</span>
+                    <Input
+                      type="number" min="0" step="0.01" placeholder="0,00"
+                      value={comissaoVend[v.id] || ''}
+                      onChange={e => setComissaoVend(s => ({ ...s, [v.id]: e.target.value }))}
+                      className="w-32"
+                    />
+                    <Button size="sm" variant="outline" onClick={() => salvarComissaoVendedor(v.id)}>Salvar</Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Resumo sobra pro caixa */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-border">
+            <div className="bg-muted/30 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Comissão total</p>
+              <p className="text-sm font-bold text-foreground">{formatCurrency(totalComissaoNum)}</p>
+            </div>
+            <div className="bg-muted/30 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Pago aos vendedores</p>
+              <p className="text-sm font-bold text-red-500">- {formatCurrency(comissaoVendedoresNum)}</p>
+            </div>
+            <div className="bg-primary/5 border border-primary/20 rounded-lg p-3">
+              <p className="text-xs text-muted-foreground">Sobra pro caixa</p>
+              <p className="text-sm font-bold text-primary">{formatCurrency(sobraCaixa)}</p>
+            </div>
+            <div className="flex items-end">
+              <Button size="sm" variant="outline" onClick={lancarSobraReceita} className="gap-1.5 border-primary/40 text-primary hover:bg-primary/5">
+                <TrendingUp className="w-4 h-4" /> Lançar sobra como receita
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── Caixa da Empresa ── */}
+      <Card className={`border-2 ${caixaEmpresa >= 0 ? 'border-green-500/40' : 'border-red-500/40'}`}>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Wallet className="w-4 h-4 text-primary" /> Caixa da Empresa
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="bg-green-500/10 rounded-lg p-3">
+              <div className="flex items-center gap-1.5 mb-1"><TrendingUp className="w-3.5 h-3.5 text-green-600" /><p className="text-xs text-muted-foreground">Sobra (receita)</p></div>
+              <p className="text-lg font-bold text-green-700">{formatCurrency(sobraCaixa)}</p>
+              {sobraLancadaValor > 0 && <p className="text-xs text-muted-foreground">já lançada: {formatCurrency(sobraLancadaValor)}</p>}
+            </div>
+            <div className="bg-red-500/10 rounded-lg p-3">
+              <div className="flex items-center gap-1.5 mb-1"><TrendingDown className="w-3.5 h-3.5 text-red-500" /><p className="text-xs text-muted-foreground">Gastos do mês</p></div>
+              <p className="text-lg font-bold text-red-500">- {formatCurrency(totalDespesas)}</p>
+              <p className="text-xs text-muted-foreground">{despesasMes.length} registro(s)</p>
+            </div>
+            <div className={`${caixaEmpresa >= 0 ? 'bg-green-500/10' : 'bg-red-500/10'} rounded-lg p-3`}>
+              <div className="flex items-center gap-1.5 mb-1"><Wallet className="w-3.5 h-3.5 text-primary" /><p className="text-xs text-muted-foreground">Caixa atual</p></div>
+              <p className={`text-lg font-bold ${caixaEmpresa >= 0 ? 'text-green-700' : 'text-red-500'}`}>
+                {caixaEmpresa >= 0 ? '+' : ''}{formatCurrency(caixaEmpresa)}
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── Registrar Gasto ── */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <Receipt className="w-4 h-4 text-primary" /> Registrar Gasto
+            <span className="ml-auto text-xs font-normal text-muted-foreground">desconta do caixa da empresa</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Data</Label>
+              <Input type="date" value={gastoForm.data} onChange={e => setGastoForm(f => ({ ...f, data: e.target.value }))} />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Categoria</Label>
+              <Select value={gastoForm.categoria} onValueChange={v => setGastoForm(f => ({ ...f, categoria: v }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {CATEGORIAS_DESPESA.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label className="text-xs">Descrição</Label>
+              <Input placeholder="Ex: Conta de luz" value={gastoForm.descricao} onChange={e => setGastoForm(f => ({ ...f, descricao: e.target.value }))} />
+            </div>
+          </div>
+          <div className="flex items-end gap-3">
+            <div className="space-y-1 flex-1 sm:max-w-[200px]">
+              <Label className="text-xs">Valor (R$)</Label>
+              <Input type="number" min="0" step="0.01" placeholder="0,00" value={gastoForm.valor} onChange={e => setGastoForm(f => ({ ...f, valor: e.target.value }))} />
+            </div>
+            <Button onClick={registrarGasto} disabled={salvandoGasto} className="gap-1.5">
+              {salvandoGasto ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Registrar gasto
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── Clientes por Vendedor ── */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <ClipboardList className="w-4 h-4 text-primary" /> Clientes por Vendedor
+            <span className="ml-auto text-xs font-normal text-muted-foreground">{data.clientes.length} clientes</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {data.clientes.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">Nenhum cliente cadastrado.</p>
+          ) : (
+            <div className="max-h-80 overflow-y-auto divide-y divide-border">
+              {data.clientes.map(c => {
+                const responsavel = data.users.find(u => u.id === c.responsavelId);
+                return (
+                  <div key={c.id} className="flex items-center gap-3 px-4 py-2.5">
+                    <Building2 className="w-4 h-4 text-muted-foreground shrink-0" />
+                    <span className="text-sm font-medium text-foreground truncate flex-1 min-w-0">{c.empresa}</span>
+                    <Select
+                      value={c.responsavelId || 'nenhum'}
+                      onValueChange={v => atribuirCliente(c.id, v === 'nenhum' ? '' : v)}
+                    >
+                      <SelectTrigger className="w-48 h-8 text-xs"><SelectValue placeholder="Sem vendedor" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="nenhum">Sem vendedor</SelectItem>
+                        {vendedores.map(v => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <span className="text-xs text-muted-foreground w-28 text-right shrink-0 hidden sm:block">{responsavel?.name || '—'}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── Componente Financeiro ─────────────────────────────────────────────────────
+function FinanceiroTab({
+  onPublicar,
+  mesChaveControlado,
+  setMesChaveControlado,
+  refreshSignal,
+}: {
+  onPublicar?: () => void;
+  mesChaveControlado?: string;
+  setMesChaveControlado?: (m: string) => void;
+  refreshSignal?: number;
+} = {}) {
+  const { data } = useApp();
+  const vendedores = data.users.filter(u => u.role === 'vendedor');
 
   const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>([]);
   const [salarios, setSalariosState] = useState<SalarioVendedor[]>([]);
@@ -1154,7 +1644,12 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
     data: new Date().toISOString().slice(0, 10),
   });
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [filtroMes, setFiltroMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+  const [filtroMesInterno, setFiltroMesInterno] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+  const filtroMes = mesChaveControlado ?? filtroMesInterno;
+  const setFiltroMes = (m: string) => {
+    if (setMesChaveControlado) setMesChaveControlado(m);
+    else setFiltroMesInterno(m);
+  };
   const [publicandoMes, setPublicandoMes] = useState(false);
   const [confirmPublicarOpen, setConfirmPublicarOpen] = useState(false);
 
@@ -1202,7 +1697,7 @@ function FinanceiroTab({ onPublicar }: { onPublicar?: () => void } = {}) {
     }
   };
 
-  useEffect(() => { carregarFinanceiro(); }, []);
+  useEffect(() => { carregarFinanceiro(); }, [refreshSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lancamentosFiltrados = lancamentos.filter(l => l.data.startsWith(filtroMes));
 
@@ -2734,6 +3229,8 @@ export default function Gestao() {
   const [mesesPublicados, setMesesPublicados] = useState<MesPublicado[]>([]);
   const [mesFinanceiroAberto, setMesFinanceiroAberto] = useState<MesPublicado | null>(null);
   const [financeiroAbaModo, setFinanceiroAbaModo] = useState<'historico' | 'atual'>('historico');
+  const [mesFinanceiroSel, setMesFinanceiroSel] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+  const [finRefresh, setFinRefresh] = useState(0);
   const [abaAtiva, setAbaAtiva] = useState('dashboard');
 
   // ── Novas empresas de prospecção registradas no mês atual ──────────────────
@@ -3340,7 +3837,7 @@ export default function Gestao() {
           {!financeiroDesbloqueado ? (
             <FinanceiroSenha onSuccess={() => setFinanceiroDesbloqueado(true)} />
           ) : financeiroAbaModo === 'atual' ? (
-            <div className="space-y-4">
+            <div className="space-y-5">
               <Button
                 variant="ghost"
                 size="sm"
@@ -3349,7 +3846,16 @@ export default function Gestao() {
               >
                 <ArrowLeft className="w-4 h-4" /> Voltar ao Histórico
               </Button>
-              <FinanceiroTab onPublicar={() => { setFinanceiroAbaModo('historico'); carregarMesesPublicados(); }} />
+              <ComissaoMesTab
+                mesChave={mesFinanceiroSel}
+                onAtualizado={() => setFinRefresh(n => n + 1)}
+              />
+              <FinanceiroTab
+                onPublicar={() => { setFinanceiroAbaModo('historico'); carregarMesesPublicados(); }}
+                mesChaveControlado={mesFinanceiroSel}
+                setMesChaveControlado={setMesFinanceiroSel}
+                refreshSignal={finRefresh}
+              />
             </div>
           ) : mesFinanceiroAberto ? (
             <FinanceiroMesViewer
