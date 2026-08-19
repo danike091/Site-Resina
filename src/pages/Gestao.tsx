@@ -61,8 +61,6 @@ function formatPctRel(v: number) {
   return `${v.toFixed(1)}%`;
 }
 
-const CHART_COLORS = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-chart-3)', 'var(--color-chart-4)', 'var(--color-chart-5)'];
-
 // ─── Componente do relatório aberto ───────────────────────────────────────────
 function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }) {
   const { data } = useApp();
@@ -2976,7 +2974,9 @@ export default function Gestao() {
           setMesFinanceiroAberto(null);
         }
         if (abaAtiva === 'relatorios' && v !== 'relatorios') {
-          setRelatoriosDesbloqueado(false);
+          setRelatoriosGeraisDesbloqueado(false);
+          setRelatoriosPessoaisDesbloqueado(false);
+          setRelatoriosView('menu');
         }
         setAbaAtiva(v);
       }}>
