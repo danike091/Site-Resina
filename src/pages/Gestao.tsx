@@ -20,11 +20,16 @@ import {
   DollarSign, Lock, Eye, EyeOff, TrendingDown, Wallet,
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
   RefreshCw, CircleDollarSign, ExternalLink,
-  Receipt, Filter
+  Receipt, Filter, FileDown
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import RelatoriosIndividuais from '@/components/RelatoriosIndividuais';
+import {
+  agruparClientesPorVendedor,
+  exportarRelatorioGeralPDF,
+  type BlocoVendedorRelatorio,
+} from '@/lib/relatorio-geral-pdf';
 
 const now = new Date();
 const MONTH = now.getMonth() + 1;
@@ -52,6 +57,9 @@ function formatCurrency(v: number) {
 function formatKg(v: number) {
   if (v >= 1000) return `${(v / 1000).toFixed(1)}t`;
   return `${v.toLocaleString('pt-BR')} kg`;
+}
+function formatPctRel(v: number) {
+  return `${v.toFixed(1)}%`;
 }
 
 const CHART_COLORS = ['var(--color-chart-1)', 'var(--color-chart-2)', 'var(--color-chart-3)', 'var(--color-chart-4)', 'var(--color-chart-5)'];
@@ -170,6 +178,51 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
   // Indica se há algum dado financeiro registrado neste mês
   const temFinanceiro = lancamentosMes.length > 0 || remuneracaoEquipe.length > 0;
 
+  // ── Desempenho completo por vendedor ────────────────────────────────────────
+  // Combina: faturamento/kg + % do escritório, clientes novos, visitas,
+  // remuneração (do Financeiro) e os clientes vendidos no mês com valor/kg/qtd. vendas.
+  const vendasMesRelatorio = data.vendas.filter(v => vendaDoMes(v.dataEmissao, rel.mes, rel.ano));
+  const gruposClientes = agruparClientesPorVendedor(vendasMesRelatorio);
+  const blocosVendedores: BlocoVendedorRelatorio[] = [...rel.vendedores]
+    .sort((a, b) => b.reais - a.reais)
+    .map(v => {
+      const grupo = gruposClientes.get(v.userId);
+      const sal = salariosMes.find(s => s.userId === v.userId);
+      const fixo = sal?.fixo ?? 0;
+      const comissao = sal?.comissao ?? 0;
+      return {
+        userId: v.userId,
+        nome: v.nome,
+        reais: v.reais,
+        kg: v.kg,
+        pctReais: rel.faturamentoTotal > 0 ? (v.reais / rel.faturamentoTotal) * 100 : 0,
+        pctKg: rel.kgTotal > 0 ? (v.kg / rel.kgTotal) * 100 : 0,
+        novosClientes: v.clientes,
+        visitas: v.visitas,
+        fixo,
+        comissao,
+        remuneracaoTotal: fixo + comissao,
+        clientes: grupo?.clientes ?? [],
+      };
+    });
+
+  const handleExportarPDF = () => {
+    try {
+      exportarRelatorioGeralPDF({
+        mes: rel.mes,
+        ano: rel.ano,
+        mesNome: MESES[rel.mes - 1],
+        geradoEm: rel.geradoEm,
+        faturamentoTotal: rel.faturamentoTotal,
+        kgTotal: rel.kgTotal,
+        vendedores: blocosVendedores,
+      });
+      toast.success('PDF gerado com sucesso!');
+    } catch {
+      toast.error('Erro ao gerar o PDF do relatório.');
+    }
+  };
+
   if (loadingRelFin) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -188,7 +241,7 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
         <Button variant="ghost" size="sm" onClick={onBack} className="gap-1.5 text-muted-foreground">
           <ArrowLeft className="w-4 h-4" /> Voltar
         </Button>
-        <div>
+        <div className="flex-1 min-w-0">
           <h2 className="text-lg font-bold text-foreground">
             Relatório — {MESES[rel.mes - 1]} de {rel.ano}
           </h2>
@@ -196,6 +249,9 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
             Gerado em {new Date(rel.geradoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })}
           </p>
         </div>
+        <Button variant="outline" size="sm" onClick={handleExportarPDF} className="gap-1.5 shrink-0">
+          <FileDown className="w-4 h-4" /> Exportar PDF
+        </Button>
       </div>
 
       {/* KPIs do escritório */}
@@ -223,6 +279,125 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           </CardContent>
         </Card>
       </div>
+
+      {/* ─── Desempenho Completo por Vendedor ─── */}
+      {blocosVendedores.length > 0 && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Desempenho Completo por Vendedor</h3>
+            <span className="text-xs text-muted-foreground">— participação no faturamento e no volume, clientes, visitas e remuneração</span>
+          </div>
+
+          {blocosVendedores.map(v => {
+            const user = data.users.find(u => u.id === v.userId);
+            return (
+              <Card key={v.userId}>
+                <CardHeader className="pb-2 pt-4 px-4">
+                  <CardTitle className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                    <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+                      {user?.avatar
+                        ? <img src={user.avatar} alt={v.nome} className="w-full h-full object-cover" />
+                        : <span className="text-primary-foreground font-bold text-xs">{v.nome.charAt(0)}</span>
+                      }
+                    </div>
+                    {v.nome}
+                    <span className="ml-auto text-xs font-bold text-primary normal-case">
+                      {formatCurrency(v.reais)} · {formatPctRel(v.pctReais)}
+                    </span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pb-4 px-4 space-y-3">
+                  {/* Métricas resumidas */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                    <div className="bg-muted/30 rounded-lg p-2.5">
+                      <p className="text-xs text-muted-foreground">Faturamento</p>
+                      <p className="text-sm font-bold text-foreground">{formatCurrency(v.reais)}</p>
+                      <p className="text-xs text-primary">{formatPctRel(v.pctReais)} do total</p>
+                    </div>
+                    <div className="bg-muted/30 rounded-lg p-2.5">
+                      <p className="text-xs text-muted-foreground">Volume</p>
+                      <p className="text-sm font-bold text-foreground">{formatKg(v.kg)}</p>
+                      <p className="text-xs text-chart-2">{formatPctRel(v.pctKg)} do total</p>
+                    </div>
+                    <div className="bg-muted/30 rounded-lg p-2.5">
+                      <p className="text-xs text-muted-foreground">Clientes novos</p>
+                      <p className="text-sm font-bold text-foreground">{v.novosClientes}</p>
+                      <p className="text-xs text-muted-foreground">abertos no mês</p>
+                    </div>
+                    <div className="bg-muted/30 rounded-lg p-2.5">
+                      <p className="text-xs text-muted-foreground">Visitas</p>
+                      <p className="text-sm font-bold text-foreground">{v.visitas}</p>
+                      <p className="text-xs text-muted-foreground">feitas no mês</p>
+                    </div>
+                    <div className="bg-primary/5 border border-primary/20 rounded-lg p-2.5">
+                      <p className="text-xs text-muted-foreground">Remuneração</p>
+                      <p className="text-sm font-bold text-primary">{formatCurrency(v.remuneracaoTotal)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {v.fixo > 0 || v.comissao > 0
+                          ? `Fixo ${formatCurrency(v.fixo)} + Comissão ${formatCurrency(v.comissao)}`
+                          : 'não registrada'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Clientes vendidos no mês */}
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+                      Clientes vendidos no mês
+                    </p>
+                    <div className="overflow-x-auto -mx-1">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-border bg-muted/30">
+                            <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Cliente</th>
+                            <th className="text-center px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Vendas</th>
+                            <th className="text-right px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Quantidade</th>
+                            <th className="text-right px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {v.clientes.length === 0 ? (
+                            <tr>
+                              <td colSpan={4} className="px-3 py-3 text-center text-muted-foreground">
+                                Nenhuma venda registrada no período
+                              </td>
+                            </tr>
+                          ) : v.clientes.map(c => (
+                            <tr key={c.empresa} className="hover:bg-muted/20 transition-colors">
+                              <td className="px-3 py-2.5 text-foreground font-medium">
+                                <div className="flex items-center gap-1.5">
+                                  <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                                  <span className="truncate max-w-[200px]">{c.empresa}</span>
+                                </div>
+                              </td>
+                              <td className="px-3 py-2.5 text-center text-muted-foreground">{c.vendas}</td>
+                              <td className="px-3 py-2.5 text-right text-muted-foreground">{formatKg(c.kg)}</td>
+                              <td className="px-3 py-2.5 text-right font-semibold text-foreground">{formatCurrency(c.valor)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        {v.clientes.length > 0 && (
+                          <tfoot>
+                            <tr className="border-t-2 border-border bg-muted/20">
+                              <td className="px-3 py-2.5 font-semibold text-foreground">Total do vendedor</td>
+                              <td className="px-3 py-2.5 text-center font-semibold text-foreground">
+                                {v.clientes.reduce((s, c) => s + c.vendas, 0)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-semibold text-foreground">{formatKg(v.kg)}</td>
+                              <td className="px-3 py-2.5 text-right font-bold text-foreground">{formatCurrency(v.reais)}</td>
+                            </tr>
+                          </tfoot>
+                        )}
+                      </table>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
       {/* ─── Resumo Financeiro do Mês ─── */}
       {temFinanceiro && (
