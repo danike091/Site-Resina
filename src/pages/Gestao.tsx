@@ -11,7 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, Legend
 } from 'recharts';
 import {
   Users, TrendingUp, Package, Plus, Edit, Trash2,
@@ -2739,6 +2738,66 @@ export default function Gestao() {
   const [financeiroAbaModo, setFinanceiroAbaModo] = useState<'historico' | 'atual'>('historico');
   const [abaAtiva, setAbaAtiva] = useState('dashboard');
 
+  // ── Novas empresas de prospecção registradas no mês atual ──────────────────
+  interface EmpresaMesAtual {
+    id: string;
+    nomeEmpresa: string;
+    usuarioId: string;
+    criadoEm: string;
+    status: string;
+  }
+  const [empresasMesAtual, setEmpresasMesAtual] = useState<EmpresaMesAtual[]>([]);
+  const [loadingEmpresasMes, setLoadingEmpresasMes] = useState(false);
+
+  useEffect(() => {
+    if (abaAtiva !== 'dashboard') return;
+    setLoadingEmpresasMes(true);
+    (async () => {
+      try {
+        const inicioMes = `${YEAR}-${String(MONTH).padStart(2, '0')}-01`;
+        const fimMes = MONTH === 12
+          ? `${YEAR + 1}-01-01`
+          : `${YEAR}-${String(MONTH + 1).padStart(2, '0')}-01`;
+        const { data: rows } = await supabase
+          .from('prospeccao_empresas')
+          .select('id, nome_empresa, usuario_id, criado_em, status')
+          .gte('criado_em', inicioMes)
+          .lt('criado_em', fimMes)
+          .order('criado_em', { ascending: false });
+        setEmpresasMesAtual((rows || []).map(r => ({
+          id: r.id as string,
+          nomeEmpresa: (r.nome_empresa as string) || '—',
+          usuarioId: (r.usuario_id as string) || '',
+          criadoEm: r.criado_em ? String(r.criado_em).split('T')[0] : '',
+          status: (r.status as string) || '',
+        })));
+      } catch (err) {
+        console.error('Erro ao carregar novas empresas do mês:', err);
+      } finally {
+        setLoadingEmpresasMes(false);
+      }
+    })();
+  }, [abaAtiva]);
+
+  const nomeUsuarioPorId = (id: string): string => {
+    if (!id) return '—';
+    return data.users.find(u => u.id === id)?.name || '—';
+  };
+
+  // Agrupa novas empresas por vendedor (quem registrou)
+  const empresasPorVendedor = (() => {
+    const mapa: Record<string, number> = {};
+    empresasMesAtual.forEach(e => {
+      const nome = nomeUsuarioPorId(e.usuarioId);
+      mapa[nome] = (mapa[nome] || 0) + 1;
+    });
+    return Object.entries(mapa)
+      .map(([nome, total]) => ({ nome, total }))
+      .sort((a, b) => b.total - a.total);
+  })();
+
+  const maxEmpresasPorVendedor = Math.max(1, ...empresasPorVendedor.map(v => v.total));
+
   // ── Gastos Vendedores ─────────────────────────────────────────────────────
   interface GastoVendedor {
     id: string;
@@ -2874,18 +2933,6 @@ export default function Gestao() {
     meta: v.meta?.metaReais || 0,
   }));
 
-  const etapaLabels: Record<string, string> = {
-    novo_lead: 'Novo Lead',
-    identificacao: 'Identificação',
-    qualificado: 'Qualificado',
-    negociacao: 'Negociação',
-    negociacao_perdida: 'Negociação Perdida',
-  };
-  const leadsEtapa = Object.entries(etapaLabels).map(([status, label]) => ({
-    name: label,
-    value: data.leads.filter(l => l.status === status).length,
-  })).filter(e => e.value > 0);
-
   // Agrupa vendas do mês por nome de empresa (independente de clienteId)
   const clienteVendas = (() => {
     const mapa: Record<string, number> = {};
@@ -3019,20 +3066,60 @@ export default function Gestao() {
 
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">Funil de Leads</CardTitle>
+                <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-primary" />
+                  Novas Empresas — {MESES[MONTH - 1]}
+                  <span className="ml-auto text-xs font-bold text-primary normal-case">
+                    {empresasMesAtual.length} {empresasMesAtual.length === 1 ? 'empresa' : 'empresas'}
+                  </span>
+                </CardTitle>
               </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={220}>
-                  <PieChart>
-                    <Pie data={leadsEtapa} cx="50%" cy="50%" innerRadius={55} outerRadius={90} dataKey="value">
-                      {leadsEtapa.map((_, idx) => (
-                        <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+              <CardContent className="space-y-4">
+                {/* Barras por vendedor */}
+                {loadingEmpresasMes ? (
+                  <div className="flex items-center justify-center py-8">
+                    <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                  </div>
+                ) : empresasPorVendedor.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-6">
+                    Nenhuma empresa registrada em {MESES[MONTH - 1]} ainda.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {empresasPorVendedor.map(v => (
+                      <div key={v.nome} className="flex items-center gap-3">
+                        <span className="text-xs text-muted-foreground w-24 shrink-0 truncate">{v.nome}</span>
+                        <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-primary rounded-full transition-all flex items-center justify-end pr-2"
+                            style={{ width: `${Math.max(8, (v.total / maxEmpresasPorVendedor) * 100)}%` }}
+                          >
+                            <span className="text-white text-xs font-bold">{v.total}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Lista de empresas registradas com quem registrou */}
+                {!loadingEmpresasMes && empresasMesAtual.length > 0 && (
+                  <div className="border-t border-border pt-3">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
+                      Empresas registradas
+                    </p>
+                    <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                      {empresasMesAtual.map(e => (
+                        <div key={e.id} className="flex items-center gap-2 text-sm">
+                          <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                          <span className="font-medium text-foreground truncate flex-1 min-w-0">{e.nomeEmpresa}</span>
+                          <span className="text-xs text-muted-foreground shrink-0">{e.criadoEm && new Date(e.criadoEm + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span>
+                          <span className="text-xs font-medium text-primary shrink-0">{nomeUsuarioPorId(e.usuarioId)}</span>
+                        </div>
                       ))}
-                    </Pie>
-                    <Tooltip />
-                    <Legend iconSize={10} iconType="circle" />
-                  </PieChart>
-                </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>
