@@ -1144,7 +1144,7 @@ interface PagamentoStatus {
 }
 
 // ─── Comissão do Mês + Caixa da Empresa ───────────────────────────────────────
-function ComissaoMesTab({ mesChave, onAtualizado }: { mesChave: string; onAtualizado?: () => void }) {
+function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: string; onAtualizado?: () => void; refreshSignal?: number }) {
   const { data } = useApp();
   const vendedores = data.users.filter(u => u.role === 'vendedor');
 
@@ -1219,7 +1219,7 @@ function ComissaoMesTab({ mesChave, onAtualizado }: { mesChave: string; onAtuali
     }
   };
 
-  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mesChave]);
+  useEffect(() => { carregar(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [mesChave, refreshSignal]);
 
   const totalComissaoNum = parseFloat(comissaoTotal.replace(',', '.')) || 0;
   const comissaoVendedoresNum = vendedores.reduce((s, v) => s + (parseFloat((comissaoVend[v.id] || '').replace(',', '.')) || 0), 0);
@@ -1741,11 +1741,13 @@ function ComissaoMesTab({ mesChave, onAtualizado }: { mesChave: string; onAtuali
 // ─── Componente Financeiro ─────────────────────────────────────────────────────
 function FinanceiroTab({
   onPublicar,
+  onAtualizado,
   mesChaveControlado,
   setMesChaveControlado,
   refreshSignal,
 }: {
   onPublicar?: () => void;
+  onAtualizado?: () => void;
   mesChaveControlado?: string;
   setMesChaveControlado?: (m: string) => void;
   refreshSignal?: number;
@@ -1867,6 +1869,7 @@ function FinanceiroTab({
     }
 
     await carregarFinanceiro();
+    onAtualizado?.(); // atualiza o Caixa da Empresa (aba Comissão & Caixa)
   };
 
   const openSalarioDialog = (userId: string) => {
@@ -1889,6 +1892,7 @@ function FinanceiroTab({
     setSalarioDialogOpen(false);
     toast.success('Remuneração atualizada!');
     await carregarFinanceiro();
+    onAtualizado?.(); // atualiza o Caixa da Empresa (aba Comissão & Caixa)
   };
 
   // Dia de pagamento: 28 do mês do filtro
@@ -3669,9 +3673,11 @@ export default function Gestao() {
               <ComissaoMesTab
                 mesChave={mesFinanceiroSel}
                 onAtualizado={() => setFinRefresh(n => n + 1)}
+                refreshSignal={finRefresh}
               />
               <FinanceiroTab
                 onPublicar={() => { setFinanceiroAbaModo('historico'); carregarMesesPublicados(); }}
+                onAtualizado={() => setFinRefresh(n => n + 1)}
                 mesChaveControlado={mesFinanceiroSel}
                 setMesChaveControlado={setMesFinanceiroSel}
                 refreshSignal={finRefresh}
