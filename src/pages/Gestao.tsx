@@ -1154,6 +1154,8 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
   const [planilhaNome, setPlanilhaNome] = useState<string | null>(null);
   // comissão por vendedor (userId -> valor string)
   const [comissaoVend, setComissaoVend] = useState<Record<string, string>>({});
+  // salário fixo por vendedor (userId -> valor number) — também sai do caixa
+  const [fixoVend, setFixoVend] = useState<Record<string, number>>({});
   // despesas do mês (para o caixa)
   const [despesasMes, setDespesasMes] = useState<LancamentoFinanceiro[]>([]);
   const [sobraLancadaValor, setSobraLancadaValor] = useState(0);
@@ -1193,11 +1195,16 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
       setPlanilhaNome((comRow?.planilha_nome as string) || null);
 
       const mapa: Record<string, string> = {};
+      const fixoMapa: Record<string, number> = {};
       (salRows || []).forEach(r => {
+        const uid = r.user_id as string;
         const v = Number(r.comissao ?? 0);
-        if (v > 0) mapa[r.user_id as string] = String(v);
+        if (v > 0) mapa[uid] = String(v);
+        const f = Number(r.fixo ?? 0);
+        if (f > 0) fixoMapa[uid] = f;
       });
       setComissaoVend(mapa);
+      setFixoVend(fixoMapa);
 
       const lancs = (lancRows || []).map(r => ({
         id: r.id as string,
@@ -1223,9 +1230,14 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
 
   const totalComissaoNum = parseFloat(comissaoTotal.replace(',', '.')) || 0;
   const comissaoVendedoresNum = vendedores.reduce((s, v) => s + (parseFloat((comissaoVend[v.id] || '').replace(',', '.')) || 0), 0);
+  // Salário fixo total dos vendedores no mês — também sai do caixa da empresa
+  const totalFixoVendedores = vendedores.reduce((s, v) => s + (fixoVend[v.id] || 0), 0);
   const sobraCaixa = Math.max(0, totalComissaoNum - comissaoVendedoresNum);
-  const totalDespesas = despesasMes.reduce((s, l) => s + l.valor, 0);
-  const caixaEmpresa = sobraCaixa - totalDespesas;
+  // Despesas do mês excluindo os lançamentos automáticos de salário (sal-),
+  // pois o fixo e a comissão já são contabilizados separadamente no caixa
+  const despesasOperacionais = despesasMes.filter(l => !l.id.startsWith('sal-'));
+  const totalDespesas = despesasOperacionais.reduce((s, l) => s + l.valor, 0);
+  const caixaEmpresa = sobraCaixa - totalFixoVendedores - totalDespesas;
 
   const salvarComissaoTotal = async () => {
     setSalvando(true);
@@ -1674,16 +1686,21 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-green-500/10 rounded-lg p-3">
               <div className="flex items-center gap-1.5 mb-1"><TrendingUp className="w-3.5 h-3.5 text-green-600" /><p className="text-xs text-muted-foreground">Sobra (receita)</p></div>
               <p className="text-lg font-bold text-green-700">{formatCurrency(sobraCaixa)}</p>
               {sobraLancadaValor > 0 && <p className="text-xs text-muted-foreground">já lançada: {formatCurrency(sobraLancadaValor)}</p>}
             </div>
             <div className="bg-red-500/10 rounded-lg p-3">
+              <div className="flex items-center gap-1.5 mb-1"><DollarSign className="w-3.5 h-3.5 text-red-500" /><p className="text-xs text-muted-foreground">Salários fixos</p></div>
+              <p className="text-lg font-bold text-red-500">- {formatCurrency(totalFixoVendedores)}</p>
+              <p className="text-xs text-muted-foreground">pago aos vendedores</p>
+            </div>
+            <div className="bg-red-500/10 rounded-lg p-3">
               <div className="flex items-center gap-1.5 mb-1"><TrendingDown className="w-3.5 h-3.5 text-red-500" /><p className="text-xs text-muted-foreground">Gastos do mês</p></div>
               <p className="text-lg font-bold text-red-500">- {formatCurrency(totalDespesas)}</p>
-              <p className="text-xs text-muted-foreground">{despesasMes.length} registro(s)</p>
+              <p className="text-xs text-muted-foreground">{despesasOperacionais.length} registro(s)</p>
             </div>
             <div className={`${caixaEmpresa >= 0 ? 'bg-green-500/10' : 'bg-red-500/10'} rounded-lg p-3`}>
               <div className="flex items-center gap-1.5 mb-1"><Wallet className="w-3.5 h-3.5 text-primary" /><p className="text-xs text-muted-foreground">Caixa atual</p></div>
