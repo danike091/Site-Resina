@@ -88,10 +88,6 @@ export default function Layout() {
           />
         )}
 
-        {currentUser && (
-          <MetasView open={viewOpen} onClose={() => setViewOpen(false)} />
-        )}
-
         {/* Navigation */}
         <nav className="flex-1 px-3 pt-4 pb-2 space-y-0.5 overflow-y-auto">
           <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
@@ -303,6 +299,11 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Tela cheia de Visão de Metas (fora de qualquer container com transform) */}
+      {currentUser && (
+        <MetasView open={viewOpen} onClose={() => setViewOpen(false)} />
+      )}
     </div>
   );
 }

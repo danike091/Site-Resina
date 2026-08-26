@@ -105,7 +105,7 @@ export default function MetasView({ open, onClose }: MetasViewProps) {
   }).sort((a, b) => b.reais - a.reais);
 
   return (
-    <div className="fixed inset-0 z-[60] bg-background overflow-y-auto animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[100] bg-background overflow-y-auto animate-in fade-in duration-200">
       {/* Top bar fixa com botão X */}
       <div className="sticky top-0 z-10 bg-background/80 backdrop-blur-xl border-b border-border">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
