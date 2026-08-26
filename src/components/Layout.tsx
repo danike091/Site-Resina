@@ -7,10 +7,11 @@ import {
   LogOut, Menu, X, ChevronRight, MapPin,
   BookOpen,
   Umbrella, FileText, CircleDollarSign, Telescope,
-  Sun, Moon, Monitor
+  Sun, Moon, Monitor, Eye
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import GastosModal from '@/components/GastosModal';
+import MetasView from '@/components/MetasView';
 import RelatorioPessoalButton from '@/components/RelatorioPessoalButton';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
@@ -37,6 +38,7 @@ export default function Layout() {
 
   const [gastosOpen, setGastosOpen] = useState(false);
   const [relOpen, setRelOpen] = useState(false);
+  const [viewOpen, setViewOpen] = useState(false);
 
   const filteredNav = navItems.filter(item =>
     currentUser ? item.roles.includes(currentUser.role) : false
@@ -84,6 +86,10 @@ export default function Layout() {
             userId={currentUser.id}
             userName={currentUser.name}
           />
+        )}
+
+        {currentUser && (
+          <MetasView open={viewOpen} onClose={() => setViewOpen(false)} />
         )}
 
         {/* Navigation */}
@@ -233,6 +239,13 @@ export default function Layout() {
                 >
                   <CircleDollarSign className="w-4 h-4" />
                   Registrar gastos
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  className="cursor-pointer gap-2"
+                  onSelect={(e) => { e.preventDefault(); setViewOpen(true); }}
+                >
+                  <Eye className="w-4 h-4" />
+                  View
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   className="cursor-pointer gap-2"
