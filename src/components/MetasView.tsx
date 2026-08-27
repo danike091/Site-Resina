@@ -5,7 +5,8 @@ import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
-  X, TrendingUp, Package, Users, Eye, Trophy, Star, Building2
+  X, TrendingUp, Package, Users, Eye, Trophy, Star, Building2,
+  ShoppingCart, Crown
 } from 'lucide-react';
 
 const now = new Date();
@@ -88,6 +89,41 @@ export default function MetasView({ open, onClose }: MetasViewProps) {
     v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR
   ).length;
 
+  // ---- Pedidos do mês ----
+  const vendasMes = data.vendas.filter(v => isDoMes(v.dataEmissao, MONTH, YEAR));
+  const totalPedidos = vendasMes.length;
+
+  // Clientes distintos atendidos no mês (por id ou nome)
+  const clientesAtendidosSet = new Set<string>();
+  vendasMes.forEach(v => {
+    const key = v.clienteId || v.clienteNome?.toLowerCase().trim();
+    if (key) clientesAtendidosSet.add(key);
+  });
+  const clientesAtendidos = clientesAtendidosSet.size;
+
+  // Top 5 clientes que mais compraram no mês (agrupado por cliente)
+  const topClientesMap = new Map<string, { nome: string; total: number; kg: number; pedidos: number; vendedorId?: string }>();
+  vendasMes.forEach(v => {
+    const key = v.clienteId || v.clienteNome?.toLowerCase().trim() || v.clienteNome;
+    const entry = topClientesMap.get(key);
+    if (entry) {
+      entry.total += v.valorTotal;
+      entry.kg += v.totalKg;
+      entry.pedidos += 1;
+    } else {
+      topClientesMap.set(key, {
+        nome: v.clienteNome || '—',
+        total: v.valorTotal,
+        kg: v.totalKg,
+        pedidos: 1,
+        vendedorId: v.vendedorId,
+      });
+    }
+  });
+  const topClientes = Array.from(topClientesMap.values())
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 5);
+
   const escMetricas = [
     { key: 'reais', label: 'Faturamento', atual: totalReais, meta: metaEsc?.metaReais ?? 0, fmt: (v: number) => formatCurrency(v), color: 'var(--chart-1)', icon: TrendingUp },
     { key: 'kg', label: 'Volume (KG)', atual: totalKg, meta: metaEsc?.metaKg ?? 0, fmt: (v: number) => formatKg(v), color: 'var(--chart-2)', icon: Package },
@@ -108,7 +144,7 @@ export default function MetasView({ open, onClose }: MetasViewProps) {
     <div className="fixed inset-0 z-[100] bg-background overflow-y-auto animate-in fade-in duration-200">
       {/* Top bar fixa com botão X */}
       <div className="sticky top-0 z-10 bg-background/80 backdrop-blur-xl border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3">
+        <div className="px-4 sm:px-6 lg:px-8 xl:px-10 h-16 flex items-center gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
               <Building2 className="w-4 h-4 text-primary-foreground" />
@@ -129,14 +165,15 @@ export default function MetasView({ open, onClose }: MetasViewProps) {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-16 space-y-8">
+      <div className="px-4 sm:px-6 lg:px-8 xl:px-10 py-6 pb-16 space-y-8">
         {/* Meta do Escritório */}
         <section>
           <h2 className="text-base font-semibold text-foreground flex items-center gap-2 mb-4">
             <Trophy className="w-4 h-4 text-primary" /> Meta do Escritório
           </h2>
           {metaEsc ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {escMetricas.map(m => {
                 const p = pct(m.atual, m.meta);
                 const falta = Math.max(0, m.meta - m.atual);
@@ -173,6 +210,84 @@ export default function MetasView({ open, onClose }: MetasViewProps) {
                 );
               })}
             </div>
+
+            {/* Clientes atendidos, total de pedidos e top 5 clientes do mês */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mt-4">
+              {/* Clientes atendidos */}
+              <Card className="overflow-hidden">
+                <CardContent className="p-5">
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="p-2 rounded-lg bg-primary/10">
+                      <Users className="w-4 h-4 text-primary" />
+                    </div>
+                    <Badge variant="outline" className="text-xs">mês</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground mb-1">Clientes Atendidos</p>
+                  <p className="text-2xl font-bold text-foreground tabular-nums">{clientesAtendidos.toLocaleString('pt-BR')}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">com pedido no mês</p>
+                </CardContent>
+              </Card>
+
+              {/* Total de pedidos */}
+              <Card className="overflow-hidden">
+                <CardContent className="p-5">
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="p-2 rounded-lg bg-chart-2/10">
+                      <ShoppingCart className="w-4 h-4 text-chart-2" />
+                    </div>
+                    <Badge variant="outline" className="text-xs">mês</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground mb-1">Total de Pedidos</p>
+                  <p className="text-2xl font-bold text-foreground tabular-nums">{totalPedidos.toLocaleString('pt-BR')}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">emitidos no mês</p>
+                </CardContent>
+              </Card>
+
+              {/* Top 5 clientes que mais compraram no mês */}
+              <Card className="overflow-hidden xl:col-span-2">
+                <CardContent className="p-5">
+                  <div className="flex items-center gap-2 mb-4">
+                    <div className="p-2 rounded-lg bg-yellow-400/15">
+                      <Crown className="w-4 h-4 text-yellow-600" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">Top 5 Clientes do Mês</p>
+                      <p className="text-[11px] text-muted-foreground">por valor comprado</p>
+                    </div>
+                  </div>
+                  {topClientes.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {topClientes.map((c, idx) => {
+                        const vendedor = data.users.find(u => u.id === c.vendedorId);
+                        return (
+                          <div key={idx} className="flex items-center gap-3">
+                            <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
+                              idx === 0 ? 'bg-yellow-400/20 text-yellow-600' :
+                              idx === 1 ? 'bg-muted-foreground/20 text-muted-foreground' :
+                              idx === 2 ? 'bg-orange-400/20 text-orange-600' :
+                              'bg-muted text-muted-foreground'
+                            }`}>
+                              {idx + 1}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-foreground truncate">{c.nome}</p>
+                              <p className="text-[11px] text-muted-foreground truncate">
+                                {c.pedidos} {c.pedidos === 1 ? 'pedido' : 'pedidos'} · {formatKg(c.kg)}
+                                {vendedor ? ` · ${vendedor.name}` : ''}
+                              </p>
+                            </div>
+                            <p className="text-sm font-semibold text-foreground tabular-nums shrink-0">{formatCurrency(c.total)}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground py-4 text-center">Nenhum pedido no mês ainda.</p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+            </>
           ) : (
             <Card>
               <CardContent className="p-8 text-center">
@@ -188,7 +303,7 @@ export default function MetasView({ open, onClose }: MetasViewProps) {
           <h2 className="text-base font-semibold text-foreground flex items-center gap-2 mb-4">
             <Users className="w-4 h-4 text-primary" /> Meta de cada Vendedor
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {ranking.map((item, idx) => {
               const pReais = item.meta ? pct(item.reais, item.meta.metaReais) : 0;
               const pKg = item.meta ? pct(item.kg, item.meta.metaKg) : 0;
@@ -253,7 +368,7 @@ export default function MetasView({ open, onClose }: MetasViewProps) {
               );
             })}
             {ranking.length === 0 && (
-              <Card className="md:col-span-2">
+              <Card className="md:col-span-2 lg:col-span-3 xl:col-span-4">
                 <CardContent className="p-8 text-center text-muted-foreground text-sm">
                   Nenhum vendedor cadastrado.
                 </CardContent>
