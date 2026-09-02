@@ -3,10 +3,12 @@ const { Client } = pg;
 
 const client = new Client({ connectionString: process.env.DATABASE_URL });
 
-const newUsers = [
-  { id: '4', name: 'Pedro Augusto',    username: 'pedro.augusto',    role: 'vendedor' },
-  { id: '5', name: 'Gabriel Visneski', username: 'gabriel.visneski',  role: 'vendedor' },
-  { id: '6', name: 'Dani Lobo',        username: 'dani.lobo',         role: 'vendedor' },
+// Garante que estes usuários existam no banco.
+// IMPORTANTE: ON CONFLICT (id) DO NOTHING — NUNCA sobrescreve um usuário
+// existente (isso evita substituir um vendedor por outro usando o mesmo id).
+const users = [
+  { id: '4', name: 'Joaquim Ulson',   username: 'joaquim.ulson',  role: 'vendedor' },
+  { id: '7', name: 'Pedro Augusto',   username: 'pedro.augusto', role: 'vendedor' },
 ];
 
 async function run() {
@@ -14,17 +16,18 @@ async function run() {
   console.log('✅ Conectado ao banco de dados');
 
   try {
-    for (const u of newUsers) {
-      await client.query(
+    for (const u of users) {
+      const res = await client.query(
         `INSERT INTO users (id, name, username, role)
          VALUES ($1, $2, $3, $4)
-         ON CONFLICT (id) DO UPDATE
-           SET name = EXCLUDED.name,
-               username = EXCLUDED.username,
-               role = EXCLUDED.role`,
+         ON CONFLICT (id) DO NOTHING`,
         [u.id, u.name, u.username, u.role]
       );
-      console.log(`✅ Usuário criado: ${u.username} (${u.name})`);
+      if (res.rowCount > 0) {
+        console.log(`✅ Usuário criado: ${u.username} (${u.name}, id ${u.id})`);
+      } else {
+        console.log(`• Usuário id ${u.id} já existe — mantido como está (não sobrescrito).`);
+      }
     }
 
     const { rows } = await client.query('SELECT id, name, username, role FROM users ORDER BY id');

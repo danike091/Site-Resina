@@ -19,12 +19,13 @@ function isDoMes(dataStr: string, mes: number, ano: number): boolean {
 // ─── Dados padrão (usados no primeiro boot e como fallback) ──────────────────
 
 const defaultUsers: User[] = [
-  { id: '1', name: 'Juan Hurtado',  username: 'juan.hurtado',  password: 'JHp2532009',  role: 'gestor'   },
-  { id: '2', name: 'Miguel Conde',  username: 'miguel.conde',  password: 'miguel2026',  role: 'vendedor' },
-  { id: '3', name: 'Gianluca Amaral', username: 'gian.luca',   password: 'gianluca1234',role: 'vendedor' },
-  { id: '4', name: 'Pedro Augusto',  username: 'pedro.augusto',  password: 'pedro1234@@', role: 'vendedor' },
+  { id: '1', name: 'Juan Hurtado',    username: 'juan.hurtado',    password: 'JHp2532009',    role: 'gestor'   },
+  { id: '2', name: 'Miguel Conde',    username: 'miguel.conde',    password: 'miguel2026',    role: 'vendedor' },
+  { id: '3', name: 'Gianluca Amaral', username: 'gian.luca',       password: 'gianluca1234',  role: 'vendedor' },
+  { id: '4', name: 'Joaquim Ulson',   username: 'joaquim.ulson',   password: 'joaquim12@@',    role: 'vendedor' },
   { id: '5', name: 'Gabriel Visneski', username: 'gabriel.visneski', password: 'gabriel2sk@@', role: 'vendedor' },
-  { id: '6', name: 'Dani Lobo',     username: 'dani.lobo',     password: 'dani2tt@',    role: 'vendedor' },
+  { id: '6', name: 'Dani Lobo',       username: 'dani.lobo',       password: 'dani2tt@',      role: 'vendedor' },
+  { id: '7', name: 'Pedro Augusto',   username: 'pedro.augusto',   password: 'pedro1234@@',   role: 'vendedor' },
 ];
 
 const emptyAppData = (): AppData => ({
