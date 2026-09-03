@@ -738,6 +738,8 @@ export default function Leads() {
                           "group rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
                           lead.marcadoX
                             ? "bg-red-500 dark:bg-red-700 border-red-700 dark:border-red-800"
+                            : col.isAtivos && isVendaFechada
+                            ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-400 dark:border-emerald-600"
                             : col.isAtivos
                             ? "bg-white dark:bg-violet-900/40 border-violet-300 dark:border-violet-700"
                             : isVendaFechada
@@ -785,9 +787,10 @@ export default function Leads() {
                           </span>
                         )}
 
-                        {/* Selo de cliente ativo (coluna Ativos) */}
+                        {/* Selo de cliente ativo (coluna Ativos) — com troféu quando há venda no mês */}
                         {col.isAtivos && (
                           <span className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-600 text-white select-none pointer-events-none">
+                            {isVendaFechada && <span title="Venda fechada neste mês">🏆</span>}
                             <Award className="w-3 h-3" /> Ativo
                           </span>
                         )}
