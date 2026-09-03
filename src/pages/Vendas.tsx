@@ -837,7 +837,7 @@ export default function Vendas() {
 
       {/* Create Form Dialog */}
       <Dialog open={formOpen} onOpenChange={v => { if (!v) resetForm(); setFormOpen(v); }}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="sm:max-w-5xl w-[98vw] max-h-[92vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Registrar Venda</DialogTitle></DialogHeader>
           {renderFormContent(false)}
           <DialogFooter>
@@ -851,8 +851,8 @@ export default function Vendas() {
 
       {/* Edit Form Dialog */}
       <Dialog open={!!editingVenda} onOpenChange={v => { if (!v) { setEditingVenda(null); resetForm(); } }}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader><DialogTitle>Editar Venda — {editingVenda?.clienteNome}</DialogTitle></DialogHeader>
+        <DialogContent className="sm:max-w-5xl w-[98vw] max-h-[92vh] overflow-y-auto">
+          <DialogHeader><DialogTitle className="truncate">Editar Venda — {editingVenda?.clienteNome}</DialogTitle></DialogHeader>
           {renderFormContent(true)}
           <DialogFooter>
             <Button variant="outline" onClick={() => { setEditingVenda(null); resetForm(); }}>Cancelar</Button>
