@@ -80,7 +80,7 @@ const COLUMNS: ColumnDef[] = [
     label: 'Ativos',
     color: 'bg-violet-300 dark:bg-violet-800',
     bodyColor: 'bg-violet-100 dark:bg-violet-950/60',
-    desc: 'Leads que já fecharam venda em qualquer mês',
+    desc: 'Arraste qualquer lead para cá',
     isAtivos: true,
   },
   {
@@ -431,17 +431,14 @@ export default function Leads() {
     const lead = data.leads.find(l => l.id === id);
     if (!lead) return;
 
-    // Ativos: só entra se já fechou venda em algum mês (vendaFechada).
-    // Ao arrastar para "Ativos", mantemos o status real do lead intacto —
-    // a coluna é regida pela flag vendaFechada, não pelo status.
+    // Ativos: coluna manual — qualquer lead pode ser arrastado para cá.
+    // Ativamos a marcação vendaFechada para o lead aparecer na coluna Ativos.
     if (status === 'ativo') {
       if (!lead.vendaFechada) {
-        toast.error('Só entra em "Ativos" quem já fechou venda em algum mês.');
-        setDragId(null);
-        return;
+        updateLead(id, { vendaFechada: true });
       }
       setDragId(null);
-      return; // nada a atualizar — o lead já está marcado como vendaFechada
+      return;
     }
 
     // Negociação e Negociação Perdida aceitam qualquer lead sem restrição.
