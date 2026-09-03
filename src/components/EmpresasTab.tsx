@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/lib/supabase';
 import { Lead, Cliente, Venda, Material, LeadStatus } from '@/types';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -20,7 +20,7 @@ function formatKg(v: number) {
   if (v >= 1000) return `${(v / 1000).toFixed(1)}t`;
   return `${v.toLocaleString('pt-BR')} kg`;
 }
-function formatData(s: string) {
+function formatData(s: string | undefined | null) {
   if (!s) return '—';
   const [y, m, d] = s.split('T')[0].split('-').map(Number);
   if (!y || !m || !d) return '—';
@@ -178,7 +178,7 @@ interface Movimentacao {
   id: string;
   statusDe: string | null;
   statusPara: string;
-  vendedorId: string | null;
+  vendedor: string | null;
   registradoEm: string;
 }
 
@@ -384,35 +384,37 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
     setLoadingMov(true);
     (async () => {
       try {
-        // Busca histórico pelo nome da empresa (e, se houver lead, também pelo lead_id).
-        const queries: Promise<{ data: Movimentacao[] | null }>[] = [
-          supabase
-            .from('lead_history')
-            .select('id, status_de, status_para, vendedor, registrado_em')
-            .ilike('empresa', empresa.nome)
-            .order('registrado_em', { ascending: false })
-            .limit(30) as Promise<{ data: Movimentacao[] | null }>,
-        ];
-        if (empresa.lead?.id) {
-          queries.push(
-            supabase
-              .from('lead_history')
-              .select('id, status_de, status_para, vendedor, registrado_em')
-              .eq('lead_id', empresa.lead.id)
-              .order('registrado_em', { ascending: false })
-              .limit(30) as Promise<{ data: Movimentacao[] | null }>
-          );
-        }
-        const resultados = await Promise.all(queries);
         const vistos = new Set<string>();
         const unicas: Movimentacao[] = [];
-        for (const r of resultados) {
-          for (const m of r.data || []) {
+
+        // Busca histórico pelo nome da empresa
+        const porNome = await supabase
+          .from('lead_history')
+          .select('id, status_de, status_para, vendedor, registrado_em')
+          .ilike('empresa', empresa.nome)
+          .order('registrado_em', { ascending: false })
+          .limit(30);
+        for (const m of (porNome.data as Movimentacao[] | null) || []) {
+          if (vistos.has(m.id)) continue;
+          vistos.add(m.id);
+          unicas.push(m);
+        }
+
+        // Se houver lead, busca também pelo lead_id (pode trazer registros sem empresa)
+        if (empresa.lead?.id) {
+          const porLead = await supabase
+            .from('lead_history')
+            .select('id, status_de, status_para, vendedor, registrado_em')
+            .eq('lead_id', empresa.lead.id)
+            .order('registrado_em', { ascending: false })
+            .limit(30);
+          for (const m of (porLead.data as Movimentacao[] | null) || []) {
             if (vistos.has(m.id)) continue;
             vistos.add(m.id);
             unicas.push(m);
           }
         }
+
         unicas.sort((a, b) => (b.registradoEm || '').localeCompare(a.registradoEm || ''));
         if (!cancelado) setMovimentacoes(unicas.slice(0, 30));
       } catch (err) {
