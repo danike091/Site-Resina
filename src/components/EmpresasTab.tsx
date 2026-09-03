@@ -438,7 +438,7 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
 
   return (
     <Dialog open={!!empresa} onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-7xl w-[98vw] max-h-[95vh] p-8 overflow-y-auto">
+      <DialogContent className="sm:max-w-7xl w-[98vw] max-h-[95vh] p-8 overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3 pr-10">
             <Building2 className="w-6 h-6 text-primary shrink-0" />
