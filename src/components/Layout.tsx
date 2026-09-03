@@ -65,10 +65,10 @@ export default function Layout() {
         {/* Logo */}
         <div className="flex items-center gap-2.5 px-5 h-16 border-b border-sidebar-border">
           <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary">
-            <span className="text-primary-foreground font-bold text-sm">BR</span>
+            <span className="text-primary-foreground font-bold text-sm">PC</span>
           </div>
           <div className="flex flex-col leading-none">
-            <p className="text-sidebar-foreground font-bold text-[15px] tracking-tight">BlueResin</p>
+            <p className="text-sidebar-foreground font-bold text-[15px] tracking-tight">Proconnect</p>
             <p className="text-sidebar-foreground/45 text-[11px] mt-0.5">CRM Comercial</p>
           </div>
           <button

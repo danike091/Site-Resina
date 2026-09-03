@@ -220,7 +220,7 @@ export function exportarRelatorioGeralPDF(p: RelatorioGeralPDFPayload) {
     doc.setFontSize(8);
     doc.setTextColor(150);
     doc.text(
-      `BlueResin CRM — Relatório mensal do escritório — ${p.mesNome}/${p.ano} — pág. ${i}/${totalPaginas}`,
+      `Proconnect CRM — Relatório mensal do escritório — ${p.mesNome}/${p.ano} — pág. ${i}/${totalPaginas}`,
       pageW / 2, pageH - 8, { align: 'center' },
     );
   }

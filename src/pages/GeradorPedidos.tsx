@@ -730,7 +730,7 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
   ctx.font = '10px Arial, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.textAlign = 'center';
-  ctx.fillText(`Documento gerado em ${dataGeracao} | BlueResin CRM`, W / 2, y + FOOTER_H / 2);
+  ctx.fillText(`Documento gerado em ${dataGeracao} | Proconnect CRM`, W / 2, y + FOOTER_H / 2);
 
   // Pedido Comercial + emissão — lado direito
   ctx.font = 'bold 11px Arial, sans-serif';

@@ -418,7 +418,7 @@ export function exportarRelatorioPessoalPDF(p: RelatorioPessoalPayload) {
   doc.setFontSize(8);
   doc.setTextColor(150);
   doc.text(
-    `BlueResin CRM — Relatório individual de ${p.nome} — ${p.mesNome}/${p.ano}`,
+    `Proconnect CRM — Relatório individual de ${p.nome} — ${p.mesNome}/${p.ano}`,
     pageW / 2, pageH - 8, { align: 'center' },
   );
 

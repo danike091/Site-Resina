@@ -40,9 +40,9 @@ export default function Login() {
         {/* Logo / Brand */}
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-primary mb-4 shadow-lg shadow-primary/25">
-            <span className="text-primary-foreground font-bold text-lg">BR</span>
+            <span className="text-primary-foreground font-bold text-lg">PC</span>
           </div>
-          <h1 className="text-2xl font-bold text-foreground tracking-tight">BlueResin CRM</h1>
+          <h1 className="text-2xl font-bold text-foreground tracking-tight">Proconnect CRM</h1>
           <p className="text-muted-foreground mt-1 text-sm">Gestão Comercial de Matéria-Prima Plástica</p>
         </div>
 
@@ -102,7 +102,7 @@ export default function Login() {
         </Card>
 
         <p className="text-center text-muted-foreground/60 text-xs mt-6">
-          © 2026 BlueResin CRM · Todos os direitos reservados
+          © 2026 Proconnect CRM · Todos os direitos reservados
         </p>
       </div>
     </div>
