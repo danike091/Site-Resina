@@ -383,6 +383,20 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
     ctx.textAlign = 'left';
     ctx.fillText(txt, lx, ly);
   };
+  // Trunca o texto com reticências quando passa da largura máxima (em px),
+  // evitando que nomes grandes sobreponham o conteúdo ao lado.
+  const valTrunc = (txt: string, lx: number, ly: number, maxWidth: number, size = 13, bold = false, color = C.pretoTexto) => {
+    ctx.font = `${bold ? 'bold ' : ''}${size}px Arial, sans-serif`;
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    if (ctx.measureText(txt).width <= maxWidth) { ctx.fillText(txt, lx, ly); return; }
+    let cortado = txt;
+    while (cortado.length > 0 && ctx.measureText(cortado + '…').width > maxWidth) {
+      cortado = cortado.slice(0, -1);
+    }
+    ctx.fillText(cortado + '…', lx, ly);
+  };
 
   // Layout: col1 (empresa/endereço) | col2 (CNPJ) à direita
   const col1x = PAD;
@@ -393,7 +407,7 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
 
   // EMPRESA / CLIENTE
   lbl('EMPRESA / CLIENTE', col1x, r1y);
-  val(form.nomeEmpresa.toUpperCase(), col1x, r1y + 13, 16, true);
+  valTrunc(form.nomeEmpresa.toUpperCase(), col1x, r1y + 13, col2x - col1x - 20, 16, true);
 
   // CNPJ
   lbl('CNPJ', col2x, r1y);
@@ -401,7 +415,7 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
 
   // ENDEREÇO DE ENTREGA
   lbl('ENDEREÇO DE ENTREGA', col1x, r2y);
-  val(form.enderecoEntrega, col1x, r2y + 13, 13);
+  valTrunc(form.enderecoEntrega, col1x, r2y + 13, col2x - col1x - 20, 13);
 
   // Linha 3: DATA DE ENTREGA | PERÍODO | CONDIÇÃO DE PAGAMENTO | FRETE
   const c3a = col1x;
@@ -413,10 +427,10 @@ function gerarCanvas(form: FormPedido, obsFormatada: string): HTMLCanvasElement 
   val(fmtData(form.dataEntrega), c3a, r3y + 13, 13);
 
   lbl('PERÍODO', c3b, r3y);
-  val(form.periodoEntrega, c3b, r3y + 13, 13);
+  valTrunc(form.periodoEntrega, c3b, r3y + 13, c3c - c3b - 12, 13);
 
   lbl('CONDIÇÃO DE PAGAMENTO', c3c, r3y);
-  val(form.condicaoPagamento, c3c, r3y + 13, 13);
+  valTrunc(form.condicaoPagamento, c3c, r3y + 13, c3d - c3c - 12, 13);
 
   // FRETE — badge verde (CIF) ou azul (FOB)
   lbl('FRETE', c3d, r3y);
