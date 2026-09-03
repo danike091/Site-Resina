@@ -12,6 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent } from '@/components/ui/card';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import { VendasCalendar } from '@/components/VendasCalendar';
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
@@ -307,7 +308,7 @@ export default function Vendas() {
                   aria-expanded={empresaPopoverOpen}
                   className="w-full justify-between font-normal"
                 >
-                  <span className={form.clienteNome ? 'text-foreground' : 'text-muted-foreground'}>
+                  <span className={cn('truncate min-w-0', form.clienteNome ? 'text-foreground' : 'text-muted-foreground')}>
                     {form.clienteNome || 'Pesquisar empresa...'}
                   </span>
                   <ChevronsUpDown className="w-4 h-4 shrink-0 text-muted-foreground" />
@@ -614,6 +615,7 @@ export default function Vendas() {
             <thead>
               <tr className="border-b border-border bg-muted/40">
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Empresa</th>
+
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Materiais</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Total KG</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Valor</th>
@@ -628,12 +630,12 @@ export default function Vendas() {
             <tbody className="divide-y divide-border">
               {filteredVendas.map(v => (
                 <tr key={v.id} className="hover:bg-muted/30 transition-colors">
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
+                  <td className="px-4 py-3 max-w-[220px]">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div className="w-7 h-7 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
                         <Building2 className="w-3.5 h-3.5 text-primary" />
                       </div>
-                      <span className="font-medium text-foreground">{v.clienteNome}</span>
+                      <span className="font-medium text-foreground truncate">{v.clienteNome}</span>
                     </div>
                   </td>
                   <td className="px-4 py-3">
