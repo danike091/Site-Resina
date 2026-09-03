@@ -26,8 +26,18 @@ function formatData(s: string | undefined | null) {
   if (!y || !m || !d) return '—';
   return new Date(y, m - 1, d).toLocaleDateString('pt-BR');
 }
+// Gera uma chave de agrupamento que reconhece a mesma empresa mesmo quando
+// cadastrada com sufixos legais diferentes (ex: "CBS ELOS" e "CBS ELOS LTDA"
+// viram a mesma empresa). Remove sufixos comuns (LTDA, EIRELI, ME, EPP, S/A...)
+// e pontuação, deixando só o "nome de batismo" normalizado.
 function chaveEmpresa(nome: string): string {
-  return (nome || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  let s = (nome || '').trim().toLowerCase();
+  // Remove sufixos legais no final do nome (com optional ponto)
+  s = s.replace(/[,.\s]+(ltda\.?|eireli\.?|me\.?|epp\.?|s\/a\.?|sa\.?|s\.a\.?)\s*$/i, '');
+  // Remove pontuação isolada
+  s = s.replace(/[.,]+/g, '');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s;
 }
 
 // Tipo de análise de crédito
