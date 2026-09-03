@@ -11,11 +11,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Progress } from '@/components/ui/progress';
 import {
   Plus, MapPin, User, Trash2, Edit, Building2,
   Filter, X, Search, AlertTriangle,
-  ShieldCheck, Settings2, CheckCircle2, XCircle,
+  ShieldCheck, CheckCircle2, XCircle,
   ArrowLeftRight, CheckSquare, Square, Eye, EyeOff, ChevronRight,
   Loader2, ShieldBan, Sparkles
 } from 'lucide-react';
@@ -48,13 +47,6 @@ function camposFaltandoQualificado(lead: Lead): string[] {
   if (!lead.volumeEstimado || lead.volumeEstimado <= 0) faltando.push('Volume estimado por mês');
   if (!lead.condicaoPagamento?.trim()) faltando.push('Condição de pagamento');
   return faltando;
-}
-
-// ─── Início do mês atual ──────────────────────────────────────────────────────
-
-function getInicioMes(): Date {
-  const agora = new Date();
-  return new Date(agora.getFullYear(), agora.getMonth(), 1, 0, 0, 0, 0);
 }
 
 // ─── Colunas ──────────────────────────────────────────────────────────────────
@@ -110,8 +102,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
 export default function Leads() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { currentUser, data, addLead, updateLead, deleteLead,
-    metaQualificadosSemana, updateMetaQualificadosSemana } = useApp();
+  const { currentUser, data, addLead, updateLead, deleteLead } = useApp();
 
   // Guarda o id da empresa de prospecção que originou o lead em criação.
   // Só é removida do quadro de prospecção quando o lead for de fato salvo.
@@ -119,8 +110,6 @@ export default function Leads() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
-  const [editMetaSemanalOpen, setEditMetaSemanalOpen] = useState(false);
-  const [novaMetaSemanal, setNovaMetaSemanal] = useState(metaQualificadosSemana);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState<Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>>(emptyLead);
@@ -341,22 +330,6 @@ export default function Leads() {
       return true;
     })
     .sort((a, b) => (a.atualizadoEm < b.atualizadoEm ? 1 : -1));
-
-  // Barra de progresso mensal — qualificados
-  const inicioMes = getInicioMes();
-  const progressUserId = filterVendedor || (!isAdmin ? currentUser?.id || '' : '');
-  const progressUserName = filterVendedor
-    ? data.users.find(u => u.id === filterVendedor)?.name.split(' ')[0] || ''
-    : (!isAdmin ? currentUser?.name?.split(' ')[0] || '' : '');
-  const qualificadosMes = data.leads.filter(l => {
-    if (!l.qualificado) return false;
-    if (progressUserId && l.responsavelId !== progressUserId) return false;
-    if (!l.atualizadoEm) return false;
-    const partes = l.atualizadoEm.split('T')[0].split('-').map(Number);
-    const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
-    return atualizadoEm >= inicioMes;
-  }).length;
-  const progressPct = Math.min(100, Math.round((qualificadosMes / metaQualificadosSemana) * 100));
 
   const openNew = () => {
     prospeccaoParaRemover.current = null;
@@ -669,41 +642,6 @@ export default function Leads() {
               <X className="w-3 h-3" /> Limpar filtros
             </button>
           )}
-        </div>
-
-        {/* Barra de progresso mensal */}
-        <div className="bg-muted/40 rounded-lg px-4 py-3">
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span>
-                Meta mensal de qualificados
-                {progressUserName ? ` — ${progressUserName}` : (isAdmin && !filterVendedor ? ' — Escritório' : '')}
-              </span>
-              {isAdmin && (
-                <button
-                  onClick={() => { setNovaMetaSemanal(metaQualificadosSemana); setEditMetaSemanalOpen(true); }}
-                  className="ml-1 p-0.5 rounded hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
-                  title="Editar meta mensal"
-                >
-                  <Settings2 className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-            <span className={cn(
-              "text-xs font-semibold",
-              progressPct >= 100 ? "text-emerald-600" : progressPct >= 60 ? "text-primary" : "text-muted-foreground"
-            )}>
-              {qualificadosMes} / {metaQualificadosSemana}
-              {progressPct >= 100 && " ✓"}
-            </span>
-          </div>
-          <Progress value={progressPct} className="h-2" />
-          <p className="text-xs text-muted-foreground mt-1.5">
-            {progressPct >= 100
-              ? "Meta mensal de qualificados atingida! Parabéns!"
-              : `Faltam ${metaQualificadosSemana - qualificadosMes} qualificado${metaQualificadosSemana - qualificadosMes !== 1 ? 's' : ''} para bater a meta deste mês`}
-          </p>
         </div>
       </div>
 
@@ -1292,43 +1230,6 @@ export default function Leads() {
             >
               <XCircle className="w-4 h-4 mr-1.5" />
               Confirmar perda
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal — Editar meta mensal */}
-      <Dialog open={editMetaSemanalOpen} onOpenChange={setEditMetaSemanalOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Settings2 className="w-5 h-5 text-emerald-500" />
-              Meta Mensal de Qualificados
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <p className="text-sm text-muted-foreground">
-              Defina quantos leads qualificados o escritório precisa atingir por mês.
-            </p>
-            <div className="space-y-1.5">
-              <Label htmlFor="meta-semanal">Número de qualificados por mês</Label>
-              <Input
-                id="meta-semanal"
-                type="number"
-                min={1}
-                max={999}
-                value={novaMetaSemanal}
-                onChange={e => setNovaMetaSemanal(Math.max(1, Number(e.target.value)))}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditMetaSemanalOpen(false)}>Cancelar</Button>
-            <Button onClick={() => {
-              updateMetaQualificadosSemana(novaMetaSemanal);
-              setEditMetaSemanalOpen(false);
-            }}>
-              Salvar
             </Button>
           </DialogFooter>
         </DialogContent>
