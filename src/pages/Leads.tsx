@@ -16,7 +16,7 @@ import {
   Filter, X, Search, AlertTriangle,
   ShieldCheck, CheckCircle2, XCircle,
   ArrowLeftRight, CheckSquare, Square, Eye, EyeOff, ChevronRight,
-  Loader2, ShieldBan, Sparkles
+  Loader2, ShieldBan, Sparkles, Award,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -51,7 +51,16 @@ function camposFaltandoQualificado(lead: Lead): string[] {
 
 // ─── Colunas ──────────────────────────────────────────────────────────────────
 
-const COLUMNS: { id: LeadStatus; label: string; color: string; bodyColor: string; desc: string }[] = [
+interface ColumnDef {
+  id: LeadStatus | 'ativo';
+  label: string;
+  color: string;
+  bodyColor: string;
+  desc: string;
+  isAtivos?: boolean;
+}
+
+const COLUMNS: ColumnDef[] = [
   {
     id: 'identificacao',
     label: 'Identificação',
@@ -79,6 +88,14 @@ const COLUMNS: { id: LeadStatus; label: string; color: string; bodyColor: string
     color: 'bg-red-200 dark:bg-red-900',
     bodyColor: 'bg-red-50 dark:bg-red-950',
     desc: 'Volta para Qualificado automaticamente após 3 dias',
+  },
+  {
+    id: 'ativo',
+    label: 'Ativos',
+    color: 'bg-violet-300 dark:bg-violet-800',
+    bodyColor: 'bg-violet-100 dark:bg-violet-950/60',
+    desc: 'Leads que já fecharam venda em qualquer mês',
+    isAtivos: true,
   },
 ];
 
@@ -647,10 +664,13 @@ export default function Leads() {
 
       {/* Kanban */}
       <div className="flex-1 overflow-x-auto overflow-y-auto">
-        <div className="flex gap-3 p-4" style={{ minWidth: `${COLUMNS.length * 240}px`, minHeight: '100%' }}>
+        <div
+          className="flex gap-3 p-4"
+          style={{ minWidth: `${(COLUMNS.length - 1) * 224 + 320}px`, minHeight: '100%' }}
+        >
           {COLUMNS.map(col => {
             const colLeads = myLeads
-              .filter(l => l.status === col.id && !l.marcadoX)
+              .filter(l => (col.isAtivos ? l.vendaFechada === true : l.status === col.id && l.vendaFechada !== true) && !l.marcadoX)
               .sort((a, b) => {
                 const aVenda = empresasComVendaMes.has(a.empresa.trim().toLowerCase()) ? 1 : 0;
                 const bVenda = empresasComVendaMes.has(b.empresa.trim().toLowerCase()) ? 1 : 0;
@@ -661,15 +681,23 @@ export default function Leads() {
             return (
               <div
                 key={col.id}
-                className="flex flex-col w-56 shrink-0"
-                onDragOver={e => e.preventDefault()}
-                onDrop={() => handleDrop(col.id)}
+                className={cn(
+                  "flex flex-col shrink-0",
+                  col.isAtivos ? "w-72 ring-2 ring-violet-400/50 rounded-xl" : "w-56",
+                )}
+                onDragOver={e => { if (col.id !== 'ativo') e.preventDefault(); }}
+                onDrop={() => { if (col.id !== 'ativo') handleDrop(col.id); }}
               >
                 {/* Cabeçalho da coluna */}
-                <div className={cn("px-3 py-2 rounded-t-lg", col.color)}>
+                <div className={cn(
+                  "px-3 py-2 rounded-t-lg",
+                  col.color,
+                  col.isAtivos && "py-3 ring-1 ring-violet-500/30",
+                )}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <p className="text-xs font-semibold text-foreground truncate">{col.label}</p>
+                      {col.isAtivos && <Award className="w-4 h-4 text-violet-700 dark:text-violet-300 shrink-0" />}
+                      <p className={cn("text-foreground truncate", col.isAtivos ? "text-sm font-bold" : "text-xs font-semibold")}>{col.label}</p>
                       {totalKgColuna > 0 && (
                         <span className="text-xs text-primary font-bold shrink-0">{totalToneladas}t</span>
                       )}
@@ -692,12 +720,14 @@ export default function Leads() {
                     return (
                       <div
                         key={lead.id}
-                        draggable={!transferMode && !lead.marcadoX}
+                        draggable={!transferMode && !lead.marcadoX && !col.isAtivos}
                         onDragStart={() => handleDragStart(lead.id)}
                         className={cn(
                           "group rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
                           lead.marcadoX
                             ? "bg-red-500 dark:bg-red-700 border-red-700 dark:border-red-800"
+                            : col.isAtivos
+                            ? "bg-white dark:bg-violet-900/40 border-violet-300 dark:border-violet-700"
                             : isVendaFechada
                             ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-400 dark:border-emerald-600"
                             : followUpAtrasado
@@ -734,12 +764,19 @@ export default function Leads() {
                         )}
 
                         {/* Troféu para vendas fechadas */}
-                        {isVendaFechada && (
+                        {isVendaFechada && !col.isAtivos && (
                           <span
                             className="absolute top-2 right-2 text-base leading-none select-none pointer-events-none"
                             title="Venda fechada!"
                           >
                             🏆
+                          </span>
+                        )}
+
+                        {/* Selo de cliente ativo (coluna Ativos) */}
+                        {col.isAtivos && (
+                          <span className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-600 text-white select-none pointer-events-none">
+                            <Award className="w-3 h-3" /> Ativo
                           </span>
                         )}
 
