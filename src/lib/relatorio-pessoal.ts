@@ -59,6 +59,61 @@ function doMes(dataStr: string, mes: number, ano: number): boolean {
 }
 
 /**
+ * Busca remuneração (do Financeiro) + métricas de prospecção de um vendedor
+ * para um determinado mês. Tabelas não-apagadas no reset mensal, então funcionam
+ * também para meses passados.
+ */
+async function buscarFinanceiroEProspeccao(userId: string, mes: number, ano: number) {
+  const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
+  const inicio = `${mesChave}-01`;
+  const fim = mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, '0')}-01`;
+
+  // Remuneração (do relatório do financeiro)
+  const { data: salRow } = await supabase
+    .from('financeiro_salarios')
+    .select('fixo, comissao')
+    .eq('user_id', userId)
+    .eq('mes_comissao', mesChave)
+    .maybeSingle();
+  const salarioFixo = Number(salRow?.fixo ?? 0);
+  const comissao = Number(salRow?.comissao ?? 0);
+
+  // Prospecção — registradas no mês
+  const { count: prospeccaoRegistradas } = await supabase
+    .from('prospeccao_empresas')
+    .select('id', { count: 'exact', head: true })
+    .eq('usuario_id', userId)
+    .gte('criado_em', inicio)
+    .lt('criado_em', fim);
+
+  // Prospecção — importou resultado no mês (resultado_em)
+  const { count: prospeccaoResultados } = await supabase
+    .from('prospeccao_empresas')
+    .select('id', { count: 'exact', head: true })
+    .eq('usuario_id', userId)
+    .in('status', ['sem_cadastro', 'inativa', 'ativa'])
+    .gte('resultado_em', inicio)
+    .lt('resultado_em', fim);
+
+  // Progressões para lead no mês
+  const { count: progrediuParaLead } = await supabase
+    .from('prospeccao_progressoes')
+    .select('id', { count: 'exact', head: true })
+    .eq('usuario_id', userId)
+    .gte('criado_em', inicio)
+    .lt('criado_em', fim);
+
+  return {
+    salarioFixo,
+    comissao,
+    totalRecebido: salarioFixo + comissao,
+    prospeccaoRegistradas: prospeccaoRegistradas ?? 0,
+    prospeccaoResultados: prospeccaoResultados ?? 0,
+    progrediuParaLead: progrediuParaLead ?? 0,
+  };
+}
+
+/**
  * Monta o relatório individual de um vendedor para um determinado mês,
  * consultando vendas/clientes/visitas (passados via data) e financeiro/
  * prospecção/progressões (consultados no banco).
@@ -99,40 +154,8 @@ export async function montarRelatorioPessoal(
     v => v.responsavelId === userId && doMes(v.data, mes, ano) && v.realizada,
   ).length;
 
-  // 4. Financeiro — salário + comissão do mês (do relatório do financeiro)
-  const { data: salRow } = await supabase
-    .from('financeiro_salarios')
-    .select('fixo, comissao')
-    .eq('user_id', userId)
-    .eq('mes_comissao', mesChave)
-    .maybeSingle();
-  const salarioFixo = Number(salRow?.fixo ?? 0);
-  const comissao = Number(salRow?.comissao ?? 0);
-
-  // 5. Prospecção — registradas no mês
-  const { count: prospeccaoRegistradas } = await supabase
-    .from('prospeccao_empresas')
-    .select('id', { count: 'exact', head: true })
-    .eq('usuario_id', userId)
-    .gte('criado_em', `${mesChave}-01`)
-    .lt('criado_em', mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, '0')}-01`);
-
-  // 6. Prospecção — importou resultado no mês (resultado_em)
-  const { count: prospeccaoResultados } = await supabase
-    .from('prospeccao_empresas')
-    .select('id', { count: 'exact', head: true })
-    .eq('usuario_id', userId)
-    .in('status', ['sem_cadastro', 'inativa', 'ativa'])
-    .gte('resultado_em', `${mesChave}-01`)
-    .lt('resultado_em', mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, '0')}-01`);
-
-  // 7. Progressões para lead no mês
-  const { count: progrediuParaLead } = await supabase
-    .from('prospeccao_progressoes')
-    .select('id', { count: 'exact', head: true })
-    .eq('usuario_id', userId)
-    .gte('criado_em', `${mesChave}-01`)
-    .lt('criado_em', mes === 12 ? `${ano + 1}-01-01` : `${ano}-${String(mes + 1).padStart(2, '0')}-01`);
+  // 4–7. Financeiro + Prospecção (helper compartilhado)
+  const fin = await buscarFinanceiroEProspeccao(userId, mes, ano);
 
   return {
     userId,
@@ -150,13 +173,116 @@ export async function montarRelatorioPessoal(
     numEmpresasVendidas: clientesVendidos.length,
     novosClientes,
     visitasFeitas,
-    salarioFixo,
-    comissao,
-    totalRecebido: salarioFixo + comissao,
-    prospeccaoRegistradas: prospeccaoRegistradas ?? 0,
-    prospeccaoResultados: prospeccaoResultados ?? 0,
-    progrediuParaLead: progrediuParaLead ?? 0,
+    ...fin,
   };
+}
+
+/**
+ * Reconstrói o relatório individual a partir do relatório MENSAL agregado
+ * (tabela `relatorios`), para meses passados cujos pedidos individuais já
+ * foram consolidados (e os pedidos detalhados não existem mais). Os KPIs
+ * (faturamento, volume, nº de vendas, novos clientes, visitas) vêm do
+ * agregado por vendedor; a lista de empresas é o top-clientes daquele
+ * vendedor (pode ser parcial — apenas os maiores do mês). A remuneração e
+ * a prospecção vêm das tabelas que não são apagadas no reset.
+ */
+async function reconstruirDeRelatorioMensal(
+  userId: string,
+  nome: string,
+  username: string,
+  mes: number,
+  ano: number,
+): Promise<RelatorioPessoalPayload | null> {
+  const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
+  const { data: relRow } = await supabase
+    .from('relatorios')
+    .select('vendedores, top_clientes')
+    .eq('mes', mes)
+    .eq('ano', ano)
+    .maybeSingle();
+  if (!relRow) return null;
+
+  const vendedores = (relRow.vendedores || []) as Array<{
+    userId: string; nome: string; reais: number; kg: number;
+    clientes: number; visitas: number; vendasFechadas: number;
+  }>;
+  const vend = vendedores.find(v => String(v.userId) === String(userId));
+  if (!vend) return null;
+
+  const topClientes = (relRow.top_clientes || []) as Array<{
+    empresa: string; total: number; kg: number; vendedorNome: string;
+  }>;
+  const clientesDoVend = topClientes
+    .filter(c => c.vendedorNome === nome)
+    .map(c => ({
+      nome: c.empresa,
+      vendas: 0,
+      kg: Number(c.kg) || 0,
+      valor: Number(c.total) || 0,
+    }));
+
+  const fin = await buscarFinanceiroEProspeccao(userId, mes, ano);
+
+  return {
+    userId,
+    nome,
+    username,
+    mes,
+    ano,
+    mesChave,
+    mesNome: MESES[mes - 1],
+    geradoEm: new Date().toISOString(),
+    clientes: clientesDoVend,
+    totalReais: Number(vend.reais) || 0,
+    totalKg: Number(vend.kg) || 0,
+    numVendas: Number(vend.vendasFechadas) || 0,
+    numEmpresasVendidas: clientesDoVend.length,
+    novosClientes: Number(vend.clientes) || 0,
+    visitasFeitas: Number(vend.visitas) || 0,
+    ...fin,
+  };
+}
+
+/**
+ * Ponto de entrada inteligente para obter o relatório individual de um mês:
+ *  - Mês atual: sempre recalcula com os dados ao vivo (vendas existem).
+ *  - Mês passado: prefere o snapshot salvo em `relatorios_pessoais`; se não
+ *    houver, reconstrói a partir do relatório mensal agregado; como último
+ *    recurso recalcula (vendas vazias, mas remuneração + prospecção presentes).
+ */
+export async function obterRelatorioPessoal(
+  userId: string,
+  nome: string,
+  username: string,
+  mes: number,
+  ano: number,
+  vendas: Venda[],
+  clientes: Cliente[],
+  visitas: Visita[],
+  leads: Lead[],
+): Promise<RelatorioPessoalPayload> {
+  const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
+  const agora = new Date();
+  const ehMesAtual = mes === agora.getMonth() + 1 && ano === agora.getFullYear();
+  if (ehMesAtual) {
+    return montarRelatorioPessoal(userId, nome, username, mes, ano, vendas, clientes, visitas, leads);
+  }
+
+  // Mês passado — tenta o snapshot pessoal (dados completos, inclusive empresas)
+  const { data: snap } = await supabase
+    .from('relatorios_pessoais')
+    .select('payload')
+    .eq('user_id', userId)
+    .eq('mes_chave', mesChave)
+    .maybeSingle();
+  if (snap?.payload) return snap.payload as RelatorioPessoalPayload;
+
+  // Sem snapshot — reconstrói do relatório mensal agregado
+  const reconstruido = await reconstruirDeRelatorioMensal(userId, nome, username, mes, ano);
+  if (reconstruido) return reconstruido;
+
+  // Último recurso: recalcula (remuneração + prospecção estarão corretos)
+  return montarRelatorioPessoal(userId, nome, username, mes, ano, vendas, clientes, visitas, leads);
 }
 
 function formatCurrency(v: number) {

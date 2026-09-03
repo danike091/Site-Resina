@@ -10,7 +10,7 @@ import {
   Trophy, Send, Eye, FileText, CheckCircle2, Loader2, CalendarDays,
 } from 'lucide-react';
 import {
-  montarRelatorioPessoal,
+  obterRelatorioPessoal,
   type RelatorioPessoalPayload,
 } from '@/lib/relatorio-pessoal';
 import { RelatorioPessoalView } from '@/components/RelatorioPessoal';
@@ -68,7 +68,7 @@ export default function RelatoriosIndividuais() {
   const gerar = async (userId: string, nome: string, username: string) => {
     setGerando(userId);
     try {
-      const payload = await montarRelatorioPessoal(
+      const payload = await obterRelatorioPessoal(
         userId, nome, username, mesSel, anoSel,
         data.vendas, data.clientes, data.visitas, data.leads,
       );
@@ -84,7 +84,7 @@ export default function RelatoriosIndividuais() {
   const enviar = async (userId: string, nome: string, username: string) => {
     setEnviando(userId);
     try {
-      const payload = await montarRelatorioPessoal(
+      const payload = await obterRelatorioPessoal(
         userId, nome, username, mesSel, anoSel,
         data.vendas, data.clientes, data.visitas, data.leads,
       );
@@ -116,7 +116,7 @@ export default function RelatoriosIndividuais() {
     try {
       for (const v of vendedores) {
         try {
-          const payload = await montarRelatorioPessoal(
+          const payload = await obterRelatorioPessoal(
             v.id, v.name, v.username, mesSel, anoSel,
             data.vendas, data.clientes, data.visitas, data.leads,
           );
