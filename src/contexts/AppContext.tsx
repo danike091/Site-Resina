@@ -351,16 +351,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // (cada vendedor receberá o snapshot do seu desempenho do mês que está fechando)
       await enviarRelatoriosIndividuais(mesAlvo, anoAlvo);
 
-      // 1. Apagar VENDAS do mês alvo
-      await supabase
-        .from('vendas')
-        .delete()
-        .gte('data_emissao', `${anoAlvo}-${String(mesAlvo).padStart(2, '0')}-01`)
-        .lt('data_emissao',
-          mesAlvo === 12
-            ? `${anoAlvo + 1}-01-01`
-            : `${anoAlvo}-${String(mesAlvo + 1).padStart(2, '0')}-01`
-        );
+      // 1. VENDAS — NÃO apagamos mais os pedidos. Eles são o histórico permanente da empresa
+      //    (a aba Empresas e os relatórios precisam de todos os meses). O histórico é preservado.
 
       // 2. Apagar VISITAS do mês alvo que já passaram (data_visita <= hoje)
       await supabase

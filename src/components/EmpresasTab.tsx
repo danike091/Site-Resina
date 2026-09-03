@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/contexts/AppContext';
 import { supabase } from '@/lib/supabase';
-import { Lead, Cliente, Venda, Material, LeadStatus } from '@/types';
+import { Lead, Cliente, Venda, Material, LeadStatus, Relatorio } from '@/types';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,12 +65,21 @@ function labelStatusLead(s: LeadStatus | string): string {
 }
 
 // ─── Tipo do relatório de uma empresa ────────────────────────────────────────
+interface HistoricoMes {
+  mes: number;
+  ano: number;
+  reais: number;
+  kg: number;
+  ehConsolidado: true; // vem dos relatórios mensais (pedidos antigos já consolidados)
+}
+
 interface EmpresaRel {
   nome: string;
   chave: string;
   lead?: Lead;
   cliente?: Cliente;
   vendas: Venda[];
+  historicoMensal: HistoricoMes[];
   totalReais: number;
   totalKg: number;
   numPedidos: number;
@@ -87,7 +96,9 @@ interface EmpresaRel {
 // ─── Monta a lista de empresas a partir do pipeline ─────────────────────────
 // Empresas = todas que aparecem em leads, clientes ou vendas.
 // Empresas que estão SOMENTE em prospecção (sem lead/cliente/venda) não aparecem.
-function montarEmpresas(leads: Lead[], clientes: Cliente[], vendas: Venda[]): EmpresaRel[] {
+// O histórico mensal (meses cujos pedidos foram consolidados em relatórios) é
+// somado para refletir o total geral de TODOS os meses, não só do mês atual.
+function montarEmpresas(leads: Lead[], clientes: Cliente[], vendas: Venda[], relatorios: Relatorio[]): EmpresaRel[] {
   const mapa = new Map<string, EmpresaRel>();
 
   const garantir = (nome: string): EmpresaRel | undefined => {
@@ -99,6 +110,7 @@ function montarEmpresas(leads: Lead[], clientes: Cliente[], vendas: Venda[]): Em
         nome: (nome || '').trim(),
         chave: c,
         vendas: [],
+        historicoMensal: [],
         totalReais: 0,
         totalKg: 0,
         numPedidos: 0,
@@ -130,6 +142,31 @@ function montarEmpresas(leads: Lead[], clientes: Cliente[], vendas: Venda[]): Em
       const exist = r.materiaisKg.find(m => m.material === mat);
       if (exist) exist.kg += kg;
       else r.materiaisKg.push({ material: mat, kg });
+    }
+  }
+
+  // 1.5) Histórico mensal dos relatórios — meses cujos pedidos individuais foram
+  // consolidados em relatório. Somamos SÓ os meses que NÃO têm vendas reais carregadas
+  // (para não duplicar). Cada mês consolidado vira uma linha no histórico da empresa.
+  const mesesComVendasReais = new Set(
+    vendas.map(v => (v.dataEmissao || '').slice(0, 7)).filter(Boolean)
+  );
+  for (const rel of relatorios) {
+    const chaveMes = `${rel.ano}-${String(rel.mes).padStart(2, '0')}`;
+    if (mesesComVendasReais.has(chaveMes)) continue; // mês já coberto por vendas reais
+    const tops = (rel.topClientes || []) as { empresa?: string; total?: number; kg?: number }[];
+    for (const tc of tops) {
+      const r = garantir(tc.empresa || '');
+      if (!r) continue;
+      const reais = Number(tc.total) || 0;
+      const kg = Number(tc.kg) || 0;
+      r.historicoMensal.push({ mes: rel.mes, ano: rel.ano, reais, kg, ehConsolidado: true });
+      r.totalReais += reais;
+      r.totalKg += kg;
+      r.numPedidos += 1;
+      const dataMes = `${rel.ano}-${String(rel.mes).padStart(2, '0')}-01`;
+      if (!r.primeiroPedido || dataMes < r.primeiroPedido) r.primeiroPedido = dataMes;
+      if (!r.ultimoPedido || dataMes > r.ultimoPedido) r.ultimoPedido = dataMes;
     }
   }
 
@@ -192,8 +229,8 @@ export default function EmpresasTab() {
   const [empresaSel, setEmpresaSel] = useState<EmpresaRel | null>(null);
 
   const todas = useMemo(
-    () => montarEmpresas(data.leads, data.clientes, data.vendas),
-    [data.leads, data.clientes, data.vendas]
+    () => montarEmpresas(data.leads, data.clientes, data.vendas, data.relatorios),
+    [data.leads, data.clientes, data.vendas, data.relatorios]
   );
 
   const empresas = useMemo(() => {
@@ -436,6 +473,32 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
   };
   const maxMat = Math.max(1, ...empresa.materiaisKg.map(m => m.kg));
 
+  // Linhas unificadas da tabela de pedidos: vendas reais (detalhadas) + meses
+  // consolidados do histórico. Ordenadas da mais recente para a mais antiga.
+  const nomesMes = ['', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  type Linha =
+    | { tipo: 'venda'; id: string; data: string; materiais: { material: Material }[]; kg: number; reais: number }
+    | { tipo: 'historico'; id: string; data: string; mes: number; ano: number; kg: number; reais: number };
+  const linhas: Linha[] = [
+    ...empresa.vendas.map(v => ({
+      tipo: 'venda' as const,
+      id: v.id,
+      data: v.dataEmissao || '',
+      materiais: (v.materiais || []).map(mv => ({ material: mv.material })),
+      kg: Number(v.totalKg) || 0,
+      reais: Number(v.valorTotal) || 0,
+    })),
+    ...empresa.historicoMensal.map(h => ({
+      tipo: 'historico' as const,
+      id: `hist-${h.ano}-${h.mes}`,
+      data: `${h.ano}-${String(h.mes).padStart(2, '0')}-01`,
+      mes: h.mes,
+      ano: h.ano,
+      kg: h.kg,
+      reais: h.reais,
+    })),
+  ].sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+
   return (
     <Dialog open={!!empresa} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-7xl w-[98vw] max-h-[95vh] p-8 overflow-y-auto">
@@ -594,52 +657,69 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
                 {empresa.numPedidos} · {formatCurrency(empresa.totalReais)} · {formatKg(empresa.totalKg)}
               </span>
             </h3>
-            {empresa.vendas.length === 0 ? (
+            {linhas.length === 0 ? (
               <div className="bg-muted/30 rounded-xl p-4 text-sm text-muted-foreground flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 Nenhum pedido registrado no nome desta empresa.
               </div>
             ) : (
-              <div className="overflow-x-auto border border-border rounded-xl">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/30">
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Data</th>
-                      <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden sm:table-cell">Materiais</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Volume</th>
-                      <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {[...empresa.vendas]
-                      .sort((a, b) => (b.dataEmissao || '').localeCompare(a.dataEmissao || ''))
-                      .map(v => (
-                        <tr key={v.id} className="hover:bg-muted/20 transition-colors">
-                          <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{formatData(v.dataEmissao)}</td>
-                          <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
-                            <div className="flex flex-wrap gap-1">
-                              {(v.materiais || []).map((mv, i) => (
-                                <span key={i} className="text-xs px-2 py-0.5 rounded bg-muted text-foreground">
-                                  {mv.material}
-                                </span>
-                              ))}
-                              {(!v.materiais || v.materiais.length === 0) && <span className="text-xs text-muted-foreground">—</span>}
-                            </div>
+              <>
+                <div className="overflow-x-auto border border-border rounded-xl">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border bg-muted/30">
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Data</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden sm:table-cell">Materiais</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Volume</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {linhas.map(l => (
+                        <tr key={l.id} className={l.tipo === 'historico' ? 'bg-muted/20' : ''}>
+                          <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                            {l.tipo === 'venda'
+                              ? formatData(l.data)
+                              : <span className="inline-flex items-center gap-2">
+                                  <span className="font-medium text-foreground">{nomesMes[l.mes]}/{l.ano}</span>
+                                  <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-medium">Consolidado</span>
+                                </span>}
                           </td>
-                          <td className="px-4 py-3 text-right text-muted-foreground whitespace-nowrap">{formatKg(v.totalKg)}</td>
-                          <td className="px-4 py-3 text-right font-bold text-foreground whitespace-nowrap">{formatCurrency(v.valorTotal)}</td>
+                          <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
+                            {l.tipo === 'venda' ? (
+                              <div className="flex flex-wrap gap-1">
+                                {(l.materiais || []).map((mv, i) => (
+                                  <span key={i} className="text-xs px-2 py-0.5 rounded bg-muted text-foreground">
+                                    {mv.material}
+                                  </span>
+                                ))}
+                                {(!l.materiais || l.materiais.length === 0) && <span className="text-xs text-muted-foreground">—</span>}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground italic">Detalhe por pedido não disponível</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right text-muted-foreground whitespace-nowrap">{formatKg(l.kg)}</td>
+                          <td className="px-4 py-3 text-right font-bold text-foreground whitespace-nowrap">{formatCurrency(l.reais)}</td>
                         </tr>
                       ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t-2 border-border bg-muted/30">
-                      <td className="px-4 py-3 font-semibold text-foreground" colSpan={2}>Total</td>
-                      <td className="px-4 py-3 text-right font-semibold text-foreground">{formatKg(empresa.totalKg)}</td>
-                      <td className="px-4 py-3 text-right font-bold text-primary">{formatCurrency(empresa.totalReais)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-border bg-muted/30">
+                        <td className="px-4 py-3 font-semibold text-foreground" colSpan={2}>Total geral (todos os meses)</td>
+                        <td className="px-4 py-3 text-right font-semibold text-foreground">{formatKg(empresa.totalKg)}</td>
+                        <td className="px-4 py-3 text-right font-bold text-primary">{formatCurrency(empresa.totalReais)}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+                {empresa.historicoMensal.length > 0 && (
+                  <p className="text-xs text-muted-foreground mt-2 flex items-start gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    Os meses marcados como <span className="font-medium text-foreground">Consolidado</span> somam os pedidos daquele mês que já foram fechados no relatório mensal. O detalhamento individual de cada pedido desses meses não está mais disponível, mas o total (volume e valor) está correto.
+                  </p>
+                )}
+              </>
             )}
           </div>
         </div>
