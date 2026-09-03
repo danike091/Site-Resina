@@ -26,6 +26,26 @@ function formatData(s: string | undefined | null) {
   if (!y || !m || !d) return '—';
   return new Date(y, m - 1, d).toLocaleDateString('pt-BR');
 }
+
+// Mês por extenso (para exibir "3 de Setembro de 2026" e "Setembro de 2026")
+const MESES_EXTENSO = ['', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+function formatDataCompleta(s: string | undefined | null) {
+  if (!s) return '—';
+  const [y, m, d] = s.split('T')[0].split('-').map(Number);
+  if (!y || !m || !d) return '—';
+  return `${d} de ${MESES_EXTENSO[m]} de ${y}`;
+}
+function formatMesAno(mes: number, ano: number) {
+  return `${MESES_EXTENSO[mes] || ''} de ${ano}`;
+}
+// Data atual por extenso (ex.: "3 de Setembro de 2026")
+function formatDataAtual() {
+  const agora = new Date();
+  const y = agora.getFullYear();
+  const m = agora.getMonth() + 1;
+  const d = agora.getDate();
+  return `${d} de ${MESES_EXTENSO[m]} de ${y}`;
+}
 // Gera uma chave de agrupamento que reconhece a mesma empresa mesmo quando
 // cadastrada com sufixos legais diferentes (ex: "CBS ELOS" e "CBS ELOS LTDA"
 // viram a mesma empresa). Remove sufixos comuns (LTDA, EIRELI, ME, EPP, S/A...)
@@ -485,7 +505,6 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
 
   // Linhas unificadas da tabela de pedidos: vendas reais (detalhadas) + meses
   // consolidados do histórico. Ordenadas da mais recente para a mais antiga.
-  const nomesMes = ['', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
   type Linha =
     | { tipo: 'venda'; id: string; data: string; materiais: { material: Material }[]; kg: number; reais: number }
     | { tipo: 'historico'; id: string; data: string; mes: number; ano: number; kg: number; reais: number };
@@ -661,12 +680,17 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
 
           {/* Todos os pedidos */}
           <div>
-            <h3 className="text-base font-semibold text-foreground flex items-center gap-2 mb-3">
-              <FileText className="w-4 h-4 text-primary" /> Pedidos registrados
-              <span className="ml-auto text-sm font-bold text-foreground normal-case">
-                {empresa.numPedidos} · {formatCurrency(empresa.totalReais)} · {formatKg(empresa.totalKg)}
-              </span>
-            </h3>
+            <div className="mb-3">
+              <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
+                <FileText className="w-4 h-4 text-primary" /> Pedidos registrados
+                <span className="ml-auto text-sm font-bold text-foreground normal-case">
+                  {empresa.numPedidos} · {formatCurrency(empresa.totalReais)} · {formatKg(empresa.totalKg)}
+                </span>
+              </h3>
+              <p className="text-xs text-muted-foreground mt-1">
+                Histórico de todos os meses até <span className="font-medium text-foreground">{formatDataAtual()}</span> — meses já fechados aparecem como <span className="font-medium text-foreground">Consolidado</span>.
+              </p>
+            </div>
             {linhas.length === 0 ? (
               <div className="bg-muted/30 rounded-xl p-4 text-sm text-muted-foreground flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -689,9 +713,9 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
                         <tr key={l.id} className={l.tipo === 'historico' ? 'bg-muted/20' : ''}>
                           <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
                             {l.tipo === 'venda'
-                              ? formatData(l.data)
+                              ? <span className="text-foreground">{formatDataCompleta(l.data)}</span>
                               : <span className="inline-flex items-center gap-2">
-                                  <span className="font-medium text-foreground">{nomesMes[l.mes]}/{l.ano}</span>
+                                  <span className="font-medium text-foreground">{formatMesAno(l.mes, l.ano)}</span>
                                   <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-medium">Consolidado</span>
                                 </span>}
                           </td>
