@@ -76,6 +76,14 @@ const COLUMNS: ColumnDef[] = [
     desc: 'Todos os dados comerciais registrados',
   },
   {
+    id: 'ativo',
+    label: 'Ativos',
+    color: 'bg-violet-300 dark:bg-violet-800',
+    bodyColor: 'bg-violet-100 dark:bg-violet-950/60',
+    desc: 'Leads que já fecharam venda em qualquer mês',
+    isAtivos: true,
+  },
+  {
     id: 'negociacao',
     label: 'Negociação',
     color: 'bg-amber-200 dark:bg-amber-900',
@@ -88,14 +96,6 @@ const COLUMNS: ColumnDef[] = [
     color: 'bg-red-200 dark:bg-red-900',
     bodyColor: 'bg-red-50 dark:bg-red-950',
     desc: 'Volta para Qualificado automaticamente após 3 dias',
-  },
-  {
-    id: 'ativo',
-    label: 'Ativos',
-    color: 'bg-violet-300 dark:bg-violet-800',
-    bodyColor: 'bg-violet-100 dark:bg-violet-950/60',
-    desc: 'Leads que já fecharam venda em qualquer mês',
-    isAtivos: true,
   },
 ];
 
@@ -427,13 +427,28 @@ export default function Leads() {
 
   const handleDragStart = (id: string) => setDragId(id);
 
-  const handleDropById = (id: string, status: LeadStatus) => {
+  const handleDropById = (id: string, status: LeadStatus | 'ativo') => {
     const lead = data.leads.find(l => l.id === id);
     if (!lead) return;
 
-    // Negociação e Negociação Perdida aceitam qualquer lead sem restrição
+    // Ativos: só entra se já fechou venda em algum mês (vendaFechada).
+    // Ao arrastar para "Ativos", mantemos o status real do lead intacto —
+    // a coluna é regida pela flag vendaFechada, não pelo status.
+    if (status === 'ativo') {
+      if (!lead.vendaFechada) {
+        toast.error('Só entra em "Ativos" quem já fechou venda em algum mês.');
+        setDragId(null);
+        return;
+      }
+      setDragId(null);
+      return; // nada a atualizar — o lead já está marcado como vendaFechada
+    }
+
+    // Negociação e Negociação Perdida aceitam qualquer lead sem restrição.
+    // Se o lead estava em "Ativos" (vendaFechada) e é arrastado para uma coluna
+    // normal, tiramos a flag vendaFechada para ele sair da coluna Ativos.
     if (status === 'negociacao' || status === 'negociacao_perdida') {
-      updateLead(id, { status });
+      updateLead(id, { status, ...(lead.vendaFechada ? { vendaFechada: false } : {}) });
       setDragId(null);
       return;
     }
@@ -449,7 +464,7 @@ export default function Leads() {
         setDragId(null);
         return;
       }
-      updateLead(id, { status: 'identificacao' });
+      updateLead(id, { status: 'identificacao', ...(lead.vendaFechada ? { vendaFechada: false } : {}) });
       setDragId(null);
       return;
     }
@@ -467,16 +482,16 @@ export default function Leads() {
       }
       // Só conta como novo qualificado se nunca passou pela coluna antes
       const jaEraQualificado = lead.qualificado === true;
-      updateLead(id, { status: 'qualificado', qualificado: true }, !jaEraQualificado);
+      updateLead(id, { status: 'qualificado', qualificado: true, ...(lead.vendaFechada ? { vendaFechada: false } : {}) }, !jaEraQualificado);
       setDragId(null);
       return;
     }
 
-    updateLead(id, { status });
+    updateLead(id, { status, ...(lead.vendaFechada ? { vendaFechada: false } : {}) });
     setDragId(null);
   };
 
-  const handleDrop = (status: LeadStatus) => {
+  const handleDrop = (status: LeadStatus | 'ativo') => {
     if (!dragId) return;
     handleDropById(dragId, status);
   };
@@ -685,8 +700,8 @@ export default function Leads() {
                   "flex flex-col shrink-0",
                   col.isAtivos ? "w-72 ring-2 ring-violet-400/50 rounded-xl" : "w-56",
                 )}
-                onDragOver={e => { if (col.id !== 'ativo') e.preventDefault(); }}
-                onDrop={() => { if (col.id !== 'ativo') handleDrop(col.id); }}
+                onDragOver={e => e.preventDefault()}
+                onDrop={() => handleDrop(col.id)}
               >
                 {/* Cabeçalho da coluna */}
                 <div className={cn(
@@ -720,7 +735,7 @@ export default function Leads() {
                     return (
                       <div
                         key={lead.id}
-                        draggable={!transferMode && !lead.marcadoX && !col.isAtivos}
+                        draggable={!transferMode && !lead.marcadoX}
                         onDragStart={() => handleDragStart(lead.id)}
                         className={cn(
                           "group rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
