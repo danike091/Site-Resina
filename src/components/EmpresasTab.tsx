@@ -438,49 +438,49 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
 
   return (
     <Dialog open={!!empresa} onOpenChange={open => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-4xl w-[95vw] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-7xl w-[98vw] max-h-[95vh] p-8 overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 pr-6">
-            <Building2 className="w-5 h-5 text-primary shrink-0" />
-            <span className="truncate">{empresa.nome}</span>
+          <DialogTitle className="flex items-center gap-3 pr-10">
+            <Building2 className="w-6 h-6 text-primary shrink-0" />
+            <span className="truncate text-xl font-bold">{empresa.nome}</span>
           </DialogTitle>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground -mt-0.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground -mt-0.5">
             {empresa.cidade && <span>{empresa.cidade}{empresa.estado ? '/' + empresa.estado : ''}</span>}
             {empresa.comprador && <span>· {empresa.comprador}</span>}
             {empresa.cliente && <span>· Cliente cadastrado</span>}
           </div>
         </DialogHeader>
 
-        <div className="space-y-5">
+        <div className="space-y-6">
           {/* KPIs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-muted/30 rounded-lg p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <TrendingUp className="w-3.5 h-3.5 text-green-600" />
-                <p className="text-xs text-muted-foreground">Total comprado</p>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-muted/30 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1.5">
+                <TrendingUp className="w-4 h-4 text-green-600" />
+                <p className="text-sm text-muted-foreground">Total comprado</p>
               </div>
-              <p className="text-lg font-bold text-foreground">{formatCurrency(empresa.totalReais)}</p>
+              <p className="text-2xl font-bold text-foreground">{formatCurrency(empresa.totalReais)}</p>
             </div>
-            <div className="bg-muted/30 rounded-lg p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <Package className="w-3.5 h-3.5 text-primary" />
-                <p className="text-xs text-muted-foreground">Volume total</p>
+            <div className="bg-muted/30 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1.5">
+                <Package className="w-4 h-4 text-primary" />
+                <p className="text-sm text-muted-foreground">Volume total</p>
               </div>
-              <p className="text-lg font-bold text-foreground">{formatKg(empresa.totalKg)}</p>
+              <p className="text-2xl font-bold text-foreground">{formatKg(empresa.totalKg)}</p>
             </div>
-            <div className="bg-muted/30 rounded-lg p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <ShoppingCart className="w-3.5 h-3.5 text-blue-600" />
-                <p className="text-xs text-muted-foreground">Pedidos</p>
+            <div className="bg-muted/30 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1.5">
+                <ShoppingCart className="w-4 h-4 text-blue-600" />
+                <p className="text-sm text-muted-foreground">Pedidos</p>
               </div>
-              <p className="text-lg font-bold text-foreground">{empresa.numPedidos}</p>
+              <p className="text-2xl font-bold text-foreground">{empresa.numPedidos}</p>
             </div>
-            <div className="bg-muted/30 rounded-lg p-3">
-              <div className="flex items-center gap-1.5 mb-1">
-                <CalendarDays className="w-3.5 h-3.5 text-amber-600" />
-                <p className="text-xs text-muted-foreground">Período</p>
+            <div className="bg-muted/30 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-1.5">
+                <CalendarDays className="w-4 h-4 text-amber-600" />
+                <p className="text-sm text-muted-foreground">Período</p>
               </div>
-              <p className="text-sm font-bold text-foreground">
+              <p className="text-base font-bold text-foreground">
                 {empresa.numPedidos > 0
                   ? `${formatData(empresa.primeiroPedido)} — ${formatData(empresa.ultimoPedido)}`
                   : '—'}
@@ -490,13 +490,13 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
 
           {/* Análise de crédito */}
           <div>
-            <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-2">
+            <h3 className="text-base font-semibold text-foreground flex items-center gap-2 mb-3">
               <ShieldCheck className="w-4 h-4 text-primary" /> Análise de Crédito
             </h3>
-            <div className="bg-muted/30 rounded-lg p-3 flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">Status atual</span>
-              <span className={`inline-flex items-center gap-1.5 text-sm font-semibold px-3 py-1 rounded-full ${ac.badge}`}>
-                <span className={`w-2 h-2 rounded-full ${ac.dot}`} />
+            <div className="bg-muted/30 rounded-xl p-4 flex items-center justify-between">
+              <span className="text-base text-muted-foreground">Status atual</span>
+              <span className={`inline-flex items-center gap-2 text-base font-semibold px-4 py-1.5 rounded-full ${ac.badge}`}>
+                <span className={`w-2.5 h-2.5 rounded-full ${ac.dot}`} />
                 {labelAnaliseCredito(empresa.analiseCredito)}
               </span>
             </div>
@@ -504,7 +504,7 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
 
           {/* Materiais que mais compra */}
           <div>
-            <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-2">
+            <h3 className="text-base font-semibold text-foreground flex items-center gap-2 mb-3">
               <Package className="w-4 h-4 text-primary" /> Materiais que mais compra
             </h3>
             {empresa.materiaisKg.length === 0 ? (
@@ -520,16 +520,16 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
                 )}
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-3">
                 {empresa.materiaisKg.map((m, i) => (
-                  <div key={m.material + i} className="flex items-center gap-3">
-                    <span className="text-sm text-foreground w-28 shrink-0 truncate">{m.material}</span>
-                    <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden">
+                  <div key={m.material + i} className="flex items-center gap-4">
+                    <span className="text-sm text-foreground w-40 shrink-0 truncate">{m.material}</span>
+                    <div className="flex-1 h-7 bg-muted rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-primary rounded-full transition-all flex items-center justify-end pr-2"
-                        style={{ width: `${Math.max(8, (m.kg / maxMat) * 100)}%` }}
+                        className="h-full bg-primary rounded-full transition-all flex items-center justify-end pr-3"
+                        style={{ width: `${Math.max(10, (m.kg / maxMat) * 100)}%` }}
                       >
-                        <span className="text-white text-xs font-bold">{formatKg(m.kg)}</span>
+                        <span className="text-white text-sm font-bold">{formatKg(m.kg)}</span>
                       </div>
                     </div>
                   </div>
@@ -545,30 +545,30 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
 
           {/* Todas as movimentações (lead_history) */}
           <div>
-            <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-2">
+            <h3 className="text-base font-semibold text-foreground flex items-center gap-2 mb-3">
               <HistoryIcon className="w-4 h-4 text-primary" /> Últimas movimentações
             </h3>
             {loadingMov ? (
-              <div className="flex items-center justify-center py-6">
-                <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+              <div className="flex items-center justify-center py-8">
+                <div className="w-7 h-7 border-2 border-primary border-t-transparent rounded-full animate-spin" />
               </div>
             ) : movimentacoes.length === 0 ? (
-              <div className="bg-muted/30 rounded-lg p-4 text-sm text-muted-foreground flex items-center gap-2">
+              <div className="bg-muted/30 rounded-xl p-4 text-sm text-muted-foreground flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 Nenhuma movimentação registrada no histórico para esta empresa.
               </div>
             ) : (
-              <div className="relative pl-4">
-                <div className="absolute left-[5px] top-1 bottom-1 w-px bg-border" />
+              <div className="relative pl-5">
+                <div className="absolute left-[6px] top-1 bottom-1 w-px bg-border" />
                 <div className="space-y-3">
                   {movimentacoes.map(m => (
                     <div key={m.id} className="relative">
-                      <div className="absolute -left-[14px] top-1.5 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-background" />
-                      <div className="bg-muted/30 rounded-lg p-2.5">
+                      <div className="absolute -left-[15px] top-2 w-3 h-3 rounded-full bg-primary ring-2 ring-background" />
+                      <div className="bg-muted/30 rounded-lg p-3">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <p className="text-sm text-foreground">
                             {m.statusDe
-                              ? <>{labelStatusLead(m.statusDe)} <ArrowLeft className="w-3 h-3 inline mx-1 text-muted-foreground" /> <span className="font-semibold">{labelStatusLead(m.statusPara)}</span></>
+                              ? <>{labelStatusLead(m.statusDe)} <ArrowLeft className="w-3.5 h-3.5 inline mx-1.5 text-muted-foreground" /> <span className="font-semibold">{labelStatusLead(m.statusPara)}</span></>
                               : <span className="font-semibold">{labelStatusLead(m.statusPara)}</span>}
                           </p>
                           <span className="text-xs text-muted-foreground shrink-0">
@@ -576,7 +576,7 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
                           </span>
                         </div>
                         {m.vendedor && (
-                          <p className="text-xs text-muted-foreground mt-0.5">Responsável: {nomeVendedor(m.vendedor)}</p>
+                          <p className="text-xs text-muted-foreground mt-1">Responsável: {nomeVendedor(m.vendedor)}</p>
                         )}
                       </div>
                     </div>
@@ -588,26 +588,26 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
 
           {/* Todos os pedidos */}
           <div>
-            <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-2">
+            <h3 className="text-base font-semibold text-foreground flex items-center gap-2 mb-3">
               <FileText className="w-4 h-4 text-primary" /> Pedidos registrados
-              <span className="ml-auto text-xs font-bold text-foreground normal-case">
+              <span className="ml-auto text-sm font-bold text-foreground normal-case">
                 {empresa.numPedidos} · {formatCurrency(empresa.totalReais)} · {formatKg(empresa.totalKg)}
               </span>
             </h3>
             {empresa.vendas.length === 0 ? (
-              <div className="bg-muted/30 rounded-lg p-4 text-sm text-muted-foreground flex items-center gap-2">
+              <div className="bg-muted/30 rounded-xl p-4 text-sm text-muted-foreground flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 Nenhum pedido registrado no nome desta empresa.
               </div>
             ) : (
-              <div className="overflow-x-auto border border-border rounded-lg">
+              <div className="overflow-x-auto border border-border rounded-xl">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border bg-muted/30">
-                      <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Data</th>
-                      <th className="text-left px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden sm:table-cell">Materiais</th>
-                      <th className="text-right px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Volume</th>
-                      <th className="text-right px-3 py-2 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor</th>
+                      <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Data</th>
+                      <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden sm:table-cell">Materiais</th>
+                      <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Volume</th>
+                      <th className="text-right px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Valor</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
@@ -615,27 +615,27 @@ function RelatorioEmpresaDialog({ empresa, onClose }: { empresa: EmpresaRel | nu
                       .sort((a, b) => (b.dataEmissao || '').localeCompare(a.dataEmissao || ''))
                       .map(v => (
                         <tr key={v.id} className="hover:bg-muted/20 transition-colors">
-                          <td className="px-3 py-2.5 text-muted-foreground whitespace-nowrap">{formatData(v.dataEmissao)}</td>
-                          <td className="px-3 py-2.5 text-muted-foreground hidden sm:table-cell">
+                          <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">{formatData(v.dataEmissao)}</td>
+                          <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">
                             <div className="flex flex-wrap gap-1">
                               {(v.materiais || []).map((mv, i) => (
-                                <span key={i} className="text-xs px-1.5 py-0.5 rounded bg-muted text-foreground">
+                                <span key={i} className="text-xs px-2 py-0.5 rounded bg-muted text-foreground">
                                   {mv.material}
                                 </span>
                               ))}
                               {(!v.materiais || v.materiais.length === 0) && <span className="text-xs text-muted-foreground">—</span>}
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 text-right text-muted-foreground whitespace-nowrap">{formatKg(v.totalKg)}</td>
-                          <td className="px-3 py-2.5 text-right font-bold text-foreground whitespace-nowrap">{formatCurrency(v.valorTotal)}</td>
+                          <td className="px-4 py-3 text-right text-muted-foreground whitespace-nowrap">{formatKg(v.totalKg)}</td>
+                          <td className="px-4 py-3 text-right font-bold text-foreground whitespace-nowrap">{formatCurrency(v.valorTotal)}</td>
                         </tr>
                       ))}
                   </tbody>
                   <tfoot>
                     <tr className="border-t-2 border-border bg-muted/30">
-                      <td className="px-3 py-2.5 font-semibold text-foreground" colSpan={2}>Total</td>
-                      <td className="px-3 py-2.5 text-right font-semibold text-foreground">{formatKg(empresa.totalKg)}</td>
-                      <td className="px-3 py-2.5 text-right font-bold text-primary">{formatCurrency(empresa.totalReais)}</td>
+                      <td className="px-4 py-3 font-semibold text-foreground" colSpan={2}>Total</td>
+                      <td className="px-4 py-3 text-right font-semibold text-foreground">{formatKg(empresa.totalKg)}</td>
+                      <td className="px-4 py-3 text-right font-bold text-primary">{formatCurrency(empresa.totalReais)}</td>
                     </tr>
                   </tfoot>
                 </table>
