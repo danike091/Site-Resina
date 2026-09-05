@@ -20,8 +20,7 @@ import {
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
   RefreshCw, CircleDollarSign, ExternalLink,
   Receipt, Filter, FileDown,
-  Upload, FileSpreadsheet, Download, Paperclip,
-  Sparkles
+  Upload, FileSpreadsheet, Download, Paperclip
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
@@ -32,12 +31,6 @@ import {
   exportarRelatorioGeralPDF,
   type BlocoVendedorRelatorio,
 } from '@/lib/relatorio-geral-pdf';
-import {
-  arquivoParaTexto,
-  interpretarComissaoPorVendedor,
-  iaDisponivel,
-  type ResultadoComissaoIA,
-} from '@/lib/comissao-ia';
 
 const now = new Date();
 const MONTH = now.getMonth() + 1;
@@ -1151,8 +1144,15 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
 
   const [loading, setLoading] = useState(true);
   const [comissaoTotal, setComissaoTotal] = useState('');
-  const [planilhaUrl, setPlanilhaUrl] = useState<string | null>(null);
-  const [planilhaNome, setPlanilhaNome] = useState<string | null>(null);
+  // planilha oficial de comissão (arquivo)
+  const [planilhaOficialUrl, setPlanilhaOficialUrl] = useState<string | null>(null);
+  const [planilhaOficialNome, setPlanilhaOficialNome] = useState<string | null>(null);
+  // planilha final (arquivo)
+  const [planilhaFinalUrl, setPlanilhaFinalUrl] = useState<string | null>(null);
+  const [planilhaFinalNome, setPlanilhaFinalNome] = useState<string | null>(null);
+  // planilha de comissão de cada vendedor (userId -> {url, nome})
+  const [planilhaVend, setPlanilhaVend] = useState<Record<string, { url: string; nome: string }>>({});
+  const [uploadingVend, setUploadingVend] = useState<Record<string, boolean>>({});
   // comissão por vendedor (userId -> valor string)
   const [comissaoVend, setComissaoVend] = useState<Record<string, string>>({});
   // salário fixo por vendedor (userId -> valor number) — também sai do caixa
@@ -1162,12 +1162,6 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
   const [sobraLancadaValor, setSobraLancadaValor] = useState(0);
   const [salvando, setSalvando] = useState(false);
   const [uploading, setUploading] = useState(false);
-
-  // ── Mapeamento de empresas por vendedor + interpretação por IA ─────────────
-  const [fileObj, setFileObj] = useState<File | null>(null);
-  const [mapeamentoTexto, setMapeamentoTexto] = useState('');
-  const [interpretando, setInterpretando] = useState(false);
-  const [resultadoIA, setResultadoIA] = useState<ResultadoComissaoIA | null>(null);
 
   // Form de gasto rápido
   const [gastoForm, setGastoForm] = useState({
@@ -1192,20 +1186,26 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
       ]);
 
       setComissaoTotal(comRow?.comissao_total ? String(comRow.comissao_total) : '');
-      setPlanilhaUrl((comRow?.planilha_url as string) || null);
-      setPlanilhaNome((comRow?.planilha_nome as string) || null);
+      setPlanilhaOficialUrl((comRow?.planilha_oficial_url as string) || null);
+      setPlanilhaOficialNome((comRow?.planilha_oficial_nome as string) || null);
+      setPlanilhaFinalUrl((comRow?.planilha_final_url as string) || null);
+      setPlanilhaFinalNome((comRow?.planilha_final_nome as string) || null);
 
       const mapa: Record<string, string> = {};
       const fixoMapa: Record<string, number> = {};
+      const planilhaMapa: Record<string, { url: string; nome: string }> = {};
       (salRows || []).forEach(r => {
         const uid = r.user_id as string;
         const v = Number(r.comissao ?? 0);
         if (v > 0) mapa[uid] = String(v);
         const f = Number(r.fixo ?? 0);
         if (f > 0) fixoMapa[uid] = f;
+        const pUrl = r.planilha_url as string | null;
+        if (pUrl) planilhaMapa[uid] = { url: pUrl, nome: (r.planilha_nome as string) || 'Abrir planilha' };
       });
       setComissaoVend(mapa);
       setFixoVend(fixoMapa);
+      setPlanilhaVend(planilhaMapa);
 
       const lancs = (lancRows || []).map(r => ({
         id: r.id as string,
@@ -1246,8 +1246,10 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
       const { error } = await supabase.from('financeiro_comissao_mes').upsert({
         mes_chave: mesChave,
         comissao_total: totalComissaoNum,
-        planilha_url: planilhaUrl,
-        planilha_nome: planilhaNome,
+        planilha_oficial_url: planilhaOficialUrl,
+        planilha_oficial_nome: planilhaOficialNome,
+        planilha_final_url: planilhaFinalUrl,
+        planilha_final_nome: planilhaFinalNome,
         atualizado_em: new Date().toISOString(),
       }, { onConflict: 'mes_chave' });
       if (error) throw error;
@@ -1283,37 +1285,37 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
     }
   };
 
-  const handleUploadPlanilha = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Envia arquivo para o bucket e retorna {url, nome}
+  const enviarPlanilhaStorage = async (file: File): Promise<{ url: string; nome: string }> => {
+    const ext = file.name.split('.').pop();
+    const nomeArquivo = `${mesChave}/${Date.now()}.${ext}`;
+    const { error: upErr } = await supabase.storage
+      .from('planilhas-comissao')
+      .upload(nomeArquivo, file, { upsert: false });
+    if (upErr) throw upErr;
+    const { data: urlData } = supabase.storage.from('planilhas-comissao').getPublicUrl(nomeArquivo);
+    return { url: urlData.publicUrl, nome: file.name };
+  };
+
+  const handleUploadOficial = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true);
     try {
-      const ext = file.name.split('.').pop();
-      const nomeArquivo = `${mesChave}/${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from('planilhas-comissao')
-        .upload(nomeArquivo, file, { upsert: false });
-      if (upErr) throw upErr;
-      const { data: urlData } = supabase.storage.from('planilhas-comissao').getPublicUrl(nomeArquivo);
-      const url = urlData.publicUrl;
-      const nome = file.name;
-
+      const { url, nome } = await enviarPlanilhaStorage(file);
       const { error } = await supabase.from('financeiro_comissao_mes').upsert({
         mes_chave: mesChave,
         comissao_total: totalComissaoNum,
-        planilha_url: url,
-        planilha_nome: nome,
+        planilha_oficial_url: url,
+        planilha_oficial_nome: nome,
         atualizado_em: new Date().toISOString(),
       }, { onConflict: 'mes_chave' });
       if (error) throw error;
-
-      setPlanilhaUrl(url);
-      setPlanilhaNome(nome);
-      setFileObj(file);
-      setResultadoIA(null);
-      toast.success('Planilha anexada com sucesso!');
+      setPlanilhaOficialUrl(url);
+      setPlanilhaOficialNome(nome);
+      toast.success('Planilha oficial anexada!');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao anexar planilha';
+      const msg = err instanceof Error ? err.message : 'Erro ao anexar planilha oficial';
       toast.error(msg);
     } finally {
       setUploading(false);
@@ -1321,109 +1323,107 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
     }
   };
 
-  const removerPlanilha = async () => {
+  const removerPlanilhaOficial = async () => {
     try {
       const { error } = await supabase.from('financeiro_comissao_mes').update({
-        planilha_url: null, planilha_nome: null, atualizado_em: new Date().toISOString(),
+        planilha_oficial_url: null, planilha_oficial_nome: null, atualizado_em: new Date().toISOString(),
       }).eq('mes_chave', mesChave);
       if (error) throw error;
-      setPlanilhaUrl(null);
-      setPlanilhaNome(null);
-      setFileObj(null);
-      setResultadoIA(null);
-      toast.success('Planilha removida.');
+      setPlanilhaOficialUrl(null);
+      setPlanilhaOficialNome(null);
+      toast.success('Planilha oficial removida.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao remover planilha';
+      const msg = err instanceof Error ? err.message : 'Erro ao remover planilha oficial';
       toast.error(msg);
     }
   };
 
-  const obterTextoPlanilha = async (): Promise<string | null> => {
-    // 1) Tenta o arquivo que ainda está em memória (mais rápido e confiável)
-    if (fileObj) {
-      try {
-        const { texto } = await arquivoParaTexto(fileObj);
-        if (texto.trim()) return texto;
-      } catch { /* tenta via URL abaixo */ }
+  const handleUploadFinal = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const { url, nome } = await enviarPlanilhaStorage(file);
+      const { error } = await supabase.from('financeiro_comissao_mes').upsert({
+        mes_chave: mesChave,
+        comissao_total: totalComissaoNum,
+        planilha_final_url: url,
+        planilha_final_nome: nome,
+        atualizado_em: new Date().toISOString(),
+      }, { onConflict: 'mes_chave' });
+      if (error) throw error;
+      setPlanilhaFinalUrl(url);
+      setPlanilhaFinalNome(nome);
+      toast.success('Planilha final anexada!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao anexar planilha final';
+      toast.error(msg);
+    } finally {
+      setUploading(false);
+      e.target.value = '';
     }
-    // 2) Senão, baixa a planilha do storage (ex.: recarregou a página)
-    if (planilhaUrl) {
-      try {
-        const resp = await fetch(planilhaUrl);
-        if (!resp.ok) return null;
-        const blob = await resp.blob();
-        const nomeArq = planilhaNome || 'planilha.csv';
-        const file = new File([blob], nomeArq, { type: blob.type || 'application/octet-stream' });
-        const { texto } = await arquivoParaTexto(file);
-        setFileObj(file);
-        return texto.trim() ? texto : null;
-      } catch {
-        return null;
-      }
-    }
-    return null;
   };
 
-  const interpretarComissao = async () => {
-    if (!mapeamentoTexto.trim()) {
-      toast.error('Cole a lista informando quais empresas são de cada vendedor.');
-      return;
-    }
-    if (!planilhaUrl && !fileObj) {
-      toast.error('Anexe a planilha de comissão do mês antes de interpretar.');
-      return;
-    }
-    if (!iaDisponivel()) {
-      toast.error('Configure a chave da IA (OpenAI) para interpretar a planilha.');
-      return;
-    }
-    setInterpretando(true);
-    setResultadoIA(null);
+  const removerPlanilhaFinal = async () => {
     try {
-      const texto = await obterTextoPlanilha();
-      if (!texto || !texto.trim()) {
-        toast.error('Não consegui ler o conteúdo da planilha. Reanexe o arquivo.');
-        return;
-      }
-      const res = await interpretarComissaoPorVendedor(texto, mapeamentoTexto);
-      setResultadoIA(res);
-
-      // Preenche a comissão total
-      setComissaoTotal(res.comissaoTotal > 0 ? String(res.comissaoTotal) : comissaoTotal);
-
-      // Casa o resultado da IA com os vendedores do CRM (por nome) e preenche a comissão de cada um
-      const novosValores: Record<string, string> = { ...comissaoVend };
-      let casados = 0;
-      res.vendedores.forEach(rv => {
-        const vend = vendedores.find(v =>
-          v.name.trim().toLowerCase() === rv.nome.trim().toLowerCase() ||
-          v.name.trim().toLowerCase().startsWith(rv.nome.trim().toLowerCase()) ||
-          rv.nome.trim().toLowerCase().startsWith(v.name.trim().toLowerCase()),
-        );
-        if (vend) {
-          novosValores[vend.id] = String(rv.comissao);
-          casados++;
-        }
-      });
-      setComissaoVend(novosValores);
-
-      if (casados === 0) {
-        toast('A IA leu a planilha, mas não casou os nomes com os vendedores do CRM. Confira os nomes.', {
-          description: 'Você pode ajustar a comissão manualmente abaixo.',
-        });
-      } else {
-        toast.success(`Comissão separada por vendedor! ${casados} vendedor(es) preenchido(s).`);
-      }
-      onAtualizado?.();
+      const { error } = await supabase.from('financeiro_comissao_mes').update({
+        planilha_final_url: null, planilha_final_nome: null, atualizado_em: new Date().toISOString(),
+      }).eq('mes_chave', mesChave);
+      if (error) throw error;
+      setPlanilhaFinalUrl(null);
+      setPlanilhaFinalNome(null);
+      toast.success('Planilha final removida.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao interpretar a planilha';
-      if (msg === 'NO_KEY') {
-        toast.error('Configure a chave da IA (OpenAI) para usar esta função.');
-      } else {
-        toast.error(msg.startsWith('IA_ERROR_') ? 'A IA retornou um erro. Tente novamente.' : msg);
-      }
+      const msg = err instanceof Error ? err.message : 'Erro ao remover planilha final';
+      toast.error(msg);
+    }
+  };
+
+  const handleUploadPlanilhaVendedor = async (userId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingVend(s => ({ ...s, [userId]: true }));
+    try {
+      const { url, nome } = await enviarPlanilhaStorage(file);
+      // preserva fixo/comissão/rendimento existente
+      const { data: existente } = await supabase
+        .from('financeiro_salarios').select('fixo, comissao, rendimento').eq('user_id', userId).eq('mes_comissao', mesChave).maybeSingle();
+      const { error } = await supabase.from('financeiro_salarios').upsert({
+        user_id: userId,
+        mes_comissao: mesChave,
+        fixo: Number(existente?.fixo ?? 0),
+        comissao: Number(existente?.comissao ?? 0),
+        rendimento: Number(existente?.rendimento ?? 0),
+        planilha_url: url,
+        planilha_nome: nome,
+      }, { onConflict: 'user_id,mes_comissao' });
+      if (error) throw error;
+      setPlanilhaVend(s => ({ ...s, [userId]: { url, nome } }));
+      toast.success('Planilha do vendedor anexada!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao anexar planilha do vendedor';
+      toast.error(msg);
     } finally {
-      setInterpretando(false);
+      setUploadingVend(s => ({ ...s, [userId]: false }));
+      e.target.value = '';
+    }
+  };
+
+  const removerPlanilhaVendedor = async (userId: string) => {
+    try {
+      const { error } = await supabase.from('financeiro_salarios').update({
+        planilha_url: null, planilha_nome: null,
+      }).eq('user_id', userId).eq('mes_comissao', mesChave);
+      if (error) throw error;
+      setPlanilhaVend(s => {
+        const copia = { ...s };
+        delete copia[userId];
+        return copia;
+      });
+      toast.success('Planilha do vendedor removida.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao remover planilha do vendedor';
+      toast.error(msg);
     }
   };
 
@@ -1513,20 +1513,20 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Planilha */}
+          {/* Planilha oficial de comissão */}
           <div className="space-y-2">
-            <Label className="text-xs">Planilha de comissão do mês</Label>
-            {planilhaUrl ? (
+            <Label className="text-xs">Planilha oficial de comissão</Label>
+            {planilhaOficialUrl ? (
               <div className="flex items-center justify-between gap-3 bg-muted/40 rounded-lg px-3 py-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <Paperclip className="w-4 h-4 text-primary shrink-0" />
-                  <a href={planilhaUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline truncate">
-                    {planilhaNome || 'Abrir planilha'}
+                  <a href={planilhaOficialUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline truncate">
+                    {planilhaOficialNome || 'Abrir planilha'}
                   </a>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <a href={planilhaUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground"><Download className="w-4 h-4" /></a>
-                  <button onClick={removerPlanilha} className="text-destructive hover:opacity-80"><Trash2 className="w-4 h-4" /></button>
+                  <a href={planilhaOficialUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground"><Download className="w-4 h-4" /></a>
+                  <button onClick={removerPlanilhaOficial} className="text-destructive hover:opacity-80"><Trash2 className="w-4 h-4" /></button>
                 </div>
               </div>
             ) : (
@@ -1534,77 +1534,38 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
                 {uploading ? (
                   <><div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" /> Enviando...</>
                 ) : (
-                  <><Upload className="w-4 h-4 text-muted-foreground" /> <span className="text-sm text-muted-foreground">Anexar planilha (Excel, PDF ou CSV)</span></>
+                  <><Upload className="w-4 h-4 text-muted-foreground" /> <span className="text-sm text-muted-foreground">Anexar planilha oficial (Excel, PDF ou CSV)</span></>
                 )}
-                <input type="file" accept=".xlsx,.xls,.csv,.pdf,image/*" className="hidden" onChange={handleUploadPlanilha} disabled={uploading} />
+                <input type="file" accept=".xlsx,.xls,.csv,.pdf,image/*" className="hidden" onChange={handleUploadOficial} disabled={uploading} />
               </label>
             )}
           </div>
 
-          {/* ── Interpretar comissão por vendedor (IA) ── */}
-          <div className="rounded-lg border border-primary/20 bg-primary/5 p-4 space-y-3">
-            <div className="flex items-start gap-2">
-              <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-semibold text-foreground">Interpretar comissão por vendedor (IA)</p>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Os nomes da planilha podem ser diferentes dos do CRM. Cole abaixo quais empresas (com os nomes que constam <span className="font-medium">na planilha</span>) são de cada vendedor, e a IA separa a comissão de cada um automaticamente.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Empresas por vendedor (uma lista por vendedor)</Label>
-              <textarea
-                value={mapeamentoTexto}
-                onChange={e => setMapeamentoTexto(e.target.value)}
-                rows={6}
-                placeholder={`Clientes Juan\ncbs\naguia plast\n\nClientes Gian Luca\nral plast\n...`}
-                className="w-full bg-background border border-border rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/30 resize-y"
-              />
-              <p className="text-xs text-muted-foreground">
-                Ex.: comece um grupo com “Clientes [nome do vendedor]” e, nas linhas seguintes, uma empresa por linha.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <Button size="sm" onClick={interpretarComissao} disabled={interpretando || !planilhaUrl} className="gap-1.5">
-                {interpretando
-                  ? <><div className="w-3.5 h-3.5 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" /> Interpretando...</>
-                  : <><Sparkles className="w-3.5 h-3.5" /> Interpretar e separar comissão</>}
-              </Button>
-              {!iaDisponivel() && (
-                <span className="text-xs text-amber-600 flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5" /> Configure a chave da IA (OpenAI) para usar esta função.
-                </span>
-              )}
-              {!planilhaUrl && (
-                <span className="text-xs text-muted-foreground">Anexe a planilha primeiro.</span>
-              )}
-            </div>
-
-            {resultadoIA && (
-              <div className="space-y-2 pt-2 border-t border-border">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  Resultado da IA — comissão total: {formatCurrency(resultadoIA.comissaoTotal)}
-                </p>
-                <div className="space-y-1.5">
-                  {resultadoIA.vendedores.map((rv, i) => (
-                    <div key={i} className="flex items-center gap-2 text-sm bg-background rounded-lg px-3 py-2 border border-border">
-                      <span className="font-semibold text-foreground w-32 shrink-0 truncate">{rv.nome}</span>
-                      <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate">
-                        {rv.empresas.length} {rv.empresas.length === 1 ? 'empresa' : 'empresas'}{rv.empresas.length > 0 ? `: ${rv.empresas.join(', ')}` : ''}
-                      </span>
-                      <span className="font-bold text-primary shrink-0">{formatCurrency(rv.comissao)}</span>
-                    </div>
-                  ))}
+          {/* Planilha final */}
+          <div className="space-y-2">
+            <Label className="text-xs">Planilha final</Label>
+            {planilhaFinalUrl ? (
+              <div className="flex items-center justify-between gap-3 bg-muted/40 rounded-lg px-3 py-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Paperclip className="w-4 h-4 text-primary shrink-0" />
+                  <a href={planilhaFinalUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline truncate">
+                    {planilhaFinalNome || 'Abrir planilha'}
+                  </a>
                 </div>
-                {resultadoIA.naoIdentificados.length > 0 && (
-                  <p className="text-xs text-amber-600">
-                    Empresas na planilha sem vendedor informado: {resultadoIA.naoIdentificados.join(', ')}
-                  </p>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  <a href={planilhaFinalUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground"><Download className="w-4 h-4" /></a>
+                  <button onClick={removerPlanilhaFinal} className="text-destructive hover:opacity-80"><Trash2 className="w-4 h-4" /></button>
+                </div>
               </div>
+            ) : (
+              <label className={`flex items-center justify-center gap-2 border-2 border-dashed border-border rounded-lg py-4 cursor-pointer hover:border-primary/40 hover:bg-primary/5 transition-colors ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
+                {uploading ? (
+                  <><div className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" /> Enviando...</>
+                ) : (
+                  <><Upload className="w-4 h-4 text-muted-foreground" /> <span className="text-sm text-muted-foreground">Anexar planilha final (Excel, PDF ou CSV)</span></>
+                )}
+                <input type="file" accept=".xlsx,.xls,.csv,.pdf,image/*" className="hidden" onChange={handleUploadFinal} disabled={uploading} />
+              </label>
             )}
           </div>
 
@@ -1629,29 +1590,62 @@ function ComissaoMesTab({ mesChave, onAtualizado, refreshSignal }: { mesChave: s
           {/* Comissão por vendedor */}
           <div>
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-              Comissão que cada vendedor recebe
+              Comissão e planilha de cada vendedor
             </p>
             {vendedores.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhum vendedor cadastrado.</p>
             ) : (
               <div className="space-y-2">
-                {vendedores.map(v => (
-                  <div key={v.id} className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
-                      {v.avatar
-                        ? <img src={v.avatar} alt={v.name} className="w-full h-full object-cover" />
-                        : <span className="text-primary-foreground font-bold text-xs">{v.name.charAt(0)}</span>}
+                {vendedores.map(v => {
+                  const planilha = planilhaVend[v.id];
+                  const enviando = uploadingVend[v.id];
+                  return (
+                    <div key={v.id} className="rounded-lg border border-border p-3 space-y-2.5 bg-background">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center shrink-0 overflow-hidden">
+                          {v.avatar
+                            ? <img src={v.avatar} alt={v.name} className="w-full h-full object-cover" />
+                            : <span className="text-primary-foreground font-bold text-xs">{v.name.charAt(0)}</span>}
+                        </div>
+                        <span className="text-sm font-medium text-foreground flex-1 truncate">{v.name}</span>
+                        <Input
+                          type="number" min="0" step="0.01" placeholder="0,00"
+                          value={comissaoVend[v.id] || ''}
+                          onChange={e => setComissaoVend(s => ({ ...s, [v.id]: e.target.value }))}
+                          className="w-32"
+                        />
+                        <Button size="sm" variant="outline" onClick={() => salvarComissaoVendedor(v.id)}>Salvar</Button>
+                      </div>
+
+                      {/* Planilha de comissão do vendedor */}
+                      <div className="pl-9">
+                        {planilha ? (
+                          <div className="flex items-center justify-between gap-3 bg-muted/40 rounded-lg px-3 py-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileSpreadsheet className="w-4 h-4 text-primary shrink-0" />
+                              <a href={planilha.url} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline truncate">
+                                {planilha.nome || 'Abrir planilha'}
+                              </a>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <a href={planilha.url} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground"><Download className="w-4 h-4" /></a>
+                              <button onClick={() => removerPlanilhaVendedor(v.id)} className="text-destructive hover:opacity-80"><Trash2 className="w-4 h-4" /></button>
+                            </div>
+                          </div>
+                        ) : (
+                          <label className={`flex items-center gap-2 border border-dashed border-border rounded-lg px-3 py-2 cursor-pointer hover:border-primary/40 hover:bg-primary/5 transition-colors ${enviando ? 'opacity-60 pointer-events-none' : ''}`}>
+                            {enviando ? (
+                              <><div className="w-3.5 h-3.5 border-2 border-primary border-t-transparent rounded-full animate-spin" /> <span className="text-xs text-muted-foreground">Enviando...</span></>
+                            ) : (
+                              <><Upload className="w-3.5 h-3.5 text-muted-foreground" /> <span className="text-xs text-muted-foreground">Anexar planilha de comissão do vendedor</span></>
+                            )}
+                            <input type="file" accept=".xlsx,.xls,.csv,.pdf,image/*" className="hidden" onChange={e => handleUploadPlanilhaVendedor(v.id, e)} disabled={enviando} />
+                          </label>
+                        )}
+                      </div>
                     </div>
-                    <span className="text-sm font-medium text-foreground flex-1 truncate">{v.name}</span>
-                    <Input
-                      type="number" min="0" step="0.01" placeholder="0,00"
-                      value={comissaoVend[v.id] || ''}
-                      onChange={e => setComissaoVend(s => ({ ...s, [v.id]: e.target.value }))}
-                      className="w-32"
-                    />
-                    <Button size="sm" variant="outline" onClick={() => salvarComissaoVendedor(v.id)}>Salvar</Button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
