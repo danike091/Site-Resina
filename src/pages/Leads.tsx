@@ -246,12 +246,13 @@ export default function Leads() {
       try {
         const { data: rows } = await supabase
           .from('prospeccao_empresas')
-          .select('id, nome_empresa, usuario_id, criado_em');
+          .select('id, nome_empresa, cnpj, usuario_id, criado_em');
         if (cancelled || !rows) return;
-        setProspeccaoEmpresas(rows.map((r: { id: string; nome_empresa: string; usuario_id: string; criado_em: string }) => ({
+        setProspeccaoEmpresas(rows.map((r: { id: string; nome_empresa: string; cnpj: string | null; usuario_id: string; criado_em: string }) => ({
           id: r.id,
           origem: 'prospecção' as const,
           nome: r.nome_empresa,
+          cnpj: r.cnpj || '',
           registradoPorId: r.usuario_id,
           criadoEm: r.criado_em,
         })));
@@ -266,11 +267,11 @@ export default function Leads() {
   // ── Lista de empresas já registradas no sistema (Leads + Clientes + Prospecção)
   const candidatosDumping: EmpresaRegistrada[] = useMemo(() => {
     const leadsC: EmpresaRegistrada[] = data.leads.map(l => ({
-      id: l.id, origem: 'lead', nome: l.empresa,
+      id: l.id, origem: 'lead', nome: l.empresa, cnpj: l.cnpj,
       registradoPorId: l.responsavelId, criadoEm: l.criadoEm,
     }));
     const clientesC: EmpresaRegistrada[] = data.clientes.map(c => ({
-      id: c.id, origem: 'cliente', nome: c.empresa,
+      id: c.id, origem: 'cliente', nome: c.empresa, cnpj: c.cnpj,
       registradoPorId: c.responsavelId, criadoEm: c.criadoEm,
     }));
     return [...leadsC, ...clientesC, ...prospeccaoEmpresas];
@@ -282,7 +283,10 @@ export default function Leads() {
   const origemLabel = (o: string) =>
     o === 'lead' ? 'Lead' : o === 'cliente' ? 'Cliente' : 'Prospecção';
 
-  // ── Verificação anti-dumping com IA (debounce de 600ms ao digitar) ──────────
+  // ── Verificação anti-dumping (debounce de 600ms ao digitar) ─────────────────
+  // Prioriza o CNPJ: se o usuário digitou um CNPJ válido, a comparação é exata
+  // por dígitos — resolve os falsos positivos de nomes parecidos. Só cai na
+  // verificação por nome (determinístico + IA) quando não há CNPJ.
   useEffect(() => {
     if (isEditing) {
       setDumpStatus('idle');
@@ -290,7 +294,11 @@ export default function Leads() {
       return;
     }
     const nome = form.empresa.trim();
-    if (nome.length < 3) {
+    const cnpj = form.cnpj || '';
+    const cnpjDigitos = cnpj.replace(/\D/g, '');
+    const cnpjPreenchido = cnpjDigitos.length === 14;
+    // Precisa de ao menos nome válido OU CNPJ válido para verificar.
+    if (nome.length < 3 && !cnpjPreenchido) {
       setDumpStatus('idle');
       setDumpEmpresa(null);
       return;
@@ -308,7 +316,7 @@ export default function Leads() {
 
     let cancelled = false;
     const t = setTimeout(async () => {
-      const res = await verificarDuplicidadeIA(nome, lista);
+      const res = await verificarDuplicidadeIA(nome, lista, cnpj);
       if (cancelled) return;
       if (res.duplicado && res.empresa) {
         setDumpStatus('bloqueado');
@@ -320,7 +328,7 @@ export default function Leads() {
     }, 600);
     return () => { cancelled = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.empresa, isEditing, candidatosDumping]);
+  }, [form.empresa, form.cnpj, isEditing, candidatosDumping]);
 
   // Lista de cidades únicas dos leads (para o filtro)
   const cidadesDisponiveis = Array.from(

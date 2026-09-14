@@ -18,7 +18,7 @@ const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRI
 const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
 const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
-  empresa: '', comprador: '', telefone: '', email: '', cidade: '', estado: 'SP',
+  empresa: '', comprador: '', telefone: '', email: '', cnpj: '', cidade: '', estado: 'SP',
   materiais: [], condicaoPagamento: '30 DDL', volumeMensal: 0, ultimoPedido: '',
   ultimoContato: '', status: 'ativo', analiseCredito: 'sim', observacoes: '', responsavelId: '',
 };
@@ -271,6 +271,15 @@ export default function Clientes() {
               <div className="space-y-1">
                 <Label className="text-xs">Email</Label>
                 <Input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">CNPJ</Label>
+                <Input
+                  placeholder="00.000.000/0000-00"
+                  value={form.cnpj}
+                  onChange={e => setForm(f => ({ ...f, cnpj: e.target.value }))}
+                  inputMode="numeric"
+                />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Cidade</Label>

@@ -81,6 +81,7 @@ function dbClienteToApp(row: Record<string, unknown>): Cliente {
     comprador: (row.nome_comprador as string) || '',
     telefone: (row.telefone as string) || '',
     email: (row.email as string) || '',
+    cnpj: (row.cnpj as string) || '',
     cidade: (row.cidade as string) || '',
     estado: (row.estado as string) || '',
     materiais: ((row.materiais as string[]) || []) as import('@/types').Material[],
@@ -626,6 +627,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       nome_comprador: cliente.comprador,
       telefone: cliente.telefone,
       email: cliente.email,
+      cnpj: cliente.cnpj || null,
       materiais: cliente.materiais,
       condicao_pagamento: cliente.condicaoPagamento,
       volume_mensal: cliente.volumeMensal,
@@ -649,6 +651,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (cliente.comprador !== undefined)         update.nome_comprador = cliente.comprador;
     if (cliente.telefone !== undefined)          update.telefone = cliente.telefone;
     if (cliente.email !== undefined)             update.email = cliente.email;
+    if (cliente.cnpj !== undefined)               update.cnpj = cliente.cnpj || null;
     if (cliente.materiais !== undefined)         update.materiais = cliente.materiais;
     if (cliente.condicaoPagamento !== undefined) update.condicao_pagamento = cliente.condicaoPagamento;
     if (cliente.volumeMensal !== undefined)      update.volume_mensal = cliente.volumeMensal;

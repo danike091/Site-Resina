@@ -17,8 +17,19 @@ export interface EmpresaRegistrada {
   id: string;
   origem: OrigemEmpresa;
   nome: string;
+  cnpj?: string;
   registradoPorId: string;
   criadoEm: string; // ISO
+}
+
+// Extrai apenas os dígitos do CNPJ (ignora pontos, barras, traços e espaços).
+export function apenasDigitosCnpj(cnpj: string): string {
+  return (cnpj || '').replace(/\D/g, '');
+}
+
+// Considera válido para comparação CNPJs com 14 dígitos.
+export function cnpjValido(cnpj: string): boolean {
+  return apenasDigitosCnpj(cnpj).length === 14;
 }
 
 export type StatusDumping = 'idle' | 'checking' | 'bloqueado' | 'livre';
@@ -81,17 +92,35 @@ function shortlist(nome: string, candidatos: EmpresaRegistrada[]): EmpresaRegist
 }
 
 /**
- * Verifica se `nomeDigitado` é duplicata de alguma empresa em `candidatos`.
+ * Verifica se `nomeDigitado`/`cnpjDigitado` é duplicata de alguma empresa em `candidatos`.
+ *
+ * Prioridade de comparação:
+ *   1. CNPJ — quando o usuário digitou um CNPJ válido (14 dígitos), a comparação é
+ *      EXATA por dígitos. Isso é o método mais confiável e elimina os falsos
+ *      positivos causados por nomes parecidos.
+ *   2. Nome — quando não há CNPJ, mantém o fluxo anterior (determinístico + IA).
+ *
  * Retorna a empresa encontrada (com quem registrou e quando) ou null.
  */
 export async function verificarDuplicidadeIA(
   nomeDigitado: string,
   candidatos: EmpresaRegistrada[],
+  cnpjDigitado?: string,
 ): Promise<ResultadoDumping> {
+  // 0) Verificação por CNPJ (prioritária e determinística).
+  const cnpjDigitos = apenasDigitosCnpj(cnpjDigitado || '');
+  if (cnpjValido(cnpjDigitos)) {
+    const porCnpj = candidatos.find(c => apenasDigitosCnpj(c.cnpj || '') === cnpjDigitos);
+    if (porCnpj) return { duplicado: true, empresa: porCnpj, metodo: 'deterministico' };
+    // CNPJ digitado e válido mas não encontrado entre os candidatos:
+    // é uma empresa nova com certeza — não há motivo para chamar a IA.
+    return { duplicado: false, metodo: 'deterministico' };
+  }
+
   const nome = (nomeDigitado || '').trim();
   if (nome.length < 3) return { duplicado: false, metodo: 'nenhum' };
 
-  // 1) Passada determinística instantânea.
+  // 1) Passada determinística instantânea (por nome).
   const direto = candidatos.find(c => c.nome && empresasIguais(c.nome, nome));
   if (direto) return { duplicado: true, empresa: direto, metodo: 'deterministico' };
 

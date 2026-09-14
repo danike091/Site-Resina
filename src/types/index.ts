@@ -89,6 +89,7 @@ export interface Cliente {
   comprador: string;
   telefone: string;
   email: string;
+  cnpj: string;
   cidade: string;
   estado: string;
   materiais: Material[];
