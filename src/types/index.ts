@@ -61,6 +61,7 @@ export interface Lead {
   comprador: string;
   telefone: string;
   email: string;
+  cnpj: string;
   condicaoPagamento: string;
   materiais: Material[];
   volumeEstimado: number;

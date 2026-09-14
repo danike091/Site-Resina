@@ -51,6 +51,7 @@ function dbLeadToApp(row: Record<string, unknown>): Lead {
     comprador: (row.nome_comprador as string) || '',
     telefone: (row.telefone as string) || '',
     email: (row.email as string) || '',
+    cnpj: (row.cnpj as string) || '',
     materiais: ((row.materiais as string[]) || []) as import('@/types').Material[],
     condicaoPagamento: (row.condicao_pagamento as string) || '',
     volumeEstimado: Number(row.volume_estimado) || 0,
@@ -520,6 +521,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       nome_comprador: lead.comprador,
       telefone: lead.telefone,
       email: lead.email,
+      cnpj: lead.cnpj || null,
       materiais: lead.materiais,
       condicao_pagamento: lead.condicaoPagamento,
       volume_estimado: lead.volumeEstimado,
@@ -559,6 +561,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lead.comprador !== undefined)       update.nome_comprador = lead.comprador;
     if (lead.telefone !== undefined)        update.telefone = lead.telefone;
     if (lead.email !== undefined)           update.email = lead.email;
+    if (lead.cnpj !== undefined)            update.cnpj = lead.cnpj || null;
     if (lead.materiais !== undefined)       update.materiais = lead.materiais;
     if (lead.condicaoPagamento !== undefined) update.condicao_pagamento = lead.condicaoPagamento;
     if (lead.volumeEstimado !== undefined)  update.volume_estimado = lead.volumeEstimado;

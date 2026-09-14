@@ -104,6 +104,7 @@ const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG
 
 const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   empresa: '', cidade: '', estado: 'SP', comprador: '', telefone: '', email: '',
+  cnpj: '',
   condicaoPagamento: '', materiais: [], volumeEstimado: 0, clienteNovo: true,
   analiseCredito: 'nao', observacoes: '', ultimoContato: '', proximaAcao: '',
   dataRetorno: '', responsavelId: '', status: 'identificacao', emailEnviado: false,
@@ -130,6 +131,9 @@ export default function Leads() {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState<Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'>>(emptyLead);
+  // ── CNPJ editável direto no card de detalhes ─────────────────────────────────
+  const [cnpjEdit, setCnpjEdit] = useState('');
+  const [cnpjSalvando, setCnpjSalvando] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [filterVendedor, setFilterVendedor] = useState('');
   const [searchEmpresa, setSearchEmpresa] = useState('');
@@ -322,6 +326,30 @@ export default function Leads() {
   const cidadesDisponiveis = Array.from(
     new Set(data.leads.map(l => l.cidade?.trim()).filter(Boolean))
   ).sort() as string[];
+
+  // ── Mantém o campo de CNPJ do detalhe sincronizado com o lead selecionado ──
+  useEffect(() => {
+    if (selectedLead) setCnpjEdit(selectedLead.cnpj || '');
+  }, [selectedLead]);
+
+  // Formata o CNPJ no padrão 00.000.000/0000-00 enquanto digita
+  const formatarCnpj = (valor: string) => {
+    const d = valor.replace(/\D/g, '').slice(0, 14);
+    return d
+      .replace(/^(\d{2})(\d)/, '$1.$2')
+      .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1/$2')
+      .replace(/(\d{4})(\d)/, '$1-$2');
+  };
+
+  const salvarCnpj = async () => {
+    if (!selectedLead) return;
+    setCnpjSalvando(true);
+    await updateLead(selectedLead.id, { cnpj: cnpjEdit.trim() });
+    setSelectedLead(l => (l ? { ...l, cnpj: cnpjEdit.trim() } : l));
+    setCnpjSalvando(false);
+    toast.success(cnpjEdit.trim() ? 'CNPJ salvo!' : 'CNPJ removido.');
+  };
 
   const myLeads = data.leads.filter(l => {
     if (isAdmin) {
@@ -1157,6 +1185,37 @@ export default function Leads() {
                   <div><p className="text-xs text-muted-foreground">Tipo</p><p className="font-medium">{selectedLead.clienteNovo ? 'Novo' : 'Base'}</p></div>
                 </div>
 
+                {/* CNPJ da empresa — editável direto no detalhe */}
+                <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
+                  <Label className="text-xs flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-primary" />
+                    CNPJ da empresa
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      placeholder="00.000.000/0000-00"
+                      value={cnpjEdit}
+                      onChange={e => setCnpjEdit(formatarCnpj(e.target.value))}
+                      className="flex-1"
+                      inputMode="numeric"
+                    />
+                    <Button
+                      size="sm"
+                      variant="default"
+                      onClick={salvarCnpj}
+                      disabled={cnpjSalvando || (cnpjEdit.trim() === (selectedLead.cnpj || '').trim() && cnpjEdit.trim() !== '')}
+                    >
+                      {cnpjSalvando ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4 mr-1" />}
+                      {selectedLead.cnpj ? 'Atualizar' : 'Adicionar'}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {selectedLead.cnpj
+                      ? 'CNPJ registrado. Você pode editar a qualquer momento.'
+                      : 'Nenhum CNPJ cadastrado ainda. Digite acima e toque em Adicionar.'}
+                  </p>
+                </div>
+
                 {selectedLead.materiais.length > 0 && (
                   <div>
                     <p className="text-xs text-muted-foreground mb-1.5">Materiais</p>
@@ -1367,6 +1426,15 @@ export default function Leads() {
               <div className="space-y-1">
                 <Label className="text-xs">Email</Label>
                 <Input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">CNPJ</Label>
+                <Input
+                  placeholder="00.000.000/0000-00"
+                  value={form.cnpj}
+                  onChange={e => setForm(f => ({ ...f, cnpj: formatarCnpj(e.target.value) }))}
+                  inputMode="numeric"
+                />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Cidade</Label>
