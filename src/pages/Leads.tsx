@@ -16,7 +16,7 @@ import {
   Filter, X, Search, AlertTriangle,
   ShieldCheck, CheckCircle2, XCircle,
   ArrowLeftRight, CheckSquare, Square, Eye, EyeOff, ChevronRight,
-  Loader2, ShieldBan, Sparkles, Award,
+  Loader2, ShieldBan, Award,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -283,26 +283,27 @@ export default function Leads() {
   const origemLabel = (o: string) =>
     o === 'lead' ? 'Lead' : o === 'cliente' ? 'Cliente' : 'Prospecção';
 
-  // ── Verificação anti-dumping (debounce de 600ms ao digitar) ─────────────────
-  // Prioriza o CNPJ: se o usuário digitou um CNPJ válido, a comparação é exata
-  // por dígitos — resolve os falsos positivos de nomes parecidos. Só cai na
-  // verificação por nome (determinístico + IA) quando não há CNPJ.
+  // ── Verificação anti-dumping (somente por CNPJ) ─────────────────────────────
+  // A verificação agora é feita APENAS pelo CNPJ. Enquanto não há um CNPJ
+  // válido (14 dígitos) preenchido, fica em estado neutro (não bloqueia).
   useEffect(() => {
     if (isEditing) {
       setDumpStatus('idle');
       setDumpEmpresa(null);
       return;
     }
-    const nome = form.empresa.trim();
     const cnpj = form.cnpj || '';
     const cnpjDigitos = cnpj.replace(/\D/g, '');
     const cnpjPreenchido = cnpjDigitos.length === 14;
-    // Precisa de ao menos nome válido OU CNPJ válido para verificar.
-    if (nome.length < 3 && !cnpjPreenchido) {
+
+    if (!cnpjPreenchido) {
+      // Sem CNPJ completo: não há verificação confiável — estado neutro.
       setDumpStatus('idle');
       setDumpEmpresa(null);
+      setDumpMetodo('nenhum');
       return;
     }
+
     // No fluxo "Progredir" a empresa veio da prospecção e ainda está lá —
     // excluímos justamente aquela linha para não bloquear a própria progressão.
     const excluirId = prospeccaoParaRemover.current;
@@ -316,7 +317,7 @@ export default function Leads() {
 
     let cancelled = false;
     const t = setTimeout(async () => {
-      const res = await verificarDuplicidadeIA(nome, lista, cnpj);
+      const res = await verificarDuplicidadeIA('', lista, cnpj);
       if (cancelled) return;
       if (res.duplicado && res.empresa) {
         setDumpStatus('bloqueado');
@@ -325,10 +326,10 @@ export default function Leads() {
       } else {
         setDumpStatus('livre');
       }
-    }, 600);
+    }, 400);
     return () => { cancelled = true; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.empresa, form.cnpj, isEditing, candidatosDumping]);
+  }, [form.cnpj, isEditing, candidatosDumping]);
 
   // Lista de cidades únicas dos leads (para o filtro)
   const cidadesDisponiveis = Array.from(
@@ -1363,51 +1364,67 @@ export default function Leads() {
           <ScrollArea className="max-h-[70vh]">
             <div className="grid grid-cols-2 gap-4 pr-4">
               <div className="space-y-1 col-span-2">
-                <Label className="text-xs flex items-center gap-1.5">
-                  Empresa *
-                  <span className="flex items-center gap-1 text-[10px] font-medium text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full">
-                    <Sparkles className="w-3 h-3" /> Anti-dumping IA
-                  </span>
-                </Label>
+                <Label className="text-xs">Empresa *</Label>
                 <Input
                   value={form.empresa}
                   onChange={e => setForm(f => ({ ...f, empresa: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Comprador</Label>
+                <Input value={form.comprador} onChange={e => setForm(f => ({ ...f, comprador: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Telefone</Label>
+                <Input value={form.telefone} onChange={e => setForm(f => ({ ...f, telefone: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Email</Label>
+                <Input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
+              </div>
+              <div className="space-y-1 col-span-2">
+                <Label className="text-xs flex items-center gap-1.5">
+                  CNPJ
+                  <span className="flex items-center gap-1 text-[10px] font-medium text-primary/80 bg-primary/10 px-1.5 py-0.5 rounded-full">
+                    <ShieldCheck className="w-3 h-3" /> Anti-dumping
+                  </span>
+                </Label>
+                <Input
+                  placeholder="00.000.000/0000-00"
+                  value={form.cnpj}
+                  onChange={e => setForm(f => ({ ...f, cnpj: formatarCnpj(e.target.value) }))}
+                  inputMode="numeric"
                   className={cn(
                     dumpStatus === 'bloqueado' && 'border-red-500 focus-visible:ring-red-500',
                     dumpStatus === 'checking' && 'border-amber-400 focus-visible:ring-amber-400',
                     dumpStatus === 'livre' && 'border-emerald-400 focus-visible:ring-emerald-400',
                   )}
                 />
-                {/* Verificando com IA */}
+                {/* Verificando CNPJ */}
                 {dumpStatus === 'checking' && (
                   <div className="flex items-center gap-2 mt-1.5 px-3 py-2 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 rounded-lg">
                     <Loader2 className="w-3.5 h-3.5 text-amber-500 shrink-0 animate-spin" />
                     <p className="text-xs text-amber-700 dark:text-amber-400">
-                      Verificando com IA se essa empresa já foi registrada por alguém…
+                      Verificando se esse CNPJ já foi registrado por alguém…
                     </p>
                   </div>
                 )}
-                {/* Empresa livre — pode registrar */}
+                {/* CNPJ livre — pode registrar */}
                 {dumpStatus === 'livre' && !isEditing && (
                   <div className="flex items-center gap-2 mt-1.5 px-3 py-2 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 rounded-lg">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     <p className="text-xs text-emerald-700 dark:text-emerald-400">
-                      Nenhuma empresa duplicada encontrada. Liberada para registro.
+                      CNPJ liberado. Essa empresa ainda não foi cadastrada por ninguém.
                     </p>
                   </div>
                 )}
-                {/* Empresa duplicada — bloqueia o registro */}
+                {/* CNPJ duplicado — bloqueia o registro */}
                 {dumpStatus === 'bloqueado' && dumpEmpresa && (
                   <div className="flex items-start gap-2 mt-1.5 px-3 py-2.5 bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-700 rounded-lg">
                     <ShieldBan className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                     <div className="text-xs text-red-700 dark:text-red-400 space-y-1">
                       <p className="font-semibold">
-                        Empresa já registrada — bloqueada pelo anti-dumping
-                        {dumpMetodo === 'ia' && (
-                          <span className="ml-1 inline-flex items-center gap-0.5 font-medium text-red-500/80">
-                            <Sparkles className="w-3 h-3" /> identificado pela IA
-                          </span>
-                        )}
+                        CNPJ já registrado — bloqueada pelo anti-dumping
                       </p>
                       <p>
                         Encontrada como <span className="font-semibold">{origemLabel(dumpEmpresa.origem)}</span>:{' '}
@@ -1422,27 +1439,12 @@ export default function Leads() {
                     </div>
                   </div>
                 )}
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Comprador</Label>
-                <Input value={form.comprador} onChange={e => setForm(f => ({ ...f, comprador: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Telefone</Label>
-                <Input value={form.telefone} onChange={e => setForm(f => ({ ...f, telefone: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Email</Label>
-                <Input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">CNPJ</Label>
-                <Input
-                  placeholder="00.000.000/0000-00"
-                  value={form.cnpj}
-                  onChange={e => setForm(f => ({ ...f, cnpj: formatarCnpj(e.target.value) }))}
-                  inputMode="numeric"
-                />
+                {/* Aviso quando ainda não há CNPJ preenchido */}
+                {dumpStatus === 'idle' && !isEditing && (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Digite o CNPJ para o sistema verificar automaticamente se a empresa já foi cadastrada.
+                  </p>
+                )}
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">Cidade</Label>
@@ -1559,7 +1561,7 @@ export default function Leads() {
               disabled={dumpBloqueado}
               title={dumpBloqueado && dumpStatus === 'bloqueado' ? 'Empresa duplicada bloqueada pelo anti-dumping' : undefined}
             >
-              {isEditing ? 'Salvar Alterações' : dumpStatus === 'checking' ? 'Verificando com IA…' : 'Criar Lead'}
+              {isEditing ? 'Salvar Alterações' : dumpStatus === 'checking' ? 'Verificando CNPJ…' : 'Criar Lead'}
             </Button>
           </DialogFooter>
         </DialogContent>
