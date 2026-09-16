@@ -329,10 +329,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { loadAll(); }, [loadAll]);
 
   // ── Reset mensal automático (executa para qualquer mês anterior sem reset registrado) ──
-  // Apaga: vendas do mês anterior, visitas realizadas ou passadas do mês anterior,
-  //        metas do mês anterior.
-  // Preserva: leads (NUNCA), relatórios (NUNCA), visitas com data futura.
-  // Gera relatório automaticamente antes de limpar os dados, se ainda não foi gerado.
+  // Reinicia (apaga): visitas realizadas/passadas do mês anterior, metas do mês anterior,
+  //                   meta do escritório e gastos do mês anterior.
+  // PRESERVA SEMPRE: vendas (histórico permanente da empresa — NUNCA apagadas),
+  //                  leads, relatórios e visitas com data futura.
+  // Gera relatório automaticamente antes de reiniciar, se ainda não foi gerado.
   useEffect(() => {
     if (loading) return; // aguarda dados carregarem
 
@@ -399,7 +400,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .insert({ mes: mesAlvo, ano: anoAlvo });
 
       console.log(`[Reset Mensal] Reset de ${mesAlvo}/${anoAlvo} concluído.`);
-      toast.success(`Dados de ${mesAlvo}/${anoAlvo} foram limpos e relatório gerado para o novo mês.`);
+      toast.success(`Relatório de ${mesAlvo}/${anoAlvo} gerado. Metas e visitas do mês foram reiniciadas — suas vendas e todo o histórico continuam salvos.`);
 
       // Recarrega todos os dados após o reset
       await loadAll();
