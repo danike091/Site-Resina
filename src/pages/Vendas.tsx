@@ -13,12 +13,14 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 import { VendasCalendar } from '@/components/VendasCalendar';
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
   Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check, Pencil,
-  Calendar, Table2, CalendarDays, Truck
+  Calendar, Table2, CalendarDays, Truck, Download
 } from 'lucide-react';
+import { exportarVendasPlanilha } from '@/lib/export-vendas-xlsx';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
 
@@ -298,6 +300,15 @@ export default function Vendas() {
 
   const getVendedorName = (id: string) => data.users.find(u => u.id === id)?.name.split(' ')[0] || id;
 
+  const handleExportarPlanilha = () => {
+    if (filteredVendas.length === 0) {
+      toast.error('Não há pedidos para exportar neste mês.');
+      return;
+    }
+    const res = exportarVendasPlanilha(filteredVendas, selectedMonth, getVendedorName);
+    toast.success(`Planilha gerada: ${res.linhas} linha(s) de ${res.mes}.`);
+  };
+
   // Shared form content used in both create and edit dialogs
   const renderFormContent = (isEdit = false) => (
     <ScrollArea className="max-h-[75vh]">
@@ -531,9 +542,14 @@ export default function Vendas() {
             {view === 'tabela' && ` · por ${filterDateField === 'entrega' ? 'entrega' : 'emissão'}`}
           </p>
         </div>
-        <Button onClick={() => { resetForm(); setFormOpen(true); }}>
-          <Plus className="w-4 h-4 mr-1.5" /> Registrar Venda
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={handleExportarPlanilha}>
+            <Download className="w-4 h-4 mr-1.5" /> Exportar planilha
+          </Button>
+          <Button onClick={() => { resetForm(); setFormOpen(true); }}>
+            <Plus className="w-4 h-4 mr-1.5" /> Registrar Venda
+          </Button>
+        </div>
       </div>
 
       {/* Summary cards */}
