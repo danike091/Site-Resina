@@ -2569,7 +2569,7 @@ function DesempenhoTab() {
   const vendedores = data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor');
 
   const [perfilUserId, setPerfilUserId] = useState<string | null>(null);
-  const [filtroMes, setFiltroMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+  const [filtroMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
   const [empresasProspecacao, setEmpresasProspecacao] = useState<EmpresaProspecacao[]>([]);
   const [progressoes, setProgressoes] = useState<{ id: string; nome_empresa: string; lead_id: string | null; criado_em: string }[]>([]);
   const [loadingPerfil, setLoadingPerfil] = useState(false);
@@ -2781,14 +2781,9 @@ function DesempenhoTab() {
             <p className="text-xs text-muted-foreground">@{usuario?.username}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 text-sm">
           <CalendarDays className="w-4 h-4 text-muted-foreground" />
-          <input
-            type="month"
-            value={filtroMes}
-            onChange={e => setFiltroMes(e.target.value)}
-            className="bg-background border border-border rounded-lg px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-          />
+          <span className="font-medium text-foreground">{MESES[mesNum - 1]} de {anoNum}</span>
         </div>
       </div>
 
@@ -3144,7 +3139,7 @@ export default function Gestao() {
   const [gastos, setGastos] = useState<GastoVendedor[]>([]);
   const [loadingGastos, setLoadingGastos] = useState(false);
   const [filtroGastoVendedor, setFiltroGastoVendedor] = useState('todos');
-  const [filtroGastoMes, setFiltroGastoMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
+  const [filtroGastoMes] = useState(`${YEAR}-${String(MONTH).padStart(2, '0')}`);
   const [deleteGastoId, setDeleteGastoId] = useState<string | null>(null);
   const [deletingGasto, setDeletingGasto] = useState(false);
 
@@ -3785,25 +3780,11 @@ export default function Gestao() {
 
           {/* Filtros */}
           <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 text-sm">
               <Filter className="w-4 h-4 text-muted-foreground shrink-0" />
-              <Select value={filtroGastoMes} onValueChange={setFiltroGastoMes}>
-                <SelectTrigger className="w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">Todos os meses</SelectItem>
-                  {Array.from({ length: 12 }, (_, i) => {
-                    const d = new Date(YEAR, i, 1);
-                    const key = `${YEAR}-${String(i + 1).padStart(2, '0')}`;
-                    return (
-                      <SelectItem key={key} value={key}>
-                        {d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
+              <span className="font-medium text-foreground">
+                {MESES[parseInt(filtroGastoMes.split('-')[1]) - 1]} de {filtroGastoMes.split('-')[0]}
+              </span>
             </div>
             <Select value={filtroGastoVendedor} onValueChange={setFiltroGastoVendedor}>
               <SelectTrigger className="w-48">
