@@ -25,7 +25,6 @@ import {
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import RelatoriosIndividuais from '@/components/RelatoriosIndividuais';
-import EmpresasTab from '@/components/EmpresasTab';
 import {
   agruparClientesPorVendedor,
   exportarRelatorioGeralPDF,
@@ -3317,7 +3316,6 @@ export default function Gestao() {
           <TabsTrigger value="dashboard"><BarChart3 className="w-4 h-4 mr-1.5" />Dashboard</TabsTrigger>
           <TabsTrigger value="gastos"><CircleDollarSign className="w-4 h-4 mr-1.5" />Gastos</TabsTrigger>
           <TabsTrigger value="desempenho"><Trophy className="w-4 h-4 mr-1.5" />Desempenho</TabsTrigger>
-          <TabsTrigger value="empresas"><Building2 className="w-4 h-4 mr-1.5" />Empresas</TabsTrigger>
 
           {/* Divisor visual */}
           <div className="w-px h-6 bg-border mx-1 self-center" />
@@ -3911,11 +3909,6 @@ export default function Gestao() {
         {/* DESEMPENHO */}
         <TabsContent value="desempenho" className="space-y-4">
           <DesempenhoTab />
-        </TabsContent>
-
-        {/* EMPRESAS */}
-        <TabsContent value="empresas" className="space-y-4">
-          <EmpresasTab />
         </TabsContent>
       </Tabs>
 
