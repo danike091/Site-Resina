@@ -17,7 +17,7 @@ import { VendasCalendar } from '@/components/VendasCalendar';
 import {
   Plus, Search, ShoppingCart, Building2, Trash2, X, Filter,
   Paperclip, FileText, Image, Eye, ExternalLink, Upload, ChevronsUpDown, Check, Pencil,
-  Calendar, Table2, CalendarDays
+  Calendar, Table2, CalendarDays, Truck
 } from 'lucide-react';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
@@ -26,6 +26,15 @@ const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julh
 
 function monthKeyOf(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+// Data de hoje no fuso local (YYYY-MM-DD).
+// Não usar toISOString() — ele usa UTC e, no fim do dia no Brasil, devolve o dia seguinte.
+function todayLocal(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 const CURRENT_MONTH_KEY = monthKeyOf(new Date());
@@ -85,12 +94,15 @@ export default function Vendas() {
   const [selectedMonth, setSelectedMonth] = useState<string>(CURRENT_MONTH_KEY);
   const [view, setView] = useState<'tabela' | 'calendario'>('tabela');
   const [calendarPedido, setCalendarPedido] = useState<Venda | null>(null);
+  // Define qual data da venda o mês selecionado filtra: emissão (quando o pedido foi feito)
+  // ou entrega (quando o pedido será entregue).
+  const [filterDateField, setFilterDateField] = useState<'emissao' | 'entrega'>('emissao');
 
   const emptyForm = (): FormState => ({
     leadId: '',
     clienteId: '',
     clienteNome: '',
-    dataEmissao: new Date().toISOString().split('T')[0],
+    dataEmissao: todayLocal(),
     dataEntrega: '',
     prazoPagamento: '30 DDL',
     materiais: [],
@@ -146,7 +158,8 @@ export default function Vendas() {
   const filteredVendas = vendas.filter(v => {
     const q = search.toLowerCase();
     const matchesSearch = !search || v.clienteNome.toLowerCase().includes(q);
-    const matchesMonth = v.dataEmissao ? v.dataEmissao.slice(0, 7) === selectedMonth : false;
+    const dateStr = filterDateField === 'entrega' ? v.dataEntrega : v.dataEmissao;
+    const matchesMonth = dateStr ? dateStr.slice(0, 7) === selectedMonth : false;
     return matchesSearch && matchesMonth;
   });
 
@@ -515,6 +528,7 @@ export default function Vendas() {
           <h1 className="text-2xl font-bold text-foreground">Vendas</h1>
           <p className="text-muted-foreground text-sm mt-0.5">
             {filteredVendas.length} pedido{filteredVendas.length === 1 ? '' : 's'} em {formatMonthLabel(selectedMonth)}
+            {view === 'tabela' && ` · por ${filterDateField === 'entrega' ? 'entrega' : 'emissão'}`}
           </p>
         </div>
         <Button onClick={() => { resetForm(); setFormOpen(true); }}>
@@ -557,6 +571,26 @@ export default function Vendas() {
             ))}
           </SelectContent>
         </Select>
+        {view === 'tabela' && (
+          <div className="flex items-center bg-muted rounded-lg p-0.5 border border-border">
+            <button
+              onClick={() => setFilterDateField('emissao')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                filterDateField === 'emissao' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Calendar className="w-3.5 h-3.5" /> Por emissão
+            </button>
+            <button
+              onClick={() => setFilterDateField('entrega')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                filterDateField === 'entrega' ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Truck className="w-3.5 h-3.5" /> Por entrega
+            </button>
+          </div>
+        )}
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input placeholder="Buscar por empresa..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9" />
@@ -689,7 +723,12 @@ export default function Vendas() {
                 <tr>
                   <td colSpan={isAdmin ? 10 : 9} className="px-4 py-12 text-center text-muted-foreground">
                     <ShoppingCart className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    Nenhuma venda registrada
+                    Nenhuma venda {filterDateField === 'entrega' ? 'entregue' : 'registrada'} em {formatMonthLabel(selectedMonth)}
+                    {filterDateField === 'emissao' && (
+                      <span className="block text-xs mt-1">
+                        Tente selecionar <span className="font-medium text-foreground">Por entrega</span> para ver os pedidos que serão entregues neste mês.
+                      </span>
+                    )}
                   </td>
                 </tr>
               )}
