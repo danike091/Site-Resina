@@ -6,7 +6,7 @@ import {
   Target, Users, ShoppingCart, BarChart3,
   LogOut, Menu, X, ChevronRight, MapPin,
   BookOpen,
-  Umbrella, FileText, CircleDollarSign, Telescope,
+  Umbrella, FileText, CircleDollarSign, Telescope, Unlink,
   Sun, Moon, Monitor, Eye
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
@@ -193,6 +193,24 @@ export default function Layout() {
                 </span>
                 <Telescope className="w-3.5 h-3.5" />
                 Prospecção
+              </>
+            )}
+          </NavLink>
+
+          {/* Botão Leads Soltos */}
+          <NavLink
+            to="/leads-soltos"
+            className={({ isActive }) => cn(
+              "flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all",
+              isActive
+                ? "bg-amber-500 text-white shadow-sm"
+                : "bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 ring-1 ring-amber-500/30"
+            )}
+          >
+            {() => (
+              <>
+                <Unlink className="w-3.5 h-3.5" />
+                Leads Soltos
               </>
             )}
           </NavLink>

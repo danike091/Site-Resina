@@ -15,6 +15,7 @@ const Scripit = lazy(() => import('@/pages/Scripit'));
 const Ferias = lazy(() => import('@/pages/Ferias'));
 const GeradorPedidos = lazy(() => import('@/pages/GeradorPedidos'));
 const Prospeccao = lazy(() => import('@/pages/Prospeccao'));
+const LeadsSoltos = lazy(() => import('@/pages/LeadsSoltos'));
 
 const PageLoader = () => (
   <div className="flex h-screen w-full items-center justify-center">
@@ -51,6 +52,7 @@ function AppRoutes() {
         <Route path="ferias" element={<Ferias />} />
         <Route path="pedidos" element={<GeradorPedidos />} />
         <Route path="prospeccao" element={<Prospeccao />} />
+        <Route path="leads-soltos" element={<LeadsSoltos />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

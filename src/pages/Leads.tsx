@@ -740,7 +740,7 @@ export default function Leads() {
         >
           {COLUMNS.map(col => {
             const colLeads = myLeads
-              .filter(l => (col.isAtivos ? l.vendaFechada === true : l.status === col.id && l.vendaFechada !== true) && !l.marcadoX)
+              .filter(l => (col.isAtivos ? l.vendaFechada === true : l.status === col.id && l.vendaFechada !== true) && !l.marcadoX && !l.solto)
               .sort((a, b) => {
                 const aVenda = empresasComVendaMes.has(a.empresa.trim().toLowerCase()) ? 1 : 0;
                 const bVenda = empresasComVendaMes.has(b.empresa.trim().toLowerCase()) ? 1 : 0;
@@ -851,6 +851,17 @@ export default function Leads() {
                             {isVendaFechada && <span title="Venda fechada neste mês">🏆</span>}
                             <Award className="w-3 h-3" /> Ativo
                           </span>
+                        )}
+
+                        {/* Botão pequeno: soltar lead (envia para Leads Soltos) */}
+                        {!transferMode && !lead.marcadoX && !isVendaFechada && !col.isAtivos && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); abrirSoltar(lead); }}
+                            title="Soltar lead — enviar para a área de Leads Soltos"
+                            className="absolute top-1.5 right-1.5 z-10 flex items-center justify-center w-6 h-6 rounded-md bg-muted/70 text-muted-foreground hover:bg-amber-100 dark:hover:bg-amber-900/50 hover:text-amber-600 dark:hover:text-amber-400 border border-border/60 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all"
+                          >
+                            <Unlink className="w-3.5 h-3.5" />
+                          </button>
                         )}
 
                         <div className={cn("flex items-start justify-between gap-1", transferMode && "pl-7")}>
@@ -1117,6 +1128,33 @@ export default function Leads() {
             <Button variant="outline" onClick={() => setTransferConfirmOpen(false)}>Cancelar</Button>
             <Button onClick={confirmarTransferencia}>
               <ArrowLeftRight className="w-4 h-4 mr-1.5" /> Confirmar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog de confirmação — Soltar lead */}
+      <Dialog open={soltarOpen} onOpenChange={setSoltarOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Unlink className="w-5 h-5 text-amber-500" />
+              Soltar lead
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 text-sm">
+            <p className="text-muted-foreground">
+              Quer soltar <strong className="text-foreground">{leadSoltar?.empresa}</strong>?
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Ele sai do seu pipeline e vai para a área de <strong>Leads Soltos</strong>, onde
+              qualquer vendedor pode pegá-lo. Você pode levá-lo de volta a qualquer momento.
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setSoltarOpen(false)}>Cancelar</Button>
+            <Button onClick={confirmarSoltar}>
+              <Unlink className="w-4 h-4 mr-1.5" /> Confirmar e soltar
             </Button>
           </DialogFooter>
         </DialogContent>
