@@ -18,6 +18,7 @@ function formatMonthLabel(ym: string): string {
 interface Linha {
   'Pedido #': number;
   'Empresa': string;
+  'Vendido Por': string;
   'Vendedor': string;
   'Data Emissão': string;
   'Data Entrega': string;
@@ -56,6 +57,7 @@ export function exportarVendasPlanilha(
       linhas.push({
         'Pedido #': pedidoNum,
         'Empresa': v.clienteNome,
+        'Vendido Por': v.empresaVendida || 'Lord',
         'Vendedor': vendedor,
         'Data Emissão': brDate(v.dataEmissao),
         'Data Entrega': brDate(v.dataEntrega),
@@ -74,6 +76,7 @@ export function exportarVendasPlanilha(
       linhas.push({
         'Pedido #': pedidoNum,
         'Empresa': v.clienteNome,
+        'Vendido Por': v.empresaVendida || 'Lord',
         'Vendedor': vendedor,
         'Data Emissão': brDate(v.dataEmissao),
         'Data Entrega': brDate(v.dataEntrega),
@@ -94,6 +97,7 @@ export function exportarVendasPlanilha(
   ws['!cols'] = [
     { wch: 9 },   // Pedido #
     { wch: 36 },  // Empresa
+    { wch: 16 },  // Vendido Por
     { wch: 18 },  // Vendedor
     { wch: 14 },  // Data Emissão
     { wch: 14 },  // Data Entrega

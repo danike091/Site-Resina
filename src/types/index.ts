@@ -104,11 +104,16 @@ export interface Cliente {
   criadoEm: string;
 }
 
+export type EmpresaVendida = 'Lord' | 'Azul Pack' | 'Pro Polímeros';
+
+export const EMPRESAS_VENDIDA: EmpresaVendida[] = ['Lord', 'Azul Pack', 'Pro Polímeros'];
+
 export interface Venda {
   id: string;
   leadId?: string;
   clienteId: string;
   clienteNome: string;
+  empresaVendida?: EmpresaVendida;
   valorTotal: number;
   dataEmissao: string;
   dataEntrega: string;

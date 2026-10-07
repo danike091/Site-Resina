@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
-import { Material, Venda } from '@/types';
+import { Material, Venda, EmpresaVendida, EMPRESAS_VENDIDA } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -69,6 +69,7 @@ type FormState = {
   leadId: string;
   clienteId: string;
   clienteNome: string;
+  empresaVendida: EmpresaVendida;
   dataEmissao: string;
   dataEntrega: string;
   prazoPagamento: string;
@@ -104,6 +105,7 @@ export default function Vendas() {
     leadId: '',
     clienteId: '',
     clienteNome: '',
+    empresaVendida: 'Lord',
     dataEmissao: todayLocal(),
     dataEntrega: '',
     prazoPagamento: '30 DDL',
@@ -237,6 +239,7 @@ export default function Vendas() {
     await addVenda(
       {
         ...form,
+        empresaVendida: form.empresaVendida,
         valorTotal,
         totalKg,
         vendedorId: isAdmin ? (form.vendedorId || currentUser?.id || '') : (currentUser?.id || ''),
@@ -255,6 +258,7 @@ export default function Vendas() {
       editingVenda.id,
       {
         clienteNome: form.clienteNome,
+        empresaVendida: form.empresaVendida,
         dataEmissao: form.dataEmissao,
         dataEntrega: form.dataEntrega,
         prazoPagamento: form.prazoPagamento,
@@ -277,6 +281,7 @@ export default function Vendas() {
       leadId: '',
       clienteId: v.clienteId || '',
       clienteNome: v.clienteNome,
+      empresaVendida: v.empresaVendida || 'Lord',
       dataEmissao: v.dataEmissao,
       dataEntrega: v.dataEntrega || '',
       prazoPagamento: v.prazoPagamento,
@@ -379,6 +384,19 @@ export default function Vendas() {
             <Label className="text-xs">Prazo de Pagamento</Label>
             <Input placeholder="30 DDL, À vista..." value={form.prazoPagamento} onChange={e => setForm(f => ({ ...f, prazoPagamento: e.target.value }))} />
           </div>
+        </div>
+
+        {/* Empresa por qual está vendendo */}
+        <div className="space-y-1">
+          <Label className="text-xs">Vendendo por qual empresa</Label>
+          <Select value={form.empresaVendida} onValueChange={v => setForm(f => ({ ...f, empresaVendida: v as EmpresaVendida }))}>
+            <SelectTrigger><SelectValue placeholder="Selecionar..." /></SelectTrigger>
+            <SelectContent>
+              {EMPRESAS_VENDIDA.map(emp => (
+                <SelectItem key={emp} value={emp}>{emp}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {isAdmin && (
@@ -665,7 +683,7 @@ export default function Vendas() {
             <thead>
               <tr className="border-b border-border bg-muted/40">
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Empresa</th>
-
+                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Vendido por</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Materiais</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Total KG</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Valor</th>
@@ -687,6 +705,11 @@ export default function Vendas() {
                       </div>
                       <span className="font-medium text-foreground truncate">{v.clienteNome}</span>
                     </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="text-xs bg-muted text-foreground px-2 py-1 rounded-md font-medium">
+                      {v.empresaVendida || 'Lord'}
+                    </span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
@@ -737,7 +760,7 @@ export default function Vendas() {
               ))}
               {filteredVendas.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 10 : 9} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={isAdmin ? 11 : 10} className="px-4 py-12 text-center text-muted-foreground">
                     <ShoppingCart className="w-8 h-8 mx-auto mb-2 opacity-40" />
                     Nenhuma venda {filterDateField === 'entrega' ? 'entregue' : 'registrada'} em {formatMonthLabel(selectedMonth)}
                     {filterDateField === 'emissao' && (
@@ -790,6 +813,14 @@ export default function Vendas() {
                   <p className="text-[11px] text-muted-foreground">Emissão</p>
                   <p className="text-sm font-medium text-foreground">{new Date(calendarPedido.dataEmissao + 'T00:00:00').toLocaleDateString('pt-BR')}</p>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-sm">
+                <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
+                <span className="text-[11px] text-muted-foreground">Vendido por:</span>
+                <span className="text-xs bg-muted text-foreground px-2 py-1 rounded-md font-medium">
+                  {calendarPedido.empresaVendida || 'Lord'}
+                </span>
               </div>
 
               {calendarPedido.materiais.length > 0 && (

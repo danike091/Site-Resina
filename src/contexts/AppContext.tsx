@@ -108,6 +108,7 @@ function dbVendaToApp(row: Record<string, unknown>): Venda {
     id: row.id as string,
     clienteId: (row.cliente_id as string) || '',
     clienteNome: row.empresa as string,
+    empresaVendida: (row.empresa_vendida as Venda['empresaVendida']) || 'Lord',
     valorTotal: Number(row.valor_total) || 0,
     dataEmissao: (row.data_emissao as string) || '',
     dataEntrega: (row.data_entrega as string) || '',
@@ -719,6 +720,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // 3. Inserir venda
     const { data: row, error } = await supabase.from('vendas').insert({
       empresa: venda.clienteNome,
+      empresa_vendida: venda.empresaVendida || 'Lord',
       cliente_id: venda.clienteId || null,
       vendedor: venda.vendedorId || null,
       valor_total: venda.valorTotal,
@@ -774,6 +776,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const update: Record<string, unknown> = {};
     if (venda.clienteNome !== undefined) update.empresa = venda.clienteNome;
+    if (venda.empresaVendida !== undefined) update.empresa_vendida = venda.empresaVendida;
     if (venda.vendedorId !== undefined) update.vendedor = venda.vendedorId;
     if (venda.valorTotal !== undefined) update.valor_total = venda.valorTotal;
     if (venda.totalKg !== undefined) update.quantidade_kg = venda.totalKg;
