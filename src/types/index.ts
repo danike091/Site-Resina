@@ -79,6 +79,7 @@ export interface Lead {
   motivoPerda: string;
   marcadoX: boolean;
   motivoMarcacaoX: string;
+  solto: boolean;
   criadoEm: string;
   atualizadoEm: string;
 }

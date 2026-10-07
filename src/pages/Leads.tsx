@@ -16,7 +16,7 @@ import {
   Filter, X, Search, AlertTriangle,
   ShieldCheck, CheckCircle2, XCircle,
   ArrowLeftRight, CheckSquare, Square, Eye, EyeOff, ChevronRight,
-  Loader2, ShieldBan, Award,
+  Loader2, ShieldBan, Award, Unlink,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -113,6 +113,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   motivoPerda: '',
   marcadoX: false,
   motivoMarcacaoX: '',
+  solto: false,
 };
 
 // ─── Componente principal ────────────────────────────────────────────────────
@@ -162,6 +163,10 @@ export default function Leads() {
   const [leadMarcacao, setLeadMarcacao] = useState<Lead | null>(null);
   const [textoMarcacao, setTextoMarcacao] = useState('');
   const [visualizarMarcacaoOpen, setVisualizarMarcacaoOpen] = useState(false);
+
+  // ── Soltar lead (enviar para a área de Leads Soltos) ─────────────────────────
+  const [soltarOpen, setSoltarOpen] = useState(false);
+  const [leadSoltar, setLeadSoltar] = useState<Lead | null>(null);
   // Painel "Marcados com X" pode ser ocultado para não ficar fixo na tela
   const [painelXOculto, setPainelXOculto] = useState(false);
 
@@ -615,6 +620,22 @@ export default function Leads() {
     setLeadMarcacao(null);
   };
 
+  // ── Soltar lead: tira do pipeline e manda para a área de Leads Soltos ────────
+  const abrirSoltar = (lead: Lead) => {
+    setLeadSoltar(lead);
+    setSoltarOpen(true);
+  };
+
+  const confirmarSoltar = () => {
+    if (!leadSoltar) return;
+    updateLead(leadSoltar.id, { solto: true });
+    toast.success('Lead solto.', {
+      description: `"${leadSoltar.empresa}" foi para a área de Leads Soltos e pode ser pego por qualquer vendedor.`,
+    });
+    setSoltarOpen(false);
+    setLeadSoltar(null);
+  };
+
   const statusColor: Record<LeadStatus, string> = {
     novo_lead: 'bg-muted text-muted-foreground',
     identificacao: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
@@ -630,7 +651,7 @@ export default function Leads() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-foreground">Leads</h1>
-            <p className="text-muted-foreground text-xs mt-0.5">{myLeads.filter(l => !l.marcadoX).length} leads no pipeline</p>
+            <p className="text-muted-foreground text-xs mt-0.5">{myLeads.filter(l => !l.marcadoX && !l.solto).length} leads no pipeline</p>
           </div>
           <div className="flex items-center gap-2">
             <Button
