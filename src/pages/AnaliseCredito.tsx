@@ -14,8 +14,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   ShieldCheck, Plus, Building2, FileText, Paperclip, X, Loader2,
-  Search, CheckCircle2, XCircle, Clock, AlertCircle, HelpCircle,
-  Upload, Eye, MapPin, Wallet, CalendarRange, PackageCheck, Building,
+  Search, CheckCircle2, XCircle, Clock, AlertCircle,
+  Upload, Eye, Wallet, CalendarRange,
   FileUp, ChevronRight, Filter,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -60,7 +60,6 @@ const statusConfig: Record<AnaliseCreditoStatus, { label: string; className: str
 
 // ─── Tipos de anexo fixos ─────────────────────────────────────────────────────
 type TipoAnexo = 'DRE' | 'Balanço' | 'Faturamento Anual' | 'Outro';
-const TIPOS_ANEXO: TipoAnexo[] = ['DRE', 'Balanço', 'Faturamento Anual', 'Outro'];
 
 function formatBRL(v: number) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
