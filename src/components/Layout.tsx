@@ -7,7 +7,7 @@ import {
   LogOut, Menu, X, ChevronRight, MapPin,
   BookOpen,
   Umbrella, FileText, CircleDollarSign, Telescope, Unlink,
-  Sun, Moon, Monitor, Eye
+  Sun, Moon, Monitor, Eye, ShieldCheck
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import GastosModal from '@/components/GastosModal';
@@ -23,6 +23,8 @@ const navItems = [
   { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
   { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
   { path: '/pedidos', label: 'Gerador de Pedidos', icon: FileText, roles: ['vendedor', 'gestor'] },
+  { path: '/analise-credito', label: 'Análise de Crédito', icon: ShieldCheck, roles: ['representante_externo'] },
+  { path: '/analise-credito', label: 'Crédito (revisão)', icon: ShieldCheck, roles: ['gestor'] },
 ];
 
 export default function Layout() {
@@ -100,7 +102,7 @@ export default function Layout() {
           </p>
           {filteredNav.map(item => (
             <NavLink
-              key={item.path}
+              key={item.path + item.label}
               to={item.path}
               end={item.path === '/'}
               onClick={() => setSidebarOpen(false)}

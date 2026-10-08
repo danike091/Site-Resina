@@ -272,6 +272,45 @@ export interface EmpresaProspecacao {
   criadoEm: string;
 }
 
+export type AnaliseCreditoStatus =
+  | 'pendente'
+  | 'em_analise'
+  | 'aprovada'
+  | 'reprovada'
+  | 'informacoes_solicitadas';
+
+export interface ArquivoAnalise {
+  tipo: string;
+  nome: string;
+  url: string;
+}
+
+export interface AnaliseCredito {
+  id: string;
+  leadId: string | null;
+  empresaNome: string;
+  representanteId: string | null;
+  representanteNome: string | null;
+  status: AnaliseCreditoStatus;
+  visitouCliente: boolean | null;
+  relatoVisita: string;
+  tipoInstalacao: 'propria' | 'alugada' | '';
+  conheceuPor: string;
+  clienteProcurou: boolean | null;
+  limiteDesejado: number;
+  condicaoPagamento: string;
+  pedidoProvisionado: boolean | null;
+  empresasFornecedoras: string;
+  arquivos: ArquivoAnalise[];
+  gestorId: string | null;
+  gestorNome: string | null;
+  observacaoGestor: string;
+  limiteAprovado: number | null;
+  condicaoAprovada: string;
+  criadoEm: string;
+  atualizadoEm: string;
+}
+
 export interface AppData {
   users: User[];
   metas: Meta[];
