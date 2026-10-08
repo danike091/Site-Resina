@@ -14,33 +14,18 @@ import { toast } from 'sonner';
 import {
   Search, Users, User, MapPin, Phone, Mail, Package,
   Building2, Star, X, ShieldCheck, Plus, Loader2, FileText,
+  Pencil, Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// ─── Tipos de cliente (estágios que viraram cliente) ──────────────────────────
+// ─── Estágios visuais (só badge discreta no card, sem contadores) ─────────────
 type ClienteEstagio = 'identificacao' | 'qualificado' | 'negociacao' | 'ativo';
 
-const statusInfo: Record<ClienteEstagio, { label: string; className: string; dot: string }> = {
-  identificacao: {
-    label: 'Em identificação',
-    className: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
-    dot: 'bg-sky-500',
-  },
-  qualificado: {
-    label: 'Qualificado',
-    className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-    dot: 'bg-emerald-500',
-  },
-  negociacao: {
-    label: 'Em negociação',
-    className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-    dot: 'bg-amber-500',
-  },
-  ativo: {
-    label: 'Cliente ativo',
-    className: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
-    dot: 'bg-violet-500',
-  },
+const statusInfo: Record<ClienteEstagio, { label: string; className: string }> = {
+  identificacao: { label: 'Em identificação', className: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300' },
+  qualificado: { label: 'Qualificado', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' },
+  negociacao: { label: 'Em negociação', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' },
+  ativo: { label: 'Cliente ativo', className: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300' },
 };
 
 function formatKg(v: number) {
@@ -59,16 +44,19 @@ const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRI
 const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// FORMULÁRIO DE NOVO LEAD
+// FORMULÁRIO (novo + edição) — compartilhado
 // ═══════════════════════════════════════════════════════════════════════════════
-interface NovoLeadFormProps {
+interface LeadFormProps {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  editando?: Lead | null;
   onSalvo: () => void;
 }
 
-function NovoLeadForm({ open, onOpenChange, onSalvo }: NovoLeadFormProps) {
-  const { addLead, currentUser } = useApp();
+function LeadForm({ open, onOpenChange, editando, onSalvo }: LeadFormProps) {
+  const { addLead, updateLead, currentUser } = useApp();
+  const isEdit = !!editando;
+
   const [empresa, setEmpresa] = useState('');
   const [comprador, setComprador] = useState('');
   const [telefone, setTelefone] = useState('');
@@ -83,12 +71,25 @@ function NovoLeadForm({ open, onOpenChange, onSalvo }: NovoLeadFormProps) {
   const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
-    if (!open) {
+    if (!open) return;
+    if (editando) {
+      setEmpresa(editando.empresa);
+      setComprador(editando.comprador);
+      setTelefone(editando.telefone);
+      setEmail(editando.email);
+      setCidade(editando.cidade);
+      setEstado(editando.estado || 'SP');
+      setCnpj(editando.cnpj);
+      setMateriais(editando.materiais || []);
+      setVolume(editando.volumeEstimado ? String(editando.volumeEstimado) : '');
+      setCondicao(editando.condicaoPagamento);
+      setObservacoes(editando.observacoes);
+    } else {
       setEmpresa(''); setComprador(''); setTelefone(''); setEmail('');
       setCidade(''); setEstado('SP'); setCnpj(''); setMateriais([]);
       setVolume(''); setCondicao(''); setObservacoes('');
     }
-  }, [open]);
+  }, [open, editando]);
 
   const toggleMaterial = (m: Material) => {
     setMateriais(prev => prev.includes(m) ? prev.filter(x => x !== m) : [...prev, m]);
@@ -105,34 +106,53 @@ function NovoLeadForm({ open, onOpenChange, onSalvo }: NovoLeadFormProps) {
     }
     setSalvando(true);
     try {
-      await addLead({
-        empresa: empresa.trim(),
-        cidade: cidade.trim(),
-        estado,
-        comprador: comprador.trim(),
-        telefone: telefone.trim(),
-        email: email.trim(),
-        cnpj: cnpj.trim(),
-        materiais,
-        condicaoPagamento: condicao.trim(),
-        volumeEstimado: volume ? parseFloat(volume.replace(/\./g, '').replace(',', '.')) : 0,
-        clienteNovo: true,
-        analiseCredito: 'nao',
-        observacoes: observacoes.trim(),
-        ultimoContato: new Date().toISOString().split('T')[0],
-        proximaAcao: '',
-        dataRetorno: '',
-        responsavelId: currentUser?.id || '',
-        status: 'identificacao',
-        emailEnviado: false,
-        qualificado: false,
-        vendaFechada: false,
-        motivoPerda: '',
-        marcadoX: false,
-        motivoMarcacaoX: '',
-        solto: false,
-      });
-      toast.success('Lead adicionado com sucesso!');
+      const volumeNum = volume ? parseFloat(volume.replace(/\./g, '').replace(',', '.')) : 0;
+
+      if (isEdit && editando) {
+        await updateLead(editando.id, {
+          empresa: empresa.trim(),
+          comprador: comprador.trim(),
+          telefone: telefone.trim(),
+          email: email.trim(),
+          cidade: cidade.trim(),
+          estado,
+          cnpj: cnpj.trim(),
+          materiais,
+          condicaoPagamento: condicao.trim(),
+          volumeEstimado: volumeNum,
+          observacoes: observacoes.trim(),
+        });
+        toast.success('Lead atualizado com sucesso!');
+      } else {
+        await addLead({
+          empresa: empresa.trim(),
+          cidade: cidade.trim(),
+          estado,
+          comprador: comprador.trim(),
+          telefone: telefone.trim(),
+          email: email.trim(),
+          cnpj: cnpj.trim(),
+          materiais,
+          condicaoPagamento: condicao.trim(),
+          volumeEstimado: volumeNum,
+          clienteNovo: true,
+          analiseCredito: 'nao',
+          observacoes: observacoes.trim(),
+          ultimoContato: new Date().toISOString().split('T')[0],
+          proximaAcao: '',
+          dataRetorno: '',
+          responsavelId: currentUser?.id || '',
+          status: 'identificacao',
+          emailEnviado: false,
+          qualificado: false,
+          vendaFechada: false,
+          motivoPerda: '',
+          marcadoX: false,
+          motivoMarcacaoX: '',
+          solto: false,
+        });
+        toast.success('Lead adicionado com sucesso!');
+      }
       onSalvo();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao salvar lead.';
@@ -147,7 +167,7 @@ function NovoLeadForm({ open, onOpenChange, onSalvo }: NovoLeadFormProps) {
       <DialogContent className="max-w-2xl max-h-[92vh] overflow-hidden flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Plus className="w-5 h-5 text-primary" /> Adicionar novo lead
+            {isEdit ? <><Pencil className="w-5 h-5 text-primary" /> Editar lead</> : <><Plus className="w-5 h-5 text-primary" /> Adicionar novo lead</>}
           </DialogTitle>
         </DialogHeader>
 
@@ -232,7 +252,9 @@ function NovoLeadForm({ open, onOpenChange, onSalvo }: NovoLeadFormProps) {
         <DialogFooter className="border-t border-border pt-4">
           <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={salvando}>Cancelar</Button>
           <Button className="flex-1" onClick={salvar} disabled={salvando}>
-            {salvando ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Salvando...</> : 'Adicionar lead'}
+            {salvando
+              ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Salvando...</>
+              : (isEdit ? 'Salvar alterações' : 'Adicionar lead')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -240,14 +262,17 @@ function NovoLeadForm({ open, onOpenChange, onSalvo }: NovoLeadFormProps) {
   );
 }
 
-// ─── Visão "Clientes" do Representante Externo ───────────────────────────────
-// Coluna única, centralizada, com o portfólio de leads do representante
-// (inclui leads em identificação, qualificados, em negociação e ativos).
+// ═══════════════════════════════════════════════════════════════════════════════
+// PÁGINA — Clientes do Representante Externo
+// ═══════════════════════════════════════════════════════════════════════════════
 export default function LeadsClientes() {
-  const { currentUser, data } = useApp();
+  const { currentUser, data, deleteLead } = useApp();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Lead | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [editando, setEditando] = useState<Lead | null>(null);
+  const [confExcluir, setConfExcluir] = useState<Lead | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
 
   const me = currentUser?.id || '';
 
@@ -260,15 +285,31 @@ export default function LeadsClientes() {
       .sort((a, b) => (a.atualizadoEm < b.atualizadoEm ? 1 : -1));
   }, [data.leads, me, search]);
 
-  // Resumo por estágio
-  const totais = useMemo(() => {
-    const t: Record<ClienteEstagio, number> = { identificacao: 0, qualificado: 0, negociacao: 0, ativo: 0 };
-    data.leads
-      .filter(l => l.responsavelId === me && !l.marcadoX && !l.solto)
-      .filter(l => l.status === 'identificacao' || l.qualificado || l.status === 'negociacao' || l.vendaFechada)
-      .forEach(l => { t[estagioDoCliente(l)]++; });
-    return t;
-  }, [data.leads, me]);
+  const abrirEditar = (lead: Lead) => {
+    setEditando(lead);
+    setFormOpen(true);
+  };
+
+  const abrirNovo = () => {
+    setEditando(null);
+    setFormOpen(true);
+  };
+
+  const confirmarExcluir = async () => {
+    if (!confExcluir) return;
+    setExcluindo(true);
+    try {
+      await deleteLead(confExcluir.id);
+      toast.success('Lead excluído com sucesso!');
+      setConfExcluir(null);
+      setSelected(null);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao excluir lead.';
+      toast.error(msg);
+    } finally {
+      setExcluindo(false);
+    }
+  };
 
   return (
     <div className="flex flex-col h-full">
@@ -282,25 +323,14 @@ export default function LeadsClientes() {
             <div>
               <h1 className="text-xl font-bold text-foreground leading-tight">Clientes</h1>
               <p className="text-muted-foreground text-xs mt-0.5">
-                {clientes.length} lead{clientes.length !== 1 ? 's' : ''} no seu portfólio
+                {clientes.length} cliente{clientes.length !== 1 ? 's' : ''} no seu portfólio
               </p>
             </div>
           </div>
 
-          <Button onClick={() => setFormOpen(true)} className="gap-2">
+          <Button onClick={abrirNovo} className="gap-2">
             <Plus className="w-4 h-4" /> Novo lead
           </Button>
-        </div>
-
-        {/* Resumo por estágio */}
-        <div className="hidden sm:flex items-center gap-2 mt-4 flex-wrap">
-          {(['identificacao', 'qualificado', 'negociacao', 'ativo'] as ClienteEstagio[]).map(k => (
-            <div key={k} className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border bg-background">
-              <span className={cn('w-2 h-2 rounded-full', statusInfo[k].dot)} />
-              <span className="text-xs font-medium text-foreground tabular-nums">{totais[k]}</span>
-              <span className="text-xs text-muted-foreground">{statusInfo[k].label}</span>
-            </div>
-          ))}
         </div>
 
         {/* Busca */}
@@ -323,7 +353,7 @@ export default function LeadsClientes() {
         </div>
       </div>
 
-      {/* Lista — coluna única, centralizada e elegante */}
+      {/* Lista — coluna única, centralizada */}
       <div className="flex-1 overflow-y-auto p-6">
         {clientes.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center py-16">
@@ -345,14 +375,13 @@ export default function LeadsClientes() {
               const estagio = estagioDoCliente(l);
               const info = statusInfo[estagio];
               return (
-                <Card
-                  key={l.id}
-                  className="hover:shadow-md hover:border-primary/40 transition-all cursor-pointer group"
-                  onClick={() => setSelected(l)}
-                >
+                <Card key={l.id} className="hover:shadow-md hover:border-primary/40 transition-all">
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div
+                        className="flex items-start gap-3 min-w-0 flex-1 cursor-pointer"
+                        onClick={() => setSelected(l)}
+                      >
                         <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                           <Building2 className="w-5 h-5 text-primary" />
                         </div>
@@ -410,6 +439,16 @@ export default function LeadsClientes() {
                         )}
                       </div>
                     )}
+
+                    {/* Ações editar / excluir */}
+                    <div className="flex justify-end gap-2 mt-3 pt-3 border-t border-border/60">
+                      <Button variant="outline" size="sm" className="gap-1.5" onClick={() => abrirEditar(l)}>
+                        <Pencil className="w-3.5 h-3.5" /> Editar
+                      </Button>
+                      <Button variant="outline" size="sm" className="gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setConfExcluir(l)}>
+                        <Trash2 className="w-3.5 h-3.5" /> Excluir
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               );
@@ -418,10 +457,15 @@ export default function LeadsClientes() {
         )}
       </div>
 
-      {/* Formulário de novo lead */}
-      <NovoLeadForm open={formOpen} onOpenChange={setFormOpen} onSalvo={() => setFormOpen(false)} />
+      {/* Formulário novo / editar */}
+      <LeadForm
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        editando={editando}
+        onSalvo={() => setFormOpen(false)}
+      />
 
-      {/* Detalhe do cliente (somente leitura) */}
+      {/* Detalhe do cliente (somente leitura) + editar/excluir no rodapé */}
       <Dialog open={!!selected} onOpenChange={open => { if (!open) setSelected(null); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
@@ -479,6 +523,35 @@ export default function LeadsClientes() {
               </div>
             </ScrollArea>
           )}
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" className="flex-1 gap-1.5" onClick={() => { const l = selected; setSelected(null); if (l) abrirEditar(l); }}>
+              <Pencil className="w-4 h-4" /> Editar
+            </Button>
+            <Button variant="outline" className="flex-1 gap-1.5 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => { const l = selected; setSelected(null); if (l) setConfExcluir(l); }}>
+              <Trash2 className="w-4 h-4" /> Excluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmação de exclusão */}
+      <Dialog open={!!confExcluir} onOpenChange={open => { if (!open) setConfExcluir(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-destructive" /> Excluir lead
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Tem certeza que deseja excluir <strong className="text-foreground">{confExcluir?.empresa}</strong>?
+            Esta ação não pode ser desfeita.
+          </p>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setConfExcluir(null)} disabled={excluindo}>Cancelar</Button>
+            <Button variant="destructive" className="flex-1" onClick={confirmarExcluir} disabled={excluindo}>
+              {excluindo ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Excluindo...</> : 'Excluir'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
