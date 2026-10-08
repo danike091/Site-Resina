@@ -28,7 +28,7 @@ const defaultUsers: User[] = [
   { id: '7', name: 'Pedro Augusto',   username: 'pedro.augusto',   password: 'pedro12@@',     role: 'vendedor' },
   { id: '8', name: 'Rodrigo Galiano', username: 'rodrigo.galiano', password: 'rodrigoGestor@2026', role: 'gestor'   },
   { id: '9', name: 'Raphael Galiano', username: 'raphael.galiano', password: 'rapha@@124',    role: 'vendedor' },
-  { id: '10', name: 'Representante Externo', username: 'rep.externo', password: 'repexterno2026', role: 'representante_externo' },
+  { id: '10', name: 'Fernando Externo', username: 'fernando.externo', password: 'fernandoextest12322', role: 'representante_externo' },
 ];
 
 const emptyAppData = (): AppData => ({
