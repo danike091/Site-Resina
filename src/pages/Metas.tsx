@@ -93,6 +93,7 @@ export default function Metas() {
   const [formEscritorio, setFormEscritorio] = useState<Partial<MetaEscritorio>>({});
 
   const isAdmin = currentUser?.role === 'gestor';
+  const isRepExterno = currentUser?.role === 'representante_externo';
   const userId = currentUser?.id || '';
 
   // Cliente novo = cliente cadastrado neste mês, pelo vendedor,
@@ -249,7 +250,7 @@ export default function Metas() {
       </section>
 
       {/* Meta do Escritório — gráfico moderno */}
-      {metaEsc && (() => {
+      {!isRepExterno && metaEsc && (() => {
         const clientesTotal = clientesNovos(null, MONTH, YEAR);
         const leadsTotal = data.leads.filter(l => {
           if (!l.qualificado) return false;
@@ -392,6 +393,7 @@ export default function Metas() {
       })()}
 
       {/* Ranking de Vendedores */}
+      {!isRepExterno && (
       <section>
         <h2 className="text-base font-semibold text-foreground flex items-center gap-2 mb-4">
           <Trophy className="w-4 h-4 text-primary" /> Ranking de Vendedores
@@ -436,6 +438,7 @@ export default function Metas() {
           </CardContent>
         </Card>
       </section>
+      )}
 
       {/* Edit Meta Dialog */}
       <Dialog open={editMetaOpen} onOpenChange={setEditMetaOpen}>

@@ -545,7 +545,7 @@ export default function Leads() {
   // ── Transferência de leads entre vendedores ──────────────────────────────────
   // Vendedores disponíveis como destino (todos exceto o usuário atual)
   const vendedoresTransfer = data.users.filter(
-    u => (u.role === 'vendedor' || u.role === 'gestor') && u.id !== currentUser?.id
+    u => (u.role === 'vendedor' || u.role === 'gestor' || u.role === 'representante_externo') && u.id !== currentUser?.id
   );
 
   const toggleSelectLead = (id: string) => {
@@ -714,7 +714,7 @@ export default function Leads() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos os vendedores</SelectItem>
-                {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor').map(u => (
+                {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor' || u.role === 'representante_externo').map(u => (
                   <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
                 ))}
               </SelectContent>
@@ -1566,7 +1566,7 @@ export default function Leads() {
                   <Select value={form.responsavelId} onValueChange={v => setForm(f => ({ ...f, responsavelId: v }))}>
                     <SelectTrigger><SelectValue placeholder="Selecionar vendedor" /></SelectTrigger>
                     <SelectContent>
-                      {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor').map(u => (
+                      {data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor' || u.role === 'representante_externo').map(u => (
                         <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
                       ))}
                     </SelectContent>

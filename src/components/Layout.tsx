@@ -17,9 +17,9 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { cn } from '@/lib/utils';
 
 const navItems = [
-  { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor'] },
-  { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor'] },
-  { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor'] },
+  { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor', 'representante_externo'] },
+  { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor', 'representante_externo'] },
+  { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'representante_externo'] },
   { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
   { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
   { path: '/pedidos', label: 'Gerador de Pedidos', icon: FileText, roles: ['vendedor', 'gestor'] },
@@ -44,7 +44,12 @@ export default function Layout() {
     currentUser ? item.roles.includes(currentUser.role) : false
   );
 
-  const roleLabel = currentUser?.role === 'gestor' ? 'Gestor' : 'Vendedor';
+  const roleLabel =
+    currentUser?.role === 'gestor' ? 'Gestor' :
+    currentUser?.role === 'representante_externo' ? 'Rep. Externo' :
+    'Vendedor';
+
+  const isRepExterno = currentUser?.role === 'representante_externo';
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
@@ -120,6 +125,7 @@ export default function Layout() {
         </nav>
 
         {/* Botão SCRIPIT */}
+        {!isRepExterno && (
         <div className="px-3 pb-3">
           <NavLink
             to="/scripit"
@@ -140,6 +146,7 @@ export default function Layout() {
             )}
           </NavLink>
         </div>
+        )}
 
         {/* Footer */}
         <div className="px-3 py-3 border-t border-sidebar-border">
@@ -170,6 +177,8 @@ export default function Layout() {
 
           <div className="flex-1" />
 
+          {!isRepExterno && (
+            <>
           {/* Botão chamativo de Prospecção */}
           <NavLink
             to="/prospeccao"
@@ -214,6 +223,8 @@ export default function Layout() {
               </>
             )}
           </NavLink>
+            </>
+          )}
 
           {/* Botão "Ver relatório pessoal" (notificação, quando o gestor envia) */}
           {currentUser?.role === 'vendedor' && (
@@ -254,6 +265,7 @@ export default function Layout() {
                   <CircleDollarSign className="w-4 h-4" />
                   Registrar gastos
                 </DropdownMenuItem>
+                {!isRepExterno && (
                 <DropdownMenuItem
                   className="cursor-pointer gap-2"
                   onSelect={(e) => { e.preventDefault(); setViewOpen(true); }}
@@ -261,6 +273,7 @@ export default function Layout() {
                   <Eye className="w-4 h-4" />
                   View
                 </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                   className="cursor-pointer gap-2"
                   onSelect={(e) => { e.preventDefault(); navigate('/ferias'); }}
