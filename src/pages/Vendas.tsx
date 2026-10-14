@@ -830,13 +830,22 @@ export default function Vendas() {
               </div>
 
               {detailVenda.materiais.length > 0 && (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <p className="text-xs text-muted-foreground font-medium">Materiais</p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="rounded-lg border border-border divide-y divide-border overflow-hidden">
                     {detailVenda.materiais.map((m, i) => (
-                      <span key={i} className="text-xs bg-primary/10 text-primary px-2 py-1 rounded-md font-medium">
-                        {m.material} · {m.quantidade.toLocaleString()} kg
-                      </span>
+                      <div key={i} className="flex items-center justify-between bg-muted/20 px-3 py-2">
+                        <span className="text-sm font-medium text-primary">{m.material}</span>
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                          <span>{m.quantidade.toLocaleString()} kg</span>
+                          <span className="text-foreground/70">·</span>
+                          <span>R$ {(m.valorKg ?? 0).toFixed(2)}/kg</span>
+                          <span className="text-foreground/70">·</span>
+                          <span className="font-medium text-foreground">
+                            {formatCurrency(m.quantidade * (m.valorKg ?? 0))}
+                          </span>
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
