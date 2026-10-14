@@ -96,7 +96,7 @@ export default function Vendas() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedMonth, setSelectedMonth] = useState<string>(CURRENT_MONTH_KEY);
   const [view, setView] = useState<'tabela' | 'calendario'>('tabela');
-  const [calendarPedido, setCalendarPedido] = useState<Venda | null>(null);
+  const [detailVenda, setDetailVenda] = useState<Venda | null>(null);
   // Define qual data da venda o mês selecionado filtra: emissão (quando o pedido foi feito)
   // ou entrega (quando o pedido será entregue).
   const [filterDateField, setFilterDateField] = useState<'emissao' | 'entrega'>('emissao');
@@ -671,7 +671,7 @@ export default function Vendas() {
           onPrev={() => shiftMonth(-1)}
           onNext={() => shiftMonth(1)}
           onToday={goToToday}
-          onOrderClick={(v) => setCalendarPedido(v)}
+          onOrderClick={(v) => setDetailVenda(v)}
         />
       )}
 
@@ -697,7 +697,11 @@ export default function Vendas() {
             </thead>
             <tbody className="divide-y divide-border">
               {filteredVendas.map(v => (
-                <tr key={v.id} className="hover:bg-muted/30 transition-colors">
+                <tr
+                  key={v.id}
+                  className="hover:bg-muted/30 transition-colors cursor-pointer"
+                  onClick={() => setDetailVenda(v)}
+                >
                   <td className="px-4 py-3 max-w-[220px]">
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="w-7 h-7 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
@@ -724,7 +728,7 @@ export default function Vendas() {
                   <td className="px-4 py-3 text-muted-foreground">{v.dataEntrega || '—'}</td>
                   <td className="px-4 py-3 text-muted-foreground">{v.prazoPagamento}</td>
                   {isAdmin && <td className="px-4 py-3 text-muted-foreground">{getVendedorName(v.vendedorId)}</td>}
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     {v.arquivo ? (
                       <Button
                         variant="ghost" size="sm"
@@ -738,7 +742,7 @@ export default function Vendas() {
                       <span className="text-muted-foreground text-xs">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center gap-1">
                       <Button
                         variant="ghost" size="icon"
@@ -777,25 +781,27 @@ export default function Vendas() {
       </div>
       )}
 
-      {/* Detalhe do pedido (clique no calendário) */}
-      <Dialog open={!!calendarPedido} onOpenChange={() => setCalendarPedido(null)}>
+      {/* Detalhes do pedido (somente leitura) — aberto ao clicar na linha ou no calendário */}
+      <Dialog open={!!detailVenda} onOpenChange={() => setDetailVenda(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <CalendarDays className="w-4 h-4 text-primary" />
-              Pedido de Entrega
+              <Eye className="w-4 h-4 text-primary" />
+              Detalhes do Pedido
             </DialogTitle>
           </DialogHeader>
-          {calendarPedido && (
+          {detailVenda && (
             <div className="space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
                   <Building2 className="w-5 h-5 text-primary" />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-semibold text-foreground truncate">{calendarPedido.clienteNome}</p>
+                  <p className="font-semibold text-foreground truncate">{detailVenda.clienteNome}</p>
                   <p className="text-xs text-muted-foreground">
-                    Entrega em {new Date(calendarPedido.dataEntrega + 'T00:00:00').toLocaleDateString('pt-BR')}
+                    {detailVenda.dataEntrega
+                      ? `Entrega em ${new Date(detailVenda.dataEntrega + 'T00:00:00').toLocaleDateString('pt-BR')}`
+                      : 'Sem data de entrega'}
                   </p>
                 </div>
               </div>
@@ -803,15 +809,15 @@ export default function Vendas() {
               <div className="grid grid-cols-3 gap-3 bg-muted/40 rounded-lg p-3">
                 <div>
                   <p className="text-[11px] text-muted-foreground">Valor</p>
-                  <p className="text-sm font-bold text-foreground">{formatCurrency(calendarPedido.valorTotal)}</p>
+                  <p className="text-sm font-bold text-foreground">{formatCurrency(detailVenda.valorTotal)}</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">Total KG</p>
-                  <p className="text-sm font-bold text-foreground">{(calendarPedido.totalKg / 1000).toFixed(1)}t</p>
+                  <p className="text-sm font-bold text-foreground">{(detailVenda.totalKg / 1000).toFixed(1)}t</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">Emissão</p>
-                  <p className="text-sm font-medium text-foreground">{new Date(calendarPedido.dataEmissao + 'T00:00:00').toLocaleDateString('pt-BR')}</p>
+                  <p className="text-sm font-medium text-foreground">{new Date(detailVenda.dataEmissao + 'T00:00:00').toLocaleDateString('pt-BR')}</p>
                 </div>
               </div>
 
@@ -819,15 +825,15 @@ export default function Vendas() {
                 <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
                 <span className="text-[11px] text-muted-foreground">Vendido por:</span>
                 <span className="text-xs bg-muted text-foreground px-2 py-1 rounded-md font-medium">
-                  {calendarPedido.empresaVendida || 'Lord'}
+                  {detailVenda.empresaVendida || 'Lord'}
                 </span>
               </div>
 
-              {calendarPedido.materiais.length > 0 && (
+              {detailVenda.materiais.length > 0 && (
                 <div className="space-y-1">
                   <p className="text-xs text-muted-foreground font-medium">Materiais</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {calendarPedido.materiais.map((m, i) => (
+                    {detailVenda.materiais.map((m, i) => (
                       <span key={i} className="text-xs bg-primary/10 text-primary px-2 py-1 rounded-md font-medium">
                         {m.material} · {m.quantidade.toLocaleString()} kg
                       </span>
@@ -839,35 +845,35 @@ export default function Vendas() {
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>
                   <p className="text-[11px] text-muted-foreground">Pagamento</p>
-                  <p className="font-medium text-foreground">{calendarPedido.prazoPagamento || '—'}</p>
+                  <p className="font-medium text-foreground">{detailVenda.prazoPagamento || '—'}</p>
                 </div>
                 {isAdmin && (
                   <div>
                     <p className="text-[11px] text-muted-foreground">Vendedor</p>
-                    <p className="font-medium text-foreground">{getVendedorName(calendarPedido.vendedorId)}</p>
+                    <p className="font-medium text-foreground">{getVendedorName(detailVenda.vendedorId)}</p>
                   </div>
                 )}
               </div>
 
-              {calendarPedido.observacoes && (
+              {detailVenda.observacoes && (
                 <div>
                   <p className="text-xs text-muted-foreground font-medium mb-1">Observações</p>
-                  <p className="text-sm text-foreground bg-muted/30 rounded-md p-2">{calendarPedido.observacoes}</p>
+                  <p className="text-sm text-foreground bg-muted/30 rounded-md p-2">{detailVenda.observacoes}</p>
                 </div>
               )}
 
               <div className="flex gap-2 pt-1">
-                {calendarPedido.arquivo && (
+                {detailVenda.arquivo && (
                   <Button
                     variant="outline" size="sm" className="flex-1"
-                    onClick={() => { setPreviewVenda(calendarPedido); setCalendarPedido(null); }}
+                    onClick={() => { setPreviewVenda(detailVenda); setDetailVenda(null); }}
                   >
                     <Eye className="w-3.5 h-3.5 mr-1.5" /> Ver arquivo
                   </Button>
                 )}
                 <Button
                   variant="outline" size="sm" className="flex-1"
-                  onClick={() => { const v = calendarPedido; setCalendarPedido(null); if (v) openEditDialog(v); }}
+                  onClick={() => { const v = detailVenda; setDetailVenda(null); if (v) openEditDialog(v); }}
                 >
                   <Pencil className="w-3.5 h-3.5 mr-1.5" /> Editar
                 </Button>
