@@ -19,9 +19,9 @@ import { cn } from '@/lib/utils';
 const navItems = [
   { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor', 'representante_externo'] },
   { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor', 'representante_externo'] },
-  { path: '/clientes', label: 'Clientes', icon: Building2, roles: ['vendedor', 'gestor', 'representante_externo'] },
   { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'representante_externo'] },
   { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
+  { path: '/clientes', label: 'Clientes', icon: Building2, roles: ['vendedor', 'gestor', 'representante_externo'] },
   { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
   { path: '/pedidos', label: 'Gerador de Pedidos', icon: FileText, roles: ['vendedor', 'gestor'] },
   { path: '/analise-credito', label: 'Análise de Crédito', icon: ShieldCheck, roles: ['representante_externo'] },
