@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
-  Plus, MapPin, User, Trash2, Edit, Building2,
+  Plus, MapPin, User, Trash2, Edit, Building2, UserPlus,
   Filter, X, Search, AlertTriangle,
   ShieldCheck, CheckCircle2, XCircle,
   ArrowLeftRight, CheckSquare, Square, Eye, EyeOff, ChevronRight,
@@ -893,9 +893,23 @@ export default function Leads() {
 
                         {/* Botão de registrar venda (coluna Informações registradas) */}
                         {isInformacoes && !transferMode && !lead.marcadoX && (
-                          <div className="mt-2" onClick={e => e.stopPropagation()}>
+                          <div className="mt-2 flex gap-2" onClick={e => e.stopPropagation()}>
                             <button
-                              className="w-full flex items-center justify-center gap-1 py-1.5 rounded-lg border border-emerald-400 dark:border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
+                              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-violet-400 dark:border-violet-600 bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-400 text-xs font-semibold hover:bg-violet-100 dark:hover:bg-violet-900/60 transition-colors"
+                              title="Promover para a base de Clientes"
+                              onClick={() => {
+                                promoverLeadParaCliente(lead).then(() => {
+                                  toast.success('Lead virou cliente!', {
+                                    description: `${lead.empresa} agora aparece na aba Clientes.`,
+                                  });
+                                });
+                              }}
+                            >
+                              <UserPlus className="w-3.5 h-3.5" />
+                              Virar Cliente
+                            </button>
+                            <button
+                              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-emerald-400 dark:border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
                               title="Venda fechada — registrar"
                               onClick={() => {
                                 navigate('/vendas', {
