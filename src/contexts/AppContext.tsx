@@ -225,7 +225,9 @@ interface AppContextType {
   deleteLead: (id: string) => Promise<void>;
   addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => Promise<void>;
   updateCliente: (id: string, cliente: Partial<Cliente>) => Promise<void>;
+  deleteCliente: (id: string) => Promise<void>;
   promoverLeadParaCliente: (lead: Lead) => Promise<void>;
+  rebaixarClienteParaLead: (cliente: Cliente) => Promise<void>;
   addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>, arquivo?: File) => Promise<void>;
   deleteVenda: (id: string) => Promise<void>;
   updateVenda: (id: string, venda: Partial<Omit<Venda, 'id' | 'criadoEm'>>, arquivo?: File) => Promise<void>;
@@ -746,6 +748,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }).select().single();
     if (error) { console.error('Erro promoverLeadParaCliente:', error); return; }
     setData(d => ({ ...d, clientes: [dbClienteToApp(row as Record<string, unknown>), ...d.clientes] }));
+  };
+
+  // Exclui um cliente (remove do quadro de Clientes).
+  const deleteCliente = async (id: string) => {
+    setData(d => ({ ...d, clientes: d.clientes.filter(c => c.id !== id) }));
+    const { error } = await supabase.from('clientes').delete().eq('id', id);
+    if (error) { toast.error('Erro ao excluir cliente'); loadAll(); }
+  };
+
+  // Rebaixa um cliente de volta para o quadro de Leads, direto na coluna "Em contato".
+  // Recria um lead com os dados do cliente e exclui o cliente.
+  const rebaixarClienteParaLead = async (cliente: Cliente) => {
+    const nome = (cliente.empresa || '').trim();
+    if (!nome) return;
+    const hoje = new Date().toISOString().split('T')[0];
+    const novoLeadBody = {
+      nome_empresa: cliente.empresa,
+      status: 'em_contato' as LeadStatus,
+      cidade: cliente.cidade || '',
+      estado: cliente.estado || '',
+      nome_comprador: cliente.comprador || '',
+      telefone: cliente.telefone || '',
+      email: cliente.email || '',
+      cnpj: cliente.cnpj || '',
+      materiais: cliente.materiais || [],
+      condicao_pagamento: cliente.condicaoPagamento || '',
+      volume_estimado: cliente.volumeMensal || 0,
+      cliente_novo: false,
+      analise_credito: cliente.analiseCredito || 'nao',
+      observacao: cliente.observacoes || '',
+      vendedor_responsavel: cliente.responsavelId || null,
+      qualificado: false,
+      venda_fechada: false,
+      ultimo_contato: cliente.ultimoContato || null,
+      atualizado_em: hoje,
+      tentativas_contato: 0,
+    };
+    const { data: leadRow, error: errLead } = await supabase.from('leads').insert(novoLeadBody).select().single();
+    if (errLead) { toast.error('Erro ao voltar cliente para Leads'); return; }
+    const novoLead = dbLeadToApp(leadRow as Record<string, unknown>);
+    await supabase.from('lead_history').insert({
+      lead_id: novoLead.id, status_de: null, status_para: 'em_contato',
+      vendedor: cliente.responsavelId || null, empresa: cliente.empresa,
+    });
+    setData(d => ({ ...d, leads: [novoLead, ...d.leads], clientes: d.clientes.filter(c => c.id !== cliente.id) }));
+    const { error: errDel } = await supabase.from('clientes').delete().eq('id', cliente.id);
+    if (errDel) { toast.error('Erro ao remover cliente'); loadAll(); }
   };
 
   // ─── Vendas ───────────────────────────────────────────────────────────────
@@ -1311,7 +1360,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       metaQualificadosSemana, updateMetaQualificadosSemana,
       login, logout,
       addLead, updateLead, deleteLead,
-      addCliente, updateCliente, promoverLeadParaCliente,
+      addCliente, updateCliente, deleteCliente, promoverLeadParaCliente, rebaixarClienteParaLead,
       addVenda, deleteVenda, updateVenda,
       updateMeta, updateMetaEscritorio,
       addUser, updateUser, deleteUser,

@@ -13,7 +13,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail, Pencil,
   Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin, CalendarClock, Trophy,
-  Handshake, FileText, CheckCircle2, XCircle
+  Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -35,7 +35,7 @@ const statusInfo: Record<Cliente['status'], { label: string; icon: React.ReactNo
 };
 
 export default function Clientes() {
-  const { currentUser, data, addCliente, updateCliente } = useApp();
+  const { currentUser, data, addCliente, updateCliente, deleteCliente, rebaixarClienteParaLead } = useApp();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
@@ -57,6 +57,10 @@ export default function Clientes() {
   const [negVerCliente, setNegVerCliente] = useState<Cliente | null>(null);
   const [perdaOpen, setPerdaOpen] = useState(false);
   const [textoMotivoPerda, setTextoMotivoPerda] = useState('');
+
+  // Excluir cliente
+  const [excluirOpen, setExcluirOpen] = useState(false);
+  const [excluirCliente, setExcluirCliente] = useState<Cliente | null>(null);
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -197,6 +201,30 @@ export default function Clientes() {
     setNegCliente(c);
     setNegForm({ material: '', quantidade: '', preco: '' });
     setNegCriarOpen(true);
+  };
+
+  // Excluir cliente (com confirmação)
+  const abrirExcluir = (c: Cliente) => {
+    setExcluirCliente(c);
+    setExcluirOpen(true);
+  };
+  const confirmarExcluir = () => {
+    if (!excluirCliente) return;
+    const nome = excluirCliente.empresa;
+    deleteCliente(excluirCliente.id).then(() => {
+      toast.success('Cliente excluído', { description: `${nome} foi removido da aba Clientes.` });
+    });
+    setExcluirOpen(false);
+    setExcluirCliente(null);
+  };
+
+  // Voltar cliente para Leads (coluna "Em contato")
+  const voltarParaLeads = (c: Cliente) => {
+    rebaixarClienteParaLead(c).then(() => {
+      toast.success('Cliente voltou para Leads', {
+        description: `${c.empresa} agora está na coluna "Em contato" do quadro de Leads.`,
+      });
+    });
   };
 
   const salvarNegociacao = () => {
@@ -480,7 +508,7 @@ export default function Clientes() {
                   </div>
                 </div>
 
-                {/* ações: negociação + editar */}
+                {/* ações: negociação */}
                 <div className="flex items-center gap-2 pt-1">
                   {emNegociacao ? (
                     <Button
@@ -500,14 +528,36 @@ export default function Clientes() {
                       <Handshake className="w-3.5 h-3.5" /> Abrir Negociação
                     </Button>
                   )}
+                </div>
+
+                {/* ações secundárias: editar / voltar p/ leads / excluir */}
+                <div className="flex items-center justify-between gap-1.5 pt-1">
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 gap-1.5 text-muted-foreground hover:text-foreground shrink-0"
+                    className="h-7 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
                     onClick={(e) => { e.stopPropagation(); openEdit(c); }}
                   >
                     <Pencil className="w-3.5 h-3.5" /> Editar
                   </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+                      onClick={(e) => { e.stopPropagation(); voltarParaLeads(c); }}
+                    >
+                      <Undo2 className="w-3.5 h-3.5" /> Voltar p/ Leads
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 gap-1.5 px-2 text-destructive hover:bg-destructive/10"
+                      onClick={(e) => { e.stopPropagation(); abrirExcluir(c); }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Excluir
+                    </Button>
+                  </div>
                 </div>
               </div>
             );
@@ -845,6 +895,32 @@ export default function Clientes() {
             <Button variant="outline" onClick={() => setPerdaOpen(false)}>Cancelar</Button>
             <Button variant="destructive" disabled={!textoMotivoPerda.trim()} onClick={confirmarPerda} className="gap-1.5">
               <FileText className="w-4 h-4" /> Registrar perda
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: confirmar exclusão de cliente */}
+      <Dialog open={excluirOpen} onOpenChange={setExcluirOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-destructive" />
+              Excluir cliente?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-muted-foreground">
+              Tem certeza que quer excluir <strong className="text-foreground">{excluirCliente?.empresa}</strong> da aba Clientes?
+            </p>
+            <p className="text-xs text-muted-foreground/70">
+              O histórico de vendas e relatórios não são apagados. Se só quiser tirar o cliente daqui mantendo o lead, use "Voltar p/ Leads".
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setExcluirOpen(false)}>Cancelar</Button>
+            <Button variant="destructive" onClick={confirmarExcluir} className="gap-1.5">
+              <Trash2 className="w-4 h-4" /> Excluir cliente
             </Button>
           </DialogFooter>
         </DialogContent>
