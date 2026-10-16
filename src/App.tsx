@@ -8,6 +8,7 @@ const Layout = lazy(() => import('@/components/Layout'));
 const Login = lazy(() => import('@/pages/Login'));
 const Metas = lazy(() => import('@/pages/Metas'));
 const Leads = lazy(() => import('@/pages/Leads'));
+const Clientes = lazy(() => import('@/pages/Clientes'));
 const LeadsClientes = lazy(() => import('@/pages/LeadsClientes'));
 const Vendas = lazy(() => import('@/pages/Vendas'));
 const Gestao = lazy(() => import('@/pages/Gestao'));
@@ -53,6 +54,7 @@ function AppRoutes() {
       >
         <Route index element={<Metas />} />
         <Route path="leads" element={<LeadsRoute />} />
+        <Route path="clientes" element={<Clientes />} />
         <Route path="vendas" element={<Vendas />} />
         <Route path="visitas" element={<Visitas />} />
         <Route path="gestao" element={<Gestao />} />

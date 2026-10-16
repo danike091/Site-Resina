@@ -3,7 +3,7 @@ import { NavLink, useNavigate, Outlet } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
 import {
-  Target, Users, ShoppingCart, BarChart3,
+  Target, Users, ShoppingCart, BarChart3, Building2,
   LogOut, Menu, X, ChevronRight, MapPin,
   BookOpen,
   Umbrella, FileText, CircleDollarSign, Telescope, Unlink,
@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 const navItems = [
   { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor', 'representante_externo'] },
   { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor', 'representante_externo'] },
+  { path: '/clientes', label: 'Clientes', icon: Building2, roles: ['vendedor', 'gestor', 'representante_externo'] },
   { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'representante_externo'] },
   { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
   { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },

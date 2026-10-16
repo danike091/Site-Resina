@@ -9,12 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
-  Plus, Search, Phone, Mail,
-  Building2, Edit, CheckCircle, AlertCircle, Clock, AlertTriangle
+  Plus, Search, Phone, Mail, Pencil,
+  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO'];
+const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
 const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
 const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
@@ -66,12 +66,10 @@ export default function Clientes() {
     setFormOpen(true);
   };
 
-  // Detecta duplicados: busca parcial em leads e clientes existentes
   function detectarDuplicado(nomeEmpresa: string, ignorarClienteId?: string): { tipo: 'lead' | 'cliente'; empresa: string; responsavel: string } | null {
     if (!nomeEmpresa.trim() || nomeEmpresa.trim().length < 3) return null;
     const q = nomeEmpresa.toLowerCase().trim();
 
-    // Verifica clientes existentes
     const clienteDup = data.clientes.find(c => {
       if (ignorarClienteId && c.id === ignorarClienteId) return false;
       return c.empresa?.toLowerCase().includes(q) || q.includes(c.empresa?.toLowerCase().trim());
@@ -81,7 +79,6 @@ export default function Clientes() {
       return { tipo: 'cliente', empresa: clienteDup.empresa, responsavel };
     }
 
-    // Verifica leads existentes
     const leadDup = data.leads.find(l =>
       l.empresa?.toLowerCase().includes(q) || q.includes(l.empresa?.toLowerCase().trim())
     );
@@ -116,10 +113,12 @@ export default function Clientes() {
   return (
     <div className="p-6 space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Meus Clientes</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">{myClientes.length} clientes encontrados</p>
+          <h1 className="text-2xl font-bold text-foreground">Clientes</h1>
+          <p className="text-muted-foreground text-sm mt-0.5">
+            {myClientes.length} {myClientes.length === 1 ? 'cliente' : 'clientes'} cadastrados
+          </p>
         </div>
         <Button onClick={openNew}>
           <Plus className="w-4 h-4 mr-1.5" /> Novo Cliente
@@ -138,27 +137,21 @@ export default function Clientes() {
           />
         </div>
         <Select value={filterEstado || 'all'} onValueChange={v => setFilterEstado(v === 'all' ? '' : v)}>
-          <SelectTrigger className="w-28">
-            <SelectValue placeholder="Estado" />
-          </SelectTrigger>
+          <SelectTrigger className="w-28"><SelectValue placeholder="Estado" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             {ESTADOS.map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={filterMaterial} onValueChange={v => setFilterMaterial(v === 'all' ? '' : v as Material)}>
-          <SelectTrigger className="w-36">
-            <SelectValue placeholder="Material" />
-          </SelectTrigger>
+          <SelectTrigger className="w-36"><SelectValue placeholder="Material" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             {MATERIAIS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={filterStatus || 'all'} onValueChange={v => setFilterStatus(v === 'all' ? '' : v)}>
-          <SelectTrigger className="w-36">
-            <SelectValue placeholder="Status" />
-          </SelectTrigger>
+          <SelectTrigger className="w-36"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Todos</SelectItem>
             <SelectItem value="ativo">Ativo</SelectItem>
@@ -168,73 +161,101 @@ export default function Clientes() {
         </Select>
       </div>
 
-      {/* Table */}
-      <div className="bg-card rounded-xl border border-border overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-muted/40">
-                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Empresa</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Comprador</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Contato</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Cidade/UF</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Materiais</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Vol./mês</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Último pedido</th>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Status</th>
-                <th className="px-4 py-3"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {myClientes.map(c => {
-                const si = statusInfo[c.status];
-                return (
-                  <tr key={c.id} className="hover:bg-muted/30 transition-colors">
-                    <td className="px-4 py-3">
-                      <p className="font-semibold text-foreground">{c.empresa}</p>
-                      <p className="text-xs text-muted-foreground">{c.condicaoPagamento}</p>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{c.comprador}</td>
-                    <td className="px-4 py-3">
-                      <div className="space-y-0.5">
-                        <p className="text-xs flex items-center gap-1"><Phone className="w-3 h-3" />{c.telefone}</p>
-                        <p className="text-xs flex items-center gap-1 truncate max-w-36"><Mail className="w-3 h-3" />{c.email}</p>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{c.cidade}/{c.estado}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {c.materiais.slice(0, 2).map(m => (
-                          <span key={m} className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">{m}</span>
-                        ))}
-                        {c.materiais.length > 2 && <span className="text-xs text-muted-foreground">+{c.materiais.length - 2}</span>}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-medium text-foreground">{c.volumeMensal.toLocaleString()} kg</td>
-                    <td className="px-4 py-3 text-muted-foreground">{c.ultimoPedido || '—'}</td>
-                    <td className="px-4 py-3">
-                      <span className={cn("inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full font-medium", si.className)}>
-                        {si.icon}{si.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(c)}>
-                        <Edit className="w-3.5 h-3.5" />
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-              {myClientes.length === 0 && (
-                <tr><td colSpan={9} className="px-4 py-12 text-center text-muted-foreground">
-                  <Building2 className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                  Nenhum cliente encontrado
-                </td></tr>
-              )}
-            </tbody>
-          </table>
+      {/* Cards de clientes */}
+      {myClientes.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border bg-card/40 py-16 text-center">
+          <Building2 className="w-10 h-10 text-muted-foreground/40 mx-auto mb-3" />
+          <p className="text-foreground font-medium">Nenhum cliente cadastrado ainda</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            Clique em <span className="font-semibold text-foreground">Novo Cliente</span> para registrar o primeiro.
+          </p>
         </div>
-      </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {myClientes.map(c => {
+            const si = statusInfo[c.status];
+            const resp = data.users.find(u => u.id === c.responsavelId)?.name.split(' ')[0] || '—';
+            return (
+              <div
+                key={c.id}
+                className="group rounded-xl border border-border bg-card p-4 flex flex-col gap-3 hover:shadow-md hover:border-primary/40 transition-all cursor-pointer"
+                onClick={() => openEdit(c)}
+              >
+                {/* topo */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                      <Building2 className="w-4 h-4 text-primary" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-foreground truncate leading-tight">{c.empresa || 'Sem nome'}</p>
+                      <p className="text-xs text-muted-foreground truncate">{c.comprador || '—'}</p>
+                    </div>
+                  </div>
+                  <span className={cn("inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-full font-medium shrink-0", si.className)}>
+                    {si.icon}{si.label}
+                  </span>
+                </div>
+
+                {/* localização */}
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{c.cidade || '—'}/{c.estado}</span>
+                  <span className="ml-auto text-muted-foreground/70">Resp.: {resp}</span>
+                </div>
+
+                {/* materiais */}
+                <div className="flex flex-wrap gap-1.5">
+                  {(c.materiais || []).slice(0, 3).map(m => (
+                    <span key={m} className="text-[11px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium">{m}</span>
+                  ))}
+                  {(c.materiais || []).length > 3 && (
+                    <span className="text-[11px] text-muted-foreground px-1">+{(c.materiais || []).length - 3}</span>
+                  )}
+                  {(c.materiais || []).length === 0 && (
+                    <span className="text-[11px] text-muted-foreground/60">Sem materiais</span>
+                  )}
+                </div>
+
+                {/* contato + volume */}
+                <div className="flex items-end justify-between gap-3 pt-2 border-t border-border">
+                  <div className="space-y-0.5 min-w-0">
+                    {c.telefone && (
+                      <p className="text-xs flex items-center gap-1.5 text-muted-foreground truncate">
+                        <Phone className="w-3 h-3 shrink-0" />{c.telefone}
+                      </p>
+                    )}
+                    {c.email && (
+                      <p className="text-xs flex items-center gap-1.5 text-muted-foreground truncate">
+                        <Mail className="w-3 h-3 shrink-0" />{c.email}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="flex items-center gap-1 text-sm font-semibold text-foreground">
+                      <Package className="w-3.5 h-3.5 text-primary" />
+                      {c.volumeMensal ? c.volumeMensal.toLocaleString('pt-BR') : 0} kg
+                    </div>
+                    <p className="text-[10px] text-muted-foreground">{c.condicaoPagamento}</p>
+                  </div>
+                </div>
+
+                {/* editar */}
+                <div className="flex justify-end">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 gap-1.5 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => { e.stopPropagation(); openEdit(c); }}
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Editar
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Form Dialog */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
