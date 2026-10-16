@@ -102,6 +102,9 @@ export interface Cliente {
   analiseCredito: 'sim' | 'nao' | 'em_andamento' | 'informacoes_solicitadas' | 'reprovada';
   observacoes: string;
   responsavelId: string;
+  recebeBag: boolean;
+  recebeSacariaLisa: boolean;
+  dataUltimaVisita: string;
   criadoEm: string;
 }
 

@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail, Pencil,
-  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin
+  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin, CalendarClock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -21,6 +21,7 @@ const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
   empresa: '', comprador: '', telefone: '', email: '', cnpj: '', cidade: '', estado: 'SP',
   materiais: [], condicaoPagamento: '30 DDL', volumeMensal: 0, ultimoPedido: '',
   ultimoContato: '', status: 'ativo', analiseCredito: 'sim', observacoes: '', responsavelId: '',
+  recebeBag: false, recebeSacariaLisa: false, dataUltimaVisita: '',
 };
 
 const statusInfo: Record<Cliente['status'], { label: string; icon: React.ReactNode; className: string }> = {
@@ -217,6 +218,24 @@ export default function Clientes() {
                   )}
                 </div>
 
+                {/* embalagens + última visita */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {c.recebeBag && (
+                    <span className="text-[11px] bg-chart-2/15 text-chart-2 px-2 py-0.5 rounded-full font-medium">Recebe em bag</span>
+                  )}
+                  {c.recebeSacariaLisa && (
+                    <span className="text-[11px] bg-chart-3/15 text-chart-3 px-2 py-0.5 rounded-full font-medium">Recebe sacaria lisa</span>
+                  )}
+                  {!c.recebeBag && !c.recebeSacariaLisa && (
+                    <span className="text-[11px] text-muted-foreground/60">Sem tipo de embalagem</span>
+                  )}
+                  {c.dataUltimaVisita && (
+                    <span className="ml-auto text-[11px] text-muted-foreground inline-flex items-center gap-1">
+                      <CalendarClock className="w-3 h-3" />Última visita: {new Date(c.dataUltimaVisita + 'T12:00:00').toLocaleDateString('pt-BR')}
+                    </span>
+                  )}
+                </div>
+
                 {/* contato + volume */}
                 <div className="flex items-end justify-between gap-3 pt-2 border-t border-border">
                   <div className="space-y-0.5 min-w-0">
@@ -356,6 +375,30 @@ export default function Clientes() {
               <div className="space-y-1">
                 <Label className="text-xs">Último Pedido</Label>
                 <Input type="date" value={form.ultimoPedido} onChange={e => setForm(f => ({ ...f, ultimoPedido: e.target.value }))} />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Recebe em bag</Label>
+                <Select value={form.recebeBag ? 'sim' : 'nao'} onValueChange={v => setForm(f => ({ ...f, recebeBag: v === 'sim' }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nao">Não</SelectItem>
+                    <SelectItem value="sim">Sim</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Recebe sacaria lisa</Label>
+                <Select value={form.recebeSacariaLisa ? 'sim' : 'nao'} onValueChange={v => setForm(f => ({ ...f, recebeSacariaLisa: v === 'sim' }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="nao">Não</SelectItem>
+                    <SelectItem value="sim">Sim</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Data da última visita</Label>
+                <Input type="date" value={form.dataUltimaVisita} onChange={e => setForm(f => ({ ...f, dataUltimaVisita: e.target.value }))} />
               </div>
               {isAdmin && (
                 <div className="space-y-1 col-span-2">

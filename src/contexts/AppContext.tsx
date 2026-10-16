@@ -97,6 +97,9 @@ function dbClienteToApp(row: Record<string, unknown>): Cliente {
     analiseCredito: (row.analise_credito as Cliente['analiseCredito']) || 'nao',
     observacoes: (row.observacoes as string) || '',
     responsavelId: (row.vendedor_responsavel as string) || '',
+    recebeBag: Boolean(row.recebe_bag),
+    recebeSacariaLisa: Boolean(row.recebe_sacaria_lisa),
+    dataUltimaVisita: (row.data_ultima_visita as string) || '',
     criadoEm: row.data_criacao
       ? (row.data_criacao as string).split('T')[0]
       : row.created_at
@@ -646,6 +649,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       observacoes: cliente.observacoes,
       data_criacao: new Date().toISOString(),
       vendedor_responsavel: cliente.responsavelId || null,
+      recebe_bag: cliente.recebeBag ?? false,
+      recebe_sacaria_lisa: cliente.recebeSacariaLisa ?? false,
+      data_ultima_visita: cliente.dataUltimaVisita || null,
     }).select().single();
     if (error) { console.error('Erro addCliente:', error); toast.error('Erro ao criar cliente: ' + error.message); return; }
     setData(d => ({ ...d, clientes: [dbClienteToApp(row as Record<string, unknown>), ...d.clientes] }));
@@ -669,6 +675,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (cliente.analiseCredito !== undefined)    update.analise_credito = cliente.analiseCredito;
     if (cliente.observacoes !== undefined)       update.observacoes = cliente.observacoes;
     if (cliente.responsavelId !== undefined)     update.vendedor_responsavel = cliente.responsavelId || null;
+    if (cliente.recebeBag !== undefined)          update.recebe_bag = cliente.recebeBag;
+    if (cliente.recebeSacariaLisa !== undefined)  update.recebe_sacaria_lisa = cliente.recebeSacariaLisa;
+    if (cliente.dataUltimaVisita !== undefined)   update.data_ultima_visita = cliente.dataUltimaVisita || null;
 
     setData(d => ({ ...d, clientes: d.clientes.map(c => c.id === id ? { ...c, ...cliente } : c) }));
     const { error } = await supabase.from('clientes').update(update).eq('id', id);
