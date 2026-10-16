@@ -891,11 +891,11 @@ export default function Leads() {
                           </button>
                         )}
 
-                        {/* Botão de registrar venda (coluna Informações registradas) */}
+                        {/* Botão de progredir para Clientes (coluna Informações registradas) */}
                         {isInformacoes && !transferMode && !lead.marcadoX && (
-                          <div className="mt-2 flex gap-2" onClick={e => e.stopPropagation()}>
+                          <div className="mt-2" onClick={e => e.stopPropagation()}>
                             <button
-                              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-violet-400 dark:border-violet-600 bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-400 text-xs font-semibold hover:bg-violet-100 dark:hover:bg-violet-900/60 transition-colors"
+                              className="w-full flex items-center justify-center gap-1 py-1.5 rounded-lg border border-violet-400 dark:border-violet-600 bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-400 text-xs font-semibold hover:bg-violet-100 dark:hover:bg-violet-900/60 transition-colors"
                               title="Promover para a base de Clientes"
                               onClick={() => {
                                 promoverLeadParaCliente(lead).then(() => {
@@ -907,18 +907,6 @@ export default function Leads() {
                             >
                               <UserPlus className="w-3.5 h-3.5" />
                               Virar Cliente
-                            </button>
-                            <button
-                              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-emerald-400 dark:border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
-                              title="Venda fechada — registrar"
-                              onClick={() => {
-                                navigate('/vendas', {
-                                  state: { openForm: true, leadId: lead.id, empresa: lead.empresa, condicaoPagamento: lead.condicaoPagamento },
-                                });
-                              }}
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              Fechamos!
                             </button>
                           </div>
                         )}
