@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { Relatorio, RelatorioVendedor, EmpresaProspecacao, ProspecacaoStatus, LeadStatus } from '@/types';
+import { Relatorio, RelatorioVendedor, EmpresaProspecacao, ProspecacaoStatus, LeadStatus, Cliente } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,7 +15,7 @@ import {
 import {
   Users, TrendingUp, Package, Plus, Edit, Trash2,
   BarChart3, Target, Trophy, UserPlus, ShieldCheck,
-  FileText, ChevronRight, ArrowLeft, ArrowRight, Building2,
+  FileText, ChevronRight, ArrowLeft, ArrowRight, Building2, MapPin,
   DollarSign, Lock, Eye, EyeOff, TrendingDown, Wallet,
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
   RefreshCw, CircleDollarSign, ExternalLink,
@@ -25,6 +25,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import RelatoriosIndividuais from '@/components/RelatoriosIndividuais';
+import { cn } from '@/lib/utils';
 import {
   agruparClientesPorVendedor,
   exportarRelatorioGeralPDF,
@@ -1118,6 +1119,7 @@ const CATEGORIAS_DESPESA = ['Aluguel', 'Salários', 'Marketing', 'Operacional', 
 const FINANCEIRO_SENHA = '56969826899';
 const SENHA_RELATORIOS_GERAIS = '56969826899';
 const SENHA_RELATORIOS_PESSOAIS = '56969826899';
+const SENHA_RELATORIOS_CLIENTES = '56969826899';
 
 // ID do Juan — caixa da empresa (recebe todas as comissões e arca com as despesas)
 const JUAN_USER_ID = '1';
@@ -3048,6 +3050,221 @@ function labelStatusLeadPerfil(s: LeadStatus): string {
   return mapa[s] || s;
 }
 
+// ─── Relatório de Clientes (carta de clientes do escritório) ───────────────────
+const statusClienteInfo: Record<Cliente['status'], { label: string; className: string }> = {
+  ativo: { label: 'Ativo', className: 'bg-chart-3/15 text-chart-3' },
+  em_risco: { label: 'Em risco', className: 'bg-destructive/15 text-destructive' },
+  inativo: { label: 'Inativo', className: 'bg-muted text-muted-foreground' },
+};
+
+function RelatorioClientes() {
+  const { data } = useApp();
+  const clientes = data.clientes;
+  const total = clientes.length;
+
+  const ativos = clientes.filter(c => c.status === 'ativo').length;
+  const emRisco = clientes.filter(c => c.status === 'em_risco').length;
+  const inativos = clientes.filter(c => c.status === 'inativo').length;
+  const volumeTotal = clientes.reduce((s, c) => s + (c.volumeMensal || 0), 0);
+
+  const porVendedorMap = new Map<string, { nome: string; count: number; volume: number }>();
+  for (const c of clientes) {
+    const u = data.users.find(u => u.id === c.responsavelId);
+    const k = c.responsavelId || '__sem';
+    const cur = porVendedorMap.get(k) || { nome: u?.name || 'Sem responsável', count: 0, volume: 0 };
+    cur.count += 1;
+    cur.volume += c.volumeMensal || 0;
+    porVendedorMap.set(k, cur);
+  }
+  const porVendedor = Array.from(porVendedorMap.values()).sort((a, b) => b.count - a.count);
+
+  const porEstado: [string, number][] = [];
+  for (const c of clientes) {
+    const uf = (c.estado || '—').trim() || '—';
+    const row = porEstado.find(r => r[0] === uf);
+    if (row) row[1] += 1; else porEstado.push([uf, 1]);
+  }
+  porEstado.sort((a, b) => b[1] - a[1]);
+
+  const porMaterial: [string, number][] = [];
+  for (const c of clientes) {
+    for (const m of c.materiais || []) {
+      const row = porMaterial.find(r => r[0] === m);
+      if (row) row[1] += 1; else porMaterial.push([m, 1]);
+    }
+  }
+  porMaterial.sort((a, b) => b[1] - a[1]);
+
+  const maxEstado = Math.max(1, ...porEstado.map(e => e[1]));
+  const maxMaterial = Math.max(1, ...porMaterial.map(m => m[1]));
+
+  const resumo = [
+    { label: 'Clientes', valor: total, icon: Building2, className: 'text-primary' },
+    { label: 'Ativos', valor: ativos, icon: CheckCircle2, className: 'text-chart-3' },
+    { label: 'Em risco', valor: emRisco, icon: AlertCircle, className: 'text-destructive' },
+    { label: 'Inativos', valor: inativos, icon: TrendingDown, className: 'text-muted-foreground' },
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-2">
+        <Building2 className="w-4 h-4 text-primary" />
+        <p className="text-sm font-semibold text-foreground">Carta de Clientes do Escritório</p>
+      </div>
+
+      {/* Resumo */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {resumo.map(r => (
+          <Card key={r.label}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-2xl font-bold text-foreground">{r.valor}</p>
+                  <p className="text-xs text-muted-foreground">{r.label}</p>
+                </div>
+                <r.icon className={cn('w-5 h-5', r.className)} />
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* Volume */}
+      <Card>
+        <CardContent className="p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Package className="w-4 h-4 text-primary" />
+            <p className="text-sm font-medium text-foreground">Volume mensal da base</p>
+          </div>
+          <p className="text-lg font-bold text-foreground">{formatKg(volumeTotal)}</p>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Por vendedor */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Users className="w-4 h-4 text-primary" /> Clientes por responsável
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2.5 pt-0">
+            {porVendedor.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-3">Nenhum cliente vinculado.</p>
+            )}
+            {porVendedor.map(r => (
+              <div key={r.nome} className="flex items-center justify-between gap-3 text-sm">
+                <span className="text-foreground truncate">{r.nome}</span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-muted-foreground">{formatKg(r.volume)}</span>
+                  <span className="font-semibold text-foreground w-6 text-right">{r.count}</span>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Por estado */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-primary" /> Clientes por estado
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 pt-0">
+            {porEstado.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-3">Sem estados cadastrados.</p>
+            )}
+            {porEstado.map(([uf, n]) => (
+              <div key={uf} className="flex items-center gap-3 text-sm">
+                <span className="w-8 shrink-0 font-semibold text-foreground">{uf}</span>
+                <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden">
+                  <div className="h-full bg-primary/70 rounded-full" style={{ width: `${(n / maxEstado) * 100}%` }} />
+                </div>
+                <span className="w-6 text-right text-muted-foreground">{n}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Por material */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Package className="w-4 h-4 text-primary" /> Materiais comprados
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          {porMaterial.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-3">Nenhum material cadastrado.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {porMaterial.map(([m, n]) => (
+                <span
+                  key={m}
+                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary font-medium"
+                  title={`${n} cliente(s)`}
+                >
+                  {m}
+                  <span className="text-primary/60">{n}</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Tabela completa */}
+      <div className="bg-card rounded-xl border border-border overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border bg-muted/40">
+                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Empresa</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Responsável</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Cidade/UF</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Vol./mês</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground hidden sm:table-cell">Último pedido</th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {clientes.map(c => {
+                const si = statusClienteInfo[c.status];
+                const resp = data.users.find(u => u.id === c.responsavelId)?.name.split(' ')[0] || '—';
+                return (
+                  <tr key={c.id} className="hover:bg-muted/30 transition-colors">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-foreground">{c.empresa}</p>
+                      <p className="text-xs text-muted-foreground">{c.comprador || '—'}</p>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground">{resp}</td>
+                    <td className="px-4 py-3 text-muted-foreground">{c.cidade || '—'}/{c.estado}</td>
+                    <td className="px-4 py-3 font-medium text-foreground">{c.volumeMensal ? formatKg(c.volumeMensal) : '—'}</td>
+                    <td className="px-4 py-3 text-muted-foreground hidden sm:table-cell">{c.ultimoPedido || '—'}</td>
+                    <td className="px-4 py-3">
+                      <span className={cn('inline-flex items-center text-xs px-2 py-1 rounded-full font-medium', si.className)}>
+                        {si.label}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {clientes.length === 0 && (
+                <tr><td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                  <Building2 className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                  Nenhum cliente cadastrado
+                </td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Página principal ─────────────────────────────────────────────────────────
 export default function Gestao() {
   const { currentUser, data, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio, forcarResetMes } = useApp();
@@ -3055,7 +3272,8 @@ export default function Gestao() {
   const [financeiroDesbloqueado, setFinanceiroDesbloqueado] = useState(false);
   const [relatoriosGeraisDesbloqueado, setRelatoriosGeraisDesbloqueado] = useState(false);
   const [relatoriosPessoaisDesbloqueado, setRelatoriosPessoaisDesbloqueado] = useState(false);
-  const [relatoriosView, setRelatoriosView] = useState<'menu' | 'gerais' | 'pessoais'>('menu');
+  const [relatoriosClientesDesbloqueado, setRelatoriosClientesDesbloqueado] = useState(false);
+  const [relatoriosView, setRelatoriosView] = useState<'menu' | 'gerais' | 'pessoais' | 'clientes'>('menu');
   const [mesesPublicados, setMesesPublicados] = useState<MesPublicado[]>([]);
   const [mesFinanceiroAberto, setMesFinanceiroAberto] = useState<MesPublicado | null>(null);
   const [financeiroAbaModo, setFinanceiroAbaModo] = useState<'historico' | 'atual'>('historico');
@@ -3303,6 +3521,7 @@ export default function Gestao() {
         if (abaAtiva === 'relatorios' && v !== 'relatorios') {
           setRelatoriosGeraisDesbloqueado(false);
           setRelatoriosPessoaisDesbloqueado(false);
+          setRelatoriosClientesDesbloqueado(false);
           setRelatoriosView('menu');
         }
         setAbaAtiva(v);
@@ -3602,6 +3821,23 @@ export default function Gestao() {
                 onBack={() => setRelatoriosView('menu')}
               />
             )
+          ) : relatoriosView === 'clientes' ? (
+            relatoriosClientesDesbloqueado ? (
+              <div className="space-y-4">
+                <Button variant="ghost" size="sm" onClick={() => setRelatoriosView('menu')} className="gap-1.5 text-muted-foreground">
+                  <ArrowLeft className="w-4 h-4" /> Voltar às categorias
+                </Button>
+                <RelatorioClientes />
+              </div>
+            ) : (
+              <FinanceiroSenha
+                titulo="Relatórios de Clientes"
+                subtitulo="Digite a senha para acessar a carta de clientes do escritório"
+                senha={SENHA_RELATORIOS_CLIENTES}
+                onSuccess={() => setRelatoriosClientesDesbloqueado(true)}
+                onBack={() => setRelatoriosView('menu')}
+              />
+            )
           ) : (
             // Menu de categorias
             <div className="space-y-6">
@@ -3611,7 +3847,7 @@ export default function Gestao() {
                   Escolha uma categoria para visualizar. Cada categoria é protegida por senha.
                 </p>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <Card
                   className="cursor-pointer hover:shadow-md transition-shadow group"
                   onClick={() => setRelatoriosView('gerais')}
@@ -3653,6 +3889,29 @@ export default function Gestao() {
                       Relatórios individuais de cada vendedor, com seus clientes, vendas e remuneração.
                     </p>
                     <div className="flex items-center gap-1.5 text-sm font-medium text-chart-2 mt-4 group-hover:gap-2.5 transition-all">
+                      Acessar <ChevronRight className="w-4 h-4" />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card
+                  className="cursor-pointer hover:shadow-md transition-shadow group"
+                  onClick={() => setRelatoriosView('clientes')}
+                >
+                  <CardContent className="p-6">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="p-3 rounded-xl bg-chart-3/10">
+                        <Building2 className="w-6 h-6 text-chart-3" />
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground bg-muted/50 rounded-full px-2 py-1">
+                        <Lock className="w-3 h-3" /> Protegido
+                      </span>
+                    </div>
+                    <h3 className="text-base font-semibold text-foreground mt-4">Clientes</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Carta completa de clientes do escritório: base ativa, em risco, volume mensal e responsáveis.
+                    </p>
+                    <div className="flex items-center gap-1.5 text-sm font-medium text-chart-3 mt-4 group-hover:gap-2.5 transition-all">
                       Acessar <ChevronRight className="w-4 h-4" />
                     </div>
                   </CardContent>
