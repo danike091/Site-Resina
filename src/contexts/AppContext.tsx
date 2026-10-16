@@ -65,7 +65,7 @@ function dbLeadToApp(row: Record<string, unknown>): Lead {
     dataRetorno: (row.data_retorno as string) || '',
     ultimoContato: (row.ultimo_contato as string) || '',
     responsavelId: (row.vendedor_responsavel as string) || '',
-    status: (row.status as LeadStatus) || 'novo_lead',
+    status: (row.status as LeadStatus) || 'identificado',
     emailEnviado: Boolean(row.email_enviado),
     qualificado: Boolean(row.qualificado),
     vendaFechada: Boolean(row.venda_fechada),
@@ -73,6 +73,7 @@ function dbLeadToApp(row: Record<string, unknown>): Lead {
     marcadoX: Boolean(row.marcado_x),
     motivoMarcacaoX: (row.motivo_marcacao_x as string) || '',
     solto: Boolean(row.solto),
+    tentativasContato: Number(row.tentativas_contato) || 0,
     criadoEm: row.criado_em ? (row.criado_em as string).split('T')[0] : '',
     atualizadoEm: row.atualizado_em ? (row.atualizado_em as string).split('T')[0] : '',
   };
@@ -182,8 +183,8 @@ function dbFeriasToApp(row: Record<string, unknown>): Ferias {
   };
 }
 
-const PIPELINE_VAZIO = { novoLead: 0, identificacao: 0, qualificado: 0, negociacao: 0, negociacaoPerdida: 0, vendasFechadas: 0, clientesNovos: 0 };
-const CONVERSAO_VAZIA = { novoParaIdentificacao: 0, novoParaQualificado: 0, novoParaNegociacao: 0, novoParaVenda: 0, identificacaoParaQualificado: 0, qualificadoParaNegociacao: 0, negociacaoParaVenda: 0, taxaPerda: 0 };
+const PIPELINE_VAZIO = { identificado: 0, aLigar: 0, tentativaContato: 0, emContato: 0, informacoesRegistradas: 0, vendasFechadas: 0, clientesNovos: 0 };
+const CONVERSAO_VAZIA = { identificadoParaALigar: 0, aLigarParaTentativa: 0, tentativaParaEmContato: 0, emContatoParaInformacoes: 0, informacoesParaVenda: 0 };
 const METAS_VAZIAS = { metaReais: 0, metaKg: 0, metaVisitas: 0, metaLeads: 0, realizadoReais: 0, realizadoKg: 0, realizadoVisitas: 0, realizadoLeads: 0 };
 
 function dbRelatorioToApp(row: Record<string, unknown>): Relatorio {
@@ -548,6 +549,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       marcado_x: lead.marcadoX ?? false,
       motivo_marcacao_x: lead.motivoMarcacaoX || null,
       solto: lead.solto ?? false,
+      tentativas_contato: lead.tentativasContato ?? 0,
     }).select().single();
     if (error) { console.error('Erro addLead:', error); toast.error('Erro ao criar lead: ' + error.message); return null; }
     const novoLead = dbLeadToApp(row as Record<string, unknown>);
@@ -590,6 +592,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (lead.marcadoX !== undefined)       update.marcado_x = lead.marcadoX;
     if (lead.motivoMarcacaoX !== undefined) update.motivo_marcacao_x = lead.motivoMarcacaoX || null;
     if (lead.solto !== undefined)          update.solto = lead.solto;
+    if (lead.tentativasContato !== undefined) update.tentativas_contato = lead.tentativasContato;
 
     // Se mudou de status, registrar no histórico ANTES de atualizar localmente
     if (lead.status !== undefined) {
@@ -748,17 +751,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (error) { toast.error('Erro ao registrar venda'); return; }
     setData(d => ({ ...d, vendas: [dbVendaToApp(row as Record<string, unknown>), ...d.vendas] }));
 
-    // 4. Se o leadId foi informado e o lead estava em negociação, mover para qualificado com troféu
+    // 4. Se o leadId foi informado e o lead já estava em contato/informações, marcar venda fechada
     if (venda.leadId) {
-      const leadNeg = data.leads.find(l => l.id === venda.leadId && l.status === 'negociacao');
+      const leadNeg = data.leads.find(l => l.id === venda.leadId && (l.status === 'em_contato' || l.status === 'informacoes_registradas'));
       if (leadNeg) {
-        await supabase.from('leads').update({ status: 'qualificado', qualificado: true, venda_fechada: true }).eq('id', venda.leadId);
+        await supabase.from('leads').update({ status: 'informacoes_registradas', qualificado: true, venda_fechada: true }).eq('id', venda.leadId);
         const hoje = new Date().toISOString().split('T')[0];
         setData(d => ({
           ...d,
           leads: d.leads.map(l =>
             l.id === venda.leadId
-              ? { ...l, status: 'qualificado' as LeadStatus, qualificado: true, vendaFechada: true, atualizadoEm: hoje }
+              ? { ...l, status: 'informacoes_registradas' as LeadStatus, qualificado: true, vendaFechada: true, atualizadoEm: hoje }
               : l
           ),
         }));
@@ -980,21 +983,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     // Contagem de entradas em cada coluna (baseada em movimentações)
     const countStatus = (s: string) => hist.filter(h => h.status_para === s).length;
-    const novoLeadCount    = countStatus('novo_lead');
-    const identificacaoCount = countStatus('identificacao');
-    const qualificadoCount = countStatus('qualificado');
-    const negociacaoCount  = countStatus('negociacao');
-    const perdaCount       = countStatus('negociacao_perdida');
+    const identificadoCount      = countStatus('identificado');
+    const aLigarCount            = countStatus('a_ligar');
+    const tentativaContatoCount  = countStatus('tentativa_contato');
+    const emContatoCount         = countStatus('em_contato');
+    const informacoesCount       = countStatus('informacoes_registradas');
     const vendasFechadasCount = vendasMes.length;
     const clientesNovosCount = data.clientes.filter(c => isDoMes(c.criadoEm, mes, ano)).length;
 
     // ── Pipeline ────────────────────────────────────────────────────────────
     const pipeline: Relatorio['pipeline'] = {
-      novoLead: novoLeadCount,
-      identificacao: identificacaoCount,
-      qualificado: qualificadoCount,
-      negociacao: negociacaoCount,
-      negociacaoPerdida: perdaCount,
+      identificado: identificadoCount,
+      aLigar: aLigarCount,
+      tentativaContato: tentativaContatoCount,
+      emContato: emContatoCount,
+      informacoesRegistradas: informacoesCount,
       vendasFechadas: vendasFechadasCount,
       clientesNovos: clientesNovosCount,
     };
@@ -1002,14 +1005,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // ── Conversão ──────────────────────────────────────────────────────────
     const pct = (num: number, den: number) => den > 0 ? Math.round((num / den) * 1000) / 10 : 0;
     const conversao: Relatorio['conversao'] = {
-      novoParaIdentificacao: pct(identificacaoCount, novoLeadCount),
-      novoParaQualificado:   pct(qualificadoCount, novoLeadCount),
-      novoParaNegociacao:    pct(negociacaoCount, novoLeadCount),
-      novoParaVenda:         pct(vendasFechadasCount, novoLeadCount),
-      identificacaoParaQualificado: pct(qualificadoCount, identificacaoCount),
-      qualificadoParaNegociacao:    pct(negociacaoCount, qualificadoCount),
-      negociacaoParaVenda:          pct(vendasFechadasCount, negociacaoCount),
-      taxaPerda:                    pct(perdaCount, negociacaoCount),
+      identificadoParaALigar: pct(aLigarCount, identificadoCount),
+      aLigarParaTentativa:    pct(tentativaContatoCount, aLigarCount),
+      tentativaParaEmContato: pct(emContatoCount, tentativaContatoCount),
+      emContatoParaInformacoes: pct(informacoesCount, emContatoCount),
+      informacoesParaVenda:   pct(vendasFechadasCount, informacoesCount),
     };
 
     // ── Metas do escritório para o mês ──────────────────────────────────────
@@ -1037,14 +1037,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         leads: histVend.filter(h => h.status_de === null).length,
         clientes: data.clientes.filter(c => c.responsavelId === u.id && isDoMes(c.criadoEm, mes, ano)).length,
         visitas: data.visitas.filter(v => v.responsavelId === u.id && isDoMes(v.data, mes, ano)).length,
-        novoLead:          histVend.filter(h => h.status_para === 'novo_lead').length,
-        identificacao:     histVend.filter(h => h.status_para === 'identificacao').length,
-        qualificado:       histVend.filter(h => h.status_para === 'qualificado').length,
-        negociacao:        histVend.filter(h => h.status_para === 'negociacao').length,
-        negociacaoPerdida: histVend.filter(h => h.status_para === 'negociacao_perdida').length,
+        identificado:          histVend.filter(h => h.status_para === 'identificado').length,
+        aLigar:                histVend.filter(h => h.status_para === 'a_ligar').length,
+        tentativaContato:      histVend.filter(h => h.status_para === 'tentativa_contato').length,
+        emContato:             histVend.filter(h => h.status_para === 'em_contato').length,
+        informacoesRegistradas: histVend.filter(h => h.status_para === 'informacoes_registradas').length,
         vendasFechadas:    vendasMes.filter(v => v.vendedorId === u.id).length,
       };
-    }).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0 || u.novoLead > 0);
+    }).filter(u => u.reais > 0 || u.leads > 0 || u.visitas > 0 || u.identificado > 0);
 
     // ── Metas por vendedor ──────────────────────────────────────────────────
     const metasPorVendedor: RelatorioMetaVendedor[] = data.users
@@ -1056,9 +1056,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const realizadoReais = vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.valorTotal, 0);
         const realizadoKg = vendasMes.filter(v => v.vendedorId === u.id).reduce((s, v) => s + v.totalKg, 0);
         const realizadoClientes = data.clientes.filter(c => c.responsavelId === u.id && isDoMes(c.criadoEm, mes, ano)).length;
-        const realizadoLeads = histVend.filter(h => h.status_para === 'qualificado').length;
+        const realizadoLeads = histVend.filter(h => h.status_para === 'informacoes_registradas').length;
         const realizadoVisitas = data.visitas.filter(v => v.responsavelId === u.id && isDoMes(v.data, mes, ano) && v.realizada).length;
-        const realizadoCotacoes = data.leads.filter(l => l.responsavelId === u.id && l.status === 'negociacao').length;
+        const realizadoCotacoes = data.leads.filter(l => l.responsavelId === u.id && l.status === 'informacoes_registradas').length;
 
         return {
           userId: u.id,

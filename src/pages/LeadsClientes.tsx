@@ -19,12 +19,12 @@ import {
 import { cn } from '@/lib/utils';
 
 // ─── Estágios visuais (só badge discreta no card, sem contadores) ─────────────
-type ClienteEstagio = 'identificacao' | 'qualificado' | 'negociacao' | 'ativo';
+type ClienteEstagio = 'identificado' | 'em_contato' | 'informacoes_registradas' | 'ativo';
 
 const statusInfo: Record<ClienteEstagio, { label: string; className: string }> = {
-  identificacao: { label: 'Em identificação', className: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300' },
-  qualificado: { label: 'Qualificado', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' },
-  negociacao: { label: 'Em negociação', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' },
+  identificado: { label: 'Identificado', className: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300' },
+  em_contato: { label: 'Em contato', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' },
+  informacoes_registradas: { label: 'Informações registradas', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' },
   ativo: { label: 'Cliente ativo', className: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300' },
 };
 
@@ -35,9 +35,9 @@ function formatKg(v: number) {
 
 function estagioDoCliente(lead: Lead): ClienteEstagio {
   if (lead.vendaFechada) return 'ativo';
-  if (lead.status === 'negociacao') return 'negociacao';
-  if (lead.status === 'identificacao') return 'identificacao';
-  return 'qualificado';
+  if (lead.status === 'em_contato') return 'em_contato';
+  if (lead.status === 'informacoes_registradas') return 'informacoes_registradas';
+  return 'identificado';
 }
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
@@ -142,7 +142,7 @@ function LeadForm({ open, onOpenChange, editando, onSalvo }: LeadFormProps) {
           proximaAcao: '',
           dataRetorno: '',
           responsavelId: currentUser?.id || '',
-          status: 'identificacao',
+          status: 'identificado',
           emailEnviado: false,
           qualificado: false,
           vendaFechada: false,
@@ -150,6 +150,7 @@ function LeadForm({ open, onOpenChange, editando, onSalvo }: LeadFormProps) {
           marcadoX: false,
           motivoMarcacaoX: '',
           solto: false,
+          tentativasContato: 0,
         });
         toast.success('Lead adicionado com sucesso!');
       }
@@ -280,7 +281,7 @@ export default function LeadsClientes() {
     return data.leads
       .filter(l => l.responsavelId === me)
       .filter(l => !l.marcadoX && !l.solto)
-      .filter(l => l.status === 'identificacao' || l.qualificado === true || l.status === 'negociacao' || l.vendaFechada === true)
+      .filter(l => l.status === 'identificado' || l.status === 'a_ligar' || l.status === 'tentativa_contato' || l.status === 'em_contato' || l.status === 'informacoes_registradas' || l.qualificado === true || l.vendaFechada === true)
       .filter(l => !search.trim() || l.empresa.toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => (a.atualizadoEm < b.atualizadoEm ? 1 : -1));
   }, [data.leads, me, search]);

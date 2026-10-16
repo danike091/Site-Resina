@@ -666,8 +666,8 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
         </CardContent>
       </Card>
 
-      {/* ─── Movimentação do Funil — oculto para maio/2026 (sistema implantado no final do mês) ─── */}
-      {rel.pipeline && (rel.pipeline.novoLead > 0 || rel.pipeline.vendasFechadas > 0) && !(rel.mes === 5 && rel.ano === 2026) && (
+      {/* ─── Movimentação do Funil — oculto para meses anteriores à implantação do novo funil ─── */}
+      {rel.pipeline && (rel.pipeline.identificado > 0 || rel.pipeline.vendasFechadas > 0) && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-primary" />
@@ -676,13 +676,13 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
-              { label: 'Novo Lead',        value: rel.pipeline.novoLead,         color: 'bg-blue-500/10 text-blue-600 border-blue-200 dark:border-blue-800' },
-              { label: 'Identificação',    value: rel.pipeline.identificacao,     color: 'bg-yellow-500/10 text-yellow-600 border-yellow-200 dark:border-yellow-800' },
-              { label: 'Qualificado',      value: rel.pipeline.qualificado,       color: 'bg-green-500/10 text-green-600 border-green-200 dark:border-green-800' },
-              { label: 'Negociação',       value: rel.pipeline.negociacao,        color: 'bg-orange-500/10 text-orange-600 border-orange-200 dark:border-orange-800' },
-              { label: 'Neg. Perdida',     value: rel.pipeline.negociacaoPerdida, color: 'bg-red-500/10 text-red-600 border-red-200 dark:border-red-800' },
-              { label: 'Vendas Fechadas',  value: rel.pipeline.vendasFechadas,    color: 'bg-emerald-500/10 text-emerald-700 border-emerald-200 dark:border-emerald-800' },
-              { label: 'Clientes Novos',   value: rel.pipeline.clientesNovos,     color: 'bg-primary/10 text-primary border-primary/20' },
+              { label: 'Identificado',            value: rel.pipeline.identificado,           color: 'bg-blue-500/10 text-blue-600 border-blue-200 dark:border-blue-800' },
+              { label: 'A ligar',                  value: rel.pipeline.aLigar,                 color: 'bg-cyan-500/10 text-cyan-600 border-cyan-200 dark:border-cyan-800' },
+              { label: 'Tentativa de contato',    value: rel.pipeline.tentativaContato,        color: 'bg-amber-500/10 text-amber-600 border-amber-200 dark:border-amber-800' },
+              { label: 'Em contato',              value: rel.pipeline.emContato,               color: 'bg-violet-500/10 text-violet-600 border-violet-200 dark:border-violet-800' },
+              { label: 'Informações registradas', value: rel.pipeline.informacoesRegistradas, color: 'bg-yellow-500/10 text-yellow-600 border-yellow-200 dark:border-yellow-800' },
+              { label: 'Vendas Fechadas',         value: rel.pipeline.vendasFechadas,         color: 'bg-emerald-500/10 text-emerald-700 border-emerald-200 dark:border-emerald-800' },
+              { label: 'Clientes Novos',          value: rel.pipeline.clientesNovos,           color: 'bg-primary/10 text-primary border-primary/20' },
             ].map(item => (
               <Card key={item.label} className={`border ${item.color.split(' ').find(c => c.startsWith('border-'))}`}>
                 <CardContent className="p-3">
@@ -694,17 +694,18 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
           </div>
 
           {/* Funil visual */}
-          {rel.pipeline.novoLead > 0 && (
+          {rel.pipeline.identificado > 0 && (
             <Card>
               <CardContent className="pt-4 pb-4 space-y-2">
                 {[
-                  { label: 'Novo Lead',       value: rel.pipeline.novoLead,         color: 'bg-blue-500' },
-                  { label: 'Identificação',   value: rel.pipeline.identificacao,     color: 'bg-yellow-400' },
-                  { label: 'Qualificado',     value: rel.pipeline.qualificado,       color: 'bg-green-500' },
-                  { label: 'Negociação',      value: rel.pipeline.negociacao,        color: 'bg-orange-500' },
-                  { label: 'Vendas Fechadas', value: rel.pipeline.vendasFechadas,    color: 'bg-emerald-600' },
+                  { label: 'Identificado',            value: rel.pipeline.identificado,           color: 'bg-blue-500' },
+                  { label: 'A ligar',                  value: rel.pipeline.aLigar,                 color: 'bg-cyan-400' },
+                  { label: 'Tentativa de contato',    value: rel.pipeline.tentativaContato,        color: 'bg-amber-500' },
+                  { label: 'Em contato',              value: rel.pipeline.emContato,               color: 'bg-violet-500' },
+                  { label: 'Informações registradas', value: rel.pipeline.informacoesRegistradas, color: 'bg-yellow-500' },
+                  { label: 'Vendas Fechadas',         value: rel.pipeline.vendasFechadas,         color: 'bg-emerald-600' },
                 ].map(item => {
-                  const pct = rel.pipeline.novoLead > 0 ? Math.max(4, (item.value / rel.pipeline.novoLead) * 100) : 4;
+                  const pct = rel.pipeline.identificado > 0 ? Math.max(4, (item.value / rel.pipeline.identificado) * 100) : 4;
                   return (
                     <div key={item.label} className="flex items-center gap-3">
                       <span className="text-xs text-muted-foreground w-28 shrink-0">{item.label}</span>
@@ -717,7 +718,7 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
                         </div>
                       </div>
                       <span className="text-xs text-muted-foreground w-10 text-right shrink-0">
-                        {rel.pipeline.novoLead > 0 ? `${Math.round((item.value / rel.pipeline.novoLead) * 100)}%` : '—'}
+                        {rel.pipeline.identificado > 0 ? `${Math.round((item.value / rel.pipeline.identificado) * 100)}%` : '—'}
                       </span>
                     </div>
                   );
@@ -728,8 +729,8 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
         </div>
       )}
 
-      {/* ─── Conversão — oculto para maio/2026 ─── */}
-      {rel.conversao && rel.pipeline?.novoLead > 0 && !(rel.mes === 5 && rel.ano === 2026) && (
+      {/* ─── Conversão ─── */}
+      {rel.conversao && rel.pipeline?.identificado > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-primary" />
@@ -739,11 +740,11 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
             <CardContent className="pt-4 pb-4">
               <div className="space-y-1">
                 {[
-                  { label: 'Novo Lead → Identificação',   pct: rel.conversao.novoParaIdentificacao,          danger: false },
-                  { label: 'Identificação → Qualificado', pct: rel.conversao.identificacaoParaQualificado,   danger: false },
-                  { label: 'Qualificado → Negociação',    pct: rel.conversao.qualificadoParaNegociacao,      danger: false },
-                  { label: 'Negociação → Venda',          pct: rel.conversao.negociacaoParaVenda,            danger: false },
-                  { label: 'Negociação → Perda',          pct: rel.conversao.taxaPerda,                      danger: true  },
+                  { label: 'Identificado → A ligar',              pct: rel.conversao.identificadoParaALigar,  danger: false },
+                  { label: 'A ligar → Tentativa de contato',      pct: rel.conversao.aLigarParaTentativa,    danger: false },
+                  { label: 'Tentativa → Em contato',              pct: rel.conversao.tentativaParaEmContato, danger: false },
+                  { label: 'Em contato → Informações registradas', pct: rel.conversao.emContatoParaInformacoes, danger: false },
+                  { label: 'Informações registradas → Venda',     pct: rel.conversao.informacoesParaVenda,   danger: false },
                 ].map(item => (
                   <div key={item.label} className="flex items-center gap-3 py-1.5">
                     <span className="text-sm text-muted-foreground flex-1 min-w-0 truncate">{item.label}</span>
@@ -870,8 +871,8 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
         </div>
       )}
 
-      {/* ─── Produtividade por Vendedor — oculto para maio/2026 ─── */}
-      {rel.vendedores.length > 0 && rel.vendedores.some(v => v.novoLead > 0 || v.negociacao > 0) && !(rel.mes === 5 && rel.ano === 2026) && (
+      {/* ─── Produtividade por Vendedor ─── */}
+      {rel.vendedores.length > 0 && rel.vendedores.some(v => v.identificado > 0 || v.vendasFechadas > 0) && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-primary" />
@@ -886,11 +887,11 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
                   <thead>
                     <tr className="border-b border-border">
                       <th className="text-left px-4 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">Vendedor</th>
-                      <th className="text-center px-3 py-3 text-xs font-semibold text-blue-600 uppercase tracking-wide">Novo Lead</th>
-                      <th className="text-center px-3 py-3 text-xs font-semibold text-yellow-600 uppercase tracking-wide hidden sm:table-cell">Identificação</th>
-                      <th className="text-center px-3 py-3 text-xs font-semibold text-green-600 uppercase tracking-wide">Qualificado</th>
-                      <th className="text-center px-3 py-3 text-xs font-semibold text-orange-600 uppercase tracking-wide">Negociação</th>
-                      <th className="text-center px-3 py-3 text-xs font-semibold text-red-500 uppercase tracking-wide hidden md:table-cell">Perdas</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-blue-600 uppercase tracking-wide">Identificado</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-cyan-600 uppercase tracking-wide hidden sm:table-cell">A ligar</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-amber-600 uppercase tracking-wide hidden md:table-cell">Tentativas</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-violet-600 uppercase tracking-wide hidden md:table-cell">Em contato</th>
+                      <th className="text-center px-3 py-3 text-xs font-semibold text-yellow-600 uppercase tracking-wide">Informações</th>
                       <th className="text-center px-3 py-3 text-xs font-semibold text-emerald-700 uppercase tracking-wide">Vendas</th>
                       <th className="text-center px-3 py-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide hidden sm:table-cell">Visitas</th>
                     </tr>
@@ -906,11 +907,11 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
                             <span className="font-medium text-foreground text-xs">{v.nome.split(' ')[0]}</span>
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-center text-blue-600 font-semibold">{v.novoLead ?? 0}</td>
-                        <td className="px-3 py-3 text-center text-yellow-600 font-semibold hidden sm:table-cell">{v.identificacao ?? 0}</td>
-                        <td className="px-3 py-3 text-center text-green-600 font-semibold">{v.qualificado ?? 0}</td>
-                        <td className="px-3 py-3 text-center text-orange-600 font-semibold">{v.negociacao ?? 0}</td>
-                        <td className="px-3 py-3 text-center text-red-500 font-semibold hidden md:table-cell">{v.negociacaoPerdida ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-blue-600 font-semibold">{v.identificado ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-cyan-600 font-semibold hidden sm:table-cell">{v.aLigar ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-amber-600 font-semibold hidden md:table-cell">{v.tentativaContato ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-violet-600 font-semibold hidden md:table-cell">{v.emContato ?? 0}</td>
+                        <td className="px-3 py-3 text-center text-yellow-600 font-semibold">{v.informacoesRegistradas ?? 0}</td>
                         <td className="px-3 py-3 text-center text-emerald-700 font-semibold">{v.vendasFechadas ?? 0}</td>
                         <td className="px-3 py-3 text-center text-muted-foreground hidden sm:table-cell">{v.visitas}</td>
                       </tr>
@@ -923,21 +924,21 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
 
           {/* Cards de taxas de conversão individuais */}
           <div className="space-y-3">
-            {rel.vendedores.filter((v: RelatorioVendedor) => (v.novoLead ?? 0) > 0).map((v: RelatorioVendedor) => {
+            {rel.vendedores.filter((v: RelatorioVendedor) => (v.identificado ?? 0) > 0).map((v: RelatorioVendedor) => {
               const pctV = (n: number, d: number) => d > 0 ? Math.round((n / d) * 1000) / 10 : 0;
-              const nl  = v.novoLead        ?? 0;
-              const id  = v.identificacao   ?? 0;
-              const ql  = v.qualificado     ?? 0;
-              const ng  = v.negociacao      ?? 0;
-              const pd  = v.negociacaoPerdida ?? 0;
-              const vd  = v.vendasFechadas  ?? 0;
+              const idt = v.identificado          ?? 0;
+              const al  = v.aLigar                  ?? 0;
+              const te  = v.tentativaContato        ?? 0;
+              const ec  = v.emContato               ?? 0;
+              const in  = v.informacoesRegistradas  ?? 0;
+              const vd  = v.vendasFechadas          ?? 0;
 
               const taxas = [
-                { label: 'Novo Lead → Identificação',   valor: pctV(id, nl),  cor: 'text-blue-600',    bg: 'bg-blue-500/10',    danger: false },
-                { label: 'Identificação → Qualificado', valor: pctV(ql, id),  cor: 'text-yellow-600',  bg: 'bg-yellow-500/10',  danger: false },
-                { label: 'Qualificado → Negociação',    valor: pctV(ng, ql),  cor: 'text-orange-600',  bg: 'bg-orange-500/10',  danger: false },
-                { label: 'Negociação → Venda',          valor: pctV(vd, ng),  cor: 'text-emerald-700', bg: 'bg-emerald-500/10', danger: false },
-                { label: 'Negociação → Perda',          valor: pctV(pd, ng),  cor: 'text-red-500',     bg: 'bg-red-500/10',     danger: true  },
+                { label: 'Identificado → A ligar',              valor: pctV(al, idt), cor: 'text-cyan-600',    bg: 'bg-cyan-500/10',    danger: false },
+                { label: 'A ligar → Tentativa',                 valor: pctV(te, al),  cor: 'text-amber-600',  bg: 'bg-amber-500/10',  danger: false },
+                { label: 'Tentativa → Em contato',              valor: pctV(ec, te),  cor: 'text-violet-600', bg: 'bg-violet-500/10', danger: false },
+                { label: 'Em contato → Informações',            valor: pctV(in, ec),  cor: 'text-yellow-600', bg: 'bg-yellow-500/10', danger: false },
+                { label: 'Informações → Venda',                  valor: pctV(vd, in),  cor: 'text-emerald-700', bg: 'bg-emerald-500/10', danger: false },
               ];
 
               const user = data.users.find(u => u.id === v.userId);
@@ -953,7 +954,7 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
                         }
                       </div>
                       Taxas de Conversão — {v.nome}
-                      <span className="ml-auto text-muted-foreground font-normal">{nl} leads · {vd} vendas</span>
+                      <span className="ml-auto text-muted-foreground font-normal">{idt} leads · {vd} vendas</span>
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="pb-4 px-4">
@@ -2627,10 +2628,10 @@ function DesempenhoTab() {
     ? data.vendas.filter(v => v.vendedorId === perfilUserId && vendaDoMes(v.dataEmissao, mesNum, anoNum))
     : [];
 
-  // Leads do vendedor que ele já qualificou (qualificado=true ou status=qualificado)
+  // Leads do vendedor que ele já qualificou (qualificado=true ou status=informacoes_registradas)
   const leadsQualificados = perfilUserId
     ? data.leads.filter(l =>
-        l.responsavelId === perfilUserId && (l.qualificado || l.status === 'qualificado')
+        l.responsavelId === perfilUserId && (l.qualificado || l.status === 'informacoes_registradas')
       )
     : [];
 
@@ -3039,11 +3040,11 @@ function DesempenhoTab() {
 
 function labelStatusLeadPerfil(s: LeadStatus): string {
   const mapa: Record<LeadStatus, string> = {
-    novo_lead: 'Novo Lead',
-    identificacao: 'Identificação',
-    qualificado: 'Qualificado',
-    negociacao: 'Negociação',
-    negociacao_perdida: 'Negociação Perdida',
+    identificado: 'Identificado',
+    a_ligar: 'A ligar',
+    tentativa_contato: 'Tentativa de contato',
+    em_contato: 'Em contato',
+    informacoes_registradas: 'Informações registradas',
   };
   return mapa[s] || s;
 }
@@ -3246,8 +3247,8 @@ export default function Gestao() {
     const meta = data.metas.find(m => m.userId === v.id && m.month === MONTH && m.year === YEAR);
     const leads = data.leads.filter(l => l.responsavelId === v.id).length;
     const clientes = data.clientes.filter(c => c.responsavelId === v.id).length;
-    const visitas = data.leads.filter(l => l.responsavelId === v.id && l.status === 'negociacao').length;
-    const cotacoes = data.leads.filter(l => l.responsavelId === v.id && l.status === 'negociacao').length;
+    const visitas = data.leads.filter(l => l.responsavelId === v.id && l.status === 'em_contato').length;
+    const cotacoes = data.leads.filter(l => l.responsavelId === v.id && l.status === 'informacoes_registradas').length;
     const pct = meta ? Math.min(100, Math.round((reais / meta.metaReais) * 100)) : 0;
     return { user: v, reais, kg, meta, leads, clientes, visitas, cotacoes, pct };
   });
@@ -3361,7 +3362,7 @@ export default function Gestao() {
             <Card>
               <CardContent className="p-4">
                 <p className="text-xs text-muted-foreground">Leads Ativos</p>
-                <p className="text-xl font-bold text-foreground mt-1">{data.leads.filter(l => l.status !== 'negociacao_perdida').length}</p>
+                <p className="text-xl font-bold text-foreground mt-1">{data.leads.filter(l => !l.marcadoX).length}</p>
               </CardContent>
             </Card>
             <Card>

@@ -200,10 +200,8 @@ export default function Vendas() {
     }));
   };
 
-  const STATUS_VENDA: string[] = ['qualificado', 'negociacao', 'negociacao_perdida'];
-
   const leadsDisponiveis = data.leads.filter(l =>
-    STATUS_VENDA.includes(l.status) &&
+    (l.qualificado || l.vendaFechada || l.status === 'em_contato' || l.status === 'informacoes_registradas') &&
     (isAdmin ? true : l.responsavelId === currentUser?.id)
   );
 

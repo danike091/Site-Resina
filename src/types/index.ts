@@ -32,11 +32,11 @@ export interface MetaEscritorio {
 }
 
 export type LeadStatus =
-  | 'novo_lead'
-  | 'identificacao'
-  | 'qualificado'
-  | 'negociacao'
-  | 'negociacao_perdida';
+  | 'identificado'
+  | 'a_ligar'
+  | 'tentativa_contato'
+  | 'em_contato'
+  | 'informacoes_registradas';
 
 export type Material =
   | 'LINEAR'
@@ -80,6 +80,7 @@ export interface Lead {
   marcadoX: boolean;
   motivoMarcacaoX: string;
   solto: boolean;
+  tentativasContato: number;
   criadoEm: string;
   atualizadoEm: string;
 }
@@ -154,11 +155,11 @@ export interface RelatorioVendedor {
   clientes: number;
   visitas: number;
   // dados do pipeline por vendedor
-  novoLead: number;
-  identificacao: number;
-  qualificado: number;
-  negociacao: number;
-  negociacaoPerdida: number;
+  identificado: number;
+  aLigar: number;
+  tentativaContato: number;
+  emContato: number;
+  informacoesRegistradas: number;
   vendasFechadas: number;
 }
 
@@ -170,24 +171,21 @@ export interface RelatorioTopCliente {
 }
 
 export interface RelatorioPipeline {
-  novoLead: number;
-  identificacao: number;
-  qualificado: number;
-  negociacao: number;
-  negociacaoPerdida: number;
+  identificado: number;
+  aLigar: number;
+  tentativaContato: number;
+  emContato: number;
+  informacoesRegistradas: number;
   vendasFechadas: number;
   clientesNovos: number;
 }
 
 export interface RelatorioConversao {
-  novoParaIdentificacao: number;
-  novoParaQualificado: number;
-  novoParaNegociacao: number;
-  novoParaVenda: number;
-  identificacaoParaQualificado: number;
-  qualificadoParaNegociacao: number;
-  negociacaoParaVenda: number;
-  taxaPerda: number;
+  identificadoParaALigar: number;
+  aLigarParaTentativa: number;
+  tentativaParaEmContato: number;
+  emContatoParaInformacoes: number;
+  informacoesParaVenda: number;
 }
 
 export interface RelatorioMetas {

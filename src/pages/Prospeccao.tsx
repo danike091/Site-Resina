@@ -77,11 +77,11 @@ const labelStatusProspecacao = (s: string | null): string => {
 
 const labelStatusLead = (s: LeadStatus): string => {
   const mapa: Record<LeadStatus, string> = {
-    novo_lead: 'Novo Lead',
-    identificacao: 'Identificação',
-    qualificado: 'Qualificado',
-    negociacao: 'Negociação',
-    negociacao_perdida: 'Negociação Perdida',
+    identificado: 'Identificado',
+    a_ligar: 'A ligar',
+    tentativa_contato: 'Tentativa de contato',
+    em_contato: 'Em contato',
+    informacoes_registradas: 'Informações registradas',
   };
   return mapa[s] || s;
 };

@@ -16,7 +16,7 @@ import {
   Filter, X, Search, AlertTriangle,
   ShieldCheck, CheckCircle2, XCircle,
   ArrowLeftRight, CheckSquare, Square, Eye, EyeOff, ChevronRight,
-  Loader2, ShieldBan, Award, Unlink,
+  Loader2, ShieldBan, PhoneCall, Unlink,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -52,50 +52,48 @@ function camposFaltandoQualificado(lead: Lead): string[] {
 // ─── Colunas ──────────────────────────────────────────────────────────────────
 
 interface ColumnDef {
-  id: LeadStatus | 'ativo';
+  id: LeadStatus;
   label: string;
   color: string;
   bodyColor: string;
   desc: string;
-  isAtivos?: boolean;
 }
 
 const COLUMNS: ColumnDef[] = [
   {
-    id: 'identificacao',
-    label: 'Identificação',
+    id: 'identificado',
+    label: 'Identificado',
     color: 'bg-blue-200 dark:bg-blue-900',
     bodyColor: 'bg-blue-50 dark:bg-blue-950',
-    desc: 'Comprador identificado com telefone ou e-mail',
+    desc: 'Empresa e comprador mapeados',
   },
   {
-    id: 'qualificado',
-    label: 'Qualificado',
-    color: 'bg-emerald-200 dark:bg-emerald-900',
-    bodyColor: 'bg-emerald-50 dark:bg-emerald-950',
-    desc: 'Todos os dados comerciais registrados',
+    id: 'a_ligar',
+    label: 'A ligar',
+    color: 'bg-cyan-200 dark:bg-cyan-900',
+    bodyColor: 'bg-cyan-50 dark:bg-cyan-950',
+    desc: 'Pronto para o primeiro contato',
   },
   {
-    id: 'ativo',
-    label: 'Ativos',
-    color: 'bg-violet-300 dark:bg-violet-800',
-    bodyColor: 'bg-violet-100 dark:bg-violet-950/60',
-    desc: 'Arraste qualquer lead para cá',
-    isAtivos: true,
-  },
-  {
-    id: 'negociacao',
-    label: 'Negociação',
+    id: 'tentativa_contato',
+    label: 'Tentativa de contato',
     color: 'bg-amber-200 dark:bg-amber-900',
     bodyColor: 'bg-amber-50 dark:bg-amber-950',
-    desc: 'Cotação enviada ou preço em discussão',
+    desc: 'Ligou e não conseguiu falar — controla quantas tentativas já foram feitas',
   },
   {
-    id: 'negociacao_perdida',
-    label: 'Negociação Perdida',
-    color: 'bg-red-200 dark:bg-red-900',
-    bodyColor: 'bg-red-50 dark:bg-red-950',
-    desc: 'Volta para Qualificado automaticamente após 3 dias',
+    id: 'em_contato',
+    label: 'Em contato',
+    color: 'bg-violet-200 dark:bg-violet-900',
+    bodyColor: 'bg-violet-50 dark:bg-violet-950',
+    desc: 'Conversou, mas ainda está levantando informações',
+  },
+  {
+    id: 'informacoes_registradas',
+    label: 'Informações registradas',
+    color: 'bg-yellow-200 dark:bg-yellow-900',
+    bodyColor: 'bg-yellow-50 dark:bg-yellow-950',
+    desc: 'Dados coletados (porte, volume, fornecedor atual, necessidade etc.)',
   },
 ];
 
@@ -107,13 +105,14 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
   cnpj: '',
   condicaoPagamento: '', materiais: [], volumeEstimado: 0, clienteNovo: true,
   analiseCredito: 'nao', observacoes: '', ultimoContato: '', proximaAcao: '',
-  dataRetorno: '', responsavelId: '', status: 'identificacao', emailEnviado: false,
+  dataRetorno: '', responsavelId: '', status: 'identificado', emailEnviado: false,
   qualificado: false,
   vendaFechada: false,
   motivoPerda: '',
   marcadoX: false,
   motivoMarcacaoX: '',
   solto: false,
+  tentativasContato: 0,
 };
 
 // ─── Componente principal ────────────────────────────────────────────────────
@@ -146,11 +145,6 @@ export default function Leads() {
   const [camposFaltando, setCamposFaltando] = useState<string[]>([]);
   const [leadBloqueado, setLeadBloqueado] = useState<Lead | null>(null);
   const [tituloBloqueio, setTituloBloqueio] = useState('');
-
-  // Modal motivo da perda
-  const [motivoPerdaOpen, setMotivoPerdaOpen] = useState(false);
-  const [leadPerda, setLeadPerda] = useState<Lead | null>(null);
-  const [textoMotivo, setTextoMotivo] = useState('');
 
   // ── Modo de transferência de leads ──────────────────────────────────────────
   const [transferMode, setTransferMode] = useState(false);
@@ -195,23 +189,6 @@ export default function Leads() {
     });
     return set;
   })();
-
-  // ── Retorno automático de negociação_perdida → qualificado após 3 dias ──────
-  useEffect(() => {
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-
-    data.leads.forEach(lead => {
-      if (lead.status !== 'negociacao_perdida') return;
-      if (!lead.atualizadoEm) return;
-      const partes = lead.atualizadoEm.split('T')[0].split('-').map(Number);
-      const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
-      const dias = Math.floor((hoje.getTime() - atualizadoEm.getTime()) / (1000 * 60 * 60 * 24));
-      if (dias >= 3) {
-        updateLead(lead.id, { status: 'qualificado' });
-      }
-    });
-  }, []);
 
   // ── Veio do quadro de Prospecção? Abre o formulário já preenchido ──────────
   useEffect(() => {
@@ -469,59 +446,34 @@ export default function Leads() {
 
   const handleDragStart = (id: string) => setDragId(id);
 
-  const handleDropById = (id: string, status: LeadStatus | 'ativo') => {
+  const handleDropById = (id: string, status: LeadStatus) => {
     const lead = data.leads.find(l => l.id === id);
     if (!lead) return;
 
-    // Ativos: coluna manual — qualquer lead pode ser arrastado para cá.
-    // Ativamos a marcação vendaFechada para o lead aparecer na coluna Ativos.
-    if (status === 'ativo') {
-      if (!lead.vendaFechada) {
-        updateLead(id, { vendaFechada: true });
-      }
+    // Tentativa de contato: cada vez que o lead é colocado aqui, conta mais uma tentativa.
+    if (status === 'tentativa_contato') {
+      updateLead(id, {
+        status,
+        tentativasContato: (lead.tentativasContato || 0) + 1,
+        ...(lead.vendaFechada ? { vendaFechada: false } : {}),
+      });
       setDragId(null);
       return;
     }
 
-    // Negociação e Negociação Perdida aceitam qualquer lead sem restrição.
-    // Se o lead estava em "Ativos" (vendaFechada) e é arrastado para uma coluna
-    // normal, tiramos a flag vendaFechada para ele sair da coluna Ativos.
-    if (status === 'negociacao' || status === 'negociacao_perdida') {
-      updateLead(id, { status, ...(lead.vendaFechada ? { vendaFechada: false } : {}) });
-      setDragId(null);
-      return;
-    }
-
-    // Identificação: precisa de nome do comprador + (telefone ou email)
-    if (status === 'identificacao') {
-      const faltando = camposFaltandoIdentificacao(lead);
-      if (faltando.length > 0) {
-        setCamposFaltando(faltando);
-        setLeadBloqueado(lead);
-        setTituloBloqueio('Identificação incompleta');
-        setBloqueioOpen(true);
-        setDragId(null);
-        return;
-      }
-      updateLead(id, { status: 'identificacao', ...(lead.vendaFechada ? { vendaFechada: false } : {}) });
-      setDragId(null);
-      return;
-    }
-
-    // Qualificado: precisa de todos os campos comerciais
-    if (status === 'qualificado') {
+    // Informações registradas: exige todos os dados comerciais preenchidos.
+    if (status === 'informacoes_registradas') {
       const faltando = camposFaltandoQualificado(lead);
       if (faltando.length > 0) {
         setCamposFaltando(faltando);
         setLeadBloqueado(lead);
-        setTituloBloqueio('Dados incompletos para Qualificado');
+        setTituloBloqueio('Dados incompletos para Informações registradas');
         setBloqueioOpen(true);
         setDragId(null);
         return;
       }
-      // Só conta como novo qualificado se nunca passou pela coluna antes
       const jaEraQualificado = lead.qualificado === true;
-      updateLead(id, { status: 'qualificado', qualificado: true, ...(lead.vendaFechada ? { vendaFechada: false } : {}) }, !jaEraQualificado);
+      updateLead(id, { status, qualificado: true, ...(lead.vendaFechada ? { vendaFechada: false } : {}) }, !jaEraQualificado);
       setDragId(null);
       return;
     }
@@ -530,7 +482,7 @@ export default function Leads() {
     setDragId(null);
   };
 
-  const handleDrop = (status: LeadStatus | 'ativo') => {
+  const handleDrop = (status: LeadStatus) => {
     if (!dragId) return;
     handleDropById(dragId, status);
   };
@@ -637,11 +589,11 @@ export default function Leads() {
   };
 
   const statusColor: Record<LeadStatus, string> = {
-    novo_lead: 'bg-muted text-muted-foreground',
-    identificacao: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-    qualificado: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
-    negociacao: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
-    negociacao_perdida: 'bg-destructive/20 text-destructive',
+    identificado: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+    a_ligar: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300',
+    tentativa_contato: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+    em_contato: 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300',
+    informacoes_registradas: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
   };
 
   return (
@@ -736,11 +688,11 @@ export default function Leads() {
       <div className="flex-1 overflow-x-auto overflow-y-auto">
         <div
           className="flex gap-3 p-4"
-          style={{ minWidth: `${(COLUMNS.length - 1) * 224 + 320}px`, minHeight: '100%' }}
+          style={{ minWidth: `${COLUMNS.length * 224}px`, minHeight: '100%' }}
         >
           {COLUMNS.map(col => {
             const colLeads = myLeads
-              .filter(l => (col.isAtivos ? l.vendaFechada === true : l.status === col.id && l.vendaFechada !== true) && !l.marcadoX && !l.solto)
+              .filter(l => l.status === col.id && !l.marcadoX && !l.solto)
               .sort((a, b) => {
                 const aVenda = empresasComVendaMes.has(a.empresa.trim().toLowerCase()) ? 1 : 0;
                 const bVenda = empresasComVendaMes.has(b.empresa.trim().toLowerCase()) ? 1 : 0;
@@ -752,8 +704,7 @@ export default function Leads() {
               <div
                 key={col.id}
                 className={cn(
-                  "flex flex-col shrink-0",
-                  col.isAtivos ? "w-72 ring-2 ring-violet-400/50 rounded-xl" : "w-56",
+                  "flex flex-col shrink-0 w-56",
                 )}
                 onDragOver={e => e.preventDefault()}
                 onDrop={() => handleDrop(col.id)}
@@ -762,12 +713,10 @@ export default function Leads() {
                 <div className={cn(
                   "px-3 py-2 rounded-t-lg",
                   col.color,
-                  col.isAtivos && "py-3 ring-1 ring-violet-500/30",
                 )}>
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      {col.isAtivos && <Award className="w-4 h-4 text-violet-700 dark:text-violet-300 shrink-0" />}
-                      <p className={cn("text-foreground truncate", col.isAtivos ? "text-sm font-bold" : "text-xs font-semibold")}>{col.label}</p>
+                      <p className="text-foreground truncate text-xs font-semibold">{col.label}</p>
                       {totalKgColuna > 0 && (
                         <span className="text-xs text-primary font-bold shrink-0">{totalToneladas}t</span>
                       )}
@@ -783,7 +732,7 @@ export default function Leads() {
                     const followUpAtrasado = lead.dataRetorno
                       ? new Date(lead.dataRetorno + 'T00:00:00') < new Date(new Date().toDateString())
                       : false;
-                    const isNegociacao = col.id === 'negociacao';
+                    const isInformacoes = col.id === 'informacoes_registradas';
                     // Troféu: somente quando há venda registrada no mês atual
                     const isVendaFechada = empresasComVendaMes.has(lead.empresa.trim().toLowerCase());
 
@@ -796,10 +745,6 @@ export default function Leads() {
                           "group rounded-lg p-3 cursor-pointer hover:shadow-md transition-all border select-none relative",
                           lead.marcadoX
                             ? "bg-red-500 dark:bg-red-700 border-red-700 dark:border-red-800"
-                            : col.isAtivos && isVendaFechada
-                            ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-400 dark:border-emerald-600"
-                            : col.isAtivos
-                            ? "bg-white dark:bg-violet-900/40 border-violet-300 dark:border-violet-700"
                             : isVendaFechada
                             ? "bg-emerald-50 dark:bg-emerald-950 border-emerald-400 dark:border-emerald-600"
                             : followUpAtrasado
@@ -836,7 +781,7 @@ export default function Leads() {
                         )}
 
                         {/* Troféu para vendas fechadas */}
-                        {isVendaFechada && !col.isAtivos && (
+                        {isVendaFechada && (
                           <span
                             className="absolute top-2 right-2 text-base leading-none select-none pointer-events-none"
                             title="Venda fechada!"
@@ -845,16 +790,8 @@ export default function Leads() {
                           </span>
                         )}
 
-                        {/* Selo de cliente ativo (coluna Ativos) — com troféu quando há venda no mês */}
-                        {col.isAtivos && (
-                          <span className="absolute top-2 right-2 inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-violet-600 text-white select-none pointer-events-none">
-                            {isVendaFechada && <span title="Venda fechada neste mês">🏆</span>}
-                            <Award className="w-3 h-3" /> Ativo
-                          </span>
-                        )}
-
                         {/* Botão pequeno: soltar lead (envia para Leads Soltos) */}
-                        {!transferMode && !lead.marcadoX && !isVendaFechada && !col.isAtivos && (
+                        {!transferMode && !lead.marcadoX && !isVendaFechada && (
                           <button
                             onClick={(e) => { e.stopPropagation(); abrirSoltar(lead); }}
                             title="Soltar lead — enviar para a área de Leads Soltos"
@@ -899,10 +836,17 @@ export default function Leads() {
                             <span className={cn("text-xs", lead.marcadoX ? "text-red-50" : "text-muted-foreground")}>+{lead.materiais.length - 2}</span>
                           )}
                         </div>
-                        {lead.qualificado && lead.status !== 'qualificado' && !lead.marcadoX && (
+                        {lead.qualificado && lead.status !== 'informacoes_registradas' && !lead.marcadoX && (
                           <div className="mt-1.5">
                             <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-medium">
                               <ShieldCheck className="w-3 h-3" /> Qualificado
+                            </span>
+                          </div>
+                        )}
+                        {lead.tentativasContato > 0 && !lead.marcadoX && (
+                          <div className="mt-1.5">
+                            <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 font-medium">
+                              <PhoneCall className="w-3 h-3" /> {lead.tentativasContato} tentativa{lead.tentativasContato > 1 ? 's' : ''}
                             </span>
                           </div>
                         )}
@@ -914,7 +858,7 @@ export default function Leads() {
                         </div>
 
                         {/* Botão de marcação com X (rodapé do card) */}
-                        {!transferMode && (!isNegociacao || lead.marcadoX) && (
+                        {!transferMode && (!isInformacoes || lead.marcadoX) && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -938,19 +882,11 @@ export default function Leads() {
                           </button>
                         )}
 
-                        {/* Botões de ação para Negociação */}
-                        {isNegociacao && !transferMode && !lead.marcadoX && (
-                          <div className="flex gap-2 mt-2" onClick={e => e.stopPropagation()}>
+                        {/* Botão de registrar venda (coluna Informações registradas) */}
+                        {isInformacoes && !transferMode && !lead.marcadoX && (
+                          <div className="mt-2" onClick={e => e.stopPropagation()}>
                             <button
-                              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-red-300 dark:border-red-700 bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 text-xs font-medium hover:bg-red-100 dark:hover:bg-red-900/60 transition-colors"
-                              title="Negociação perdida"
-                              onClick={() => { setLeadPerda(lead); setTextoMotivo(''); setMotivoPerdaOpen(true); }}
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              Perdemos
-                            </button>
-                            <button
-                              className="flex-1 flex items-center justify-center gap-1 py-1.5 rounded-lg border border-emerald-400 dark:border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
+                              className="w-full flex items-center justify-center gap-1 py-1.5 rounded-lg border border-emerald-400 dark:border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 text-xs font-semibold hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
                               title="Venda fechada — registrar"
                               onClick={() => {
                                 navigate('/vendas', {
@@ -963,20 +899,6 @@ export default function Leads() {
                             </button>
                           </div>
                         )}
-
-                        {/* Aviso de retorno automático para negociacao_perdida */}
-                        {col.id === 'negociacao_perdida' && lead.atualizadoEm && (() => {
-                          const partes = lead.atualizadoEm.split('T')[0].split('-').map(Number);
-                          const atualizadoEm = new Date(partes[0], partes[1] - 1, partes[2]);
-                          const hoje = new Date(); hoje.setHours(0,0,0,0);
-                          const dias = Math.floor((hoje.getTime() - atualizadoEm.getTime()) / (1000 * 60 * 60 * 24));
-                          const restam = Math.max(0, 3 - dias);
-                          return restam > 0 ? (
-                            <div className="mt-1.5 text-xs text-red-600 dark:text-red-400 font-medium">
-                              Volta para Qualificado em {restam} dia{restam !== 1 ? 's' : ''}
-                            </div>
-                          ) : null;
-                        })()}
                       </div>
                     );
                   })}
@@ -1365,50 +1287,6 @@ export default function Leads() {
               if (leadBloqueado) openEdit(leadBloqueado);
             }}>
               <Edit className="w-4 h-4 mr-1.5" /> Editar Lead
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Modal — Motivo da perda */}
-      <Dialog open={motivoPerdaOpen} onOpenChange={open => { if (!open) setMotivoPerdaOpen(false); }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <XCircle className="w-5 h-5 text-destructive" />
-              Por que perdemos essa negociação?
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3 py-1">
-            <p className="text-sm text-muted-foreground">
-              Conta o que aconteceu com <strong className="text-foreground">{leadPerda?.empresa}</strong>. Isso ajuda a melhorar nas próximas negociações.
-            </p>
-            <Textarea
-              placeholder="Ex: Preço acima do concorrente, prazo de entrega, cliente escolheu outro fornecedor..."
-              value={textoMotivo}
-              onChange={e => setTextoMotivo(e.target.value)}
-              rows={4}
-              className="resize-none"
-              autoFocus
-            />
-          </div>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setMotivoPerdaOpen(false)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={!textoMotivo.trim()}
-              onClick={() => {
-                if (!leadPerda) return;
-                updateLead(leadPerda.id, { status: 'negociacao_perdida', motivoPerda: textoMotivo.trim() });
-                setMotivoPerdaOpen(false);
-                setLeadPerda(null);
-                setTextoMotivo('');
-              }}
-            >
-              <XCircle className="w-4 h-4 mr-1.5" />
-              Confirmar perda
             </Button>
           </DialogFooter>
         </DialogContent>

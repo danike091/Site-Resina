@@ -148,7 +148,7 @@ export default function Metas() {
   }).length;
   const myClientes = clientesNovos(userId, MONTH, YEAR);
   const myVisitas = data.visitas.filter(v => v.responsavelId === userId && v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length;
-  const myCotacoes = data.leads.filter(l => l.responsavelId === userId && l.status === 'negociacao').length;
+  const myCotacoes = data.leads.filter(l => l.responsavelId === userId && l.status === 'informacoes_registradas').length;
 
   // Escritório
   const metaEsc = data.metaEscritorio.find(m => m.month === MONTH && m.year === YEAR);
