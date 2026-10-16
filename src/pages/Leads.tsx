@@ -342,7 +342,14 @@ export default function Leads() {
     toast.success(cnpjEdit.trim() ? 'CNPJ salvo!' : 'CNPJ removido.');
   };
 
+  // Empresas que já são clientes — saem do quadro de Leads (não duplicam)
+  const empresasCliente = new Set(
+    data.clientes.map(c => c.empresa?.toLowerCase().trim()).filter(Boolean)
+  );
+
   const myLeads = data.leads.filter(l => {
+    // Lead que já virou cliente não aparece no quadro de Leads
+    if (empresasCliente.has(l.empresa?.toLowerCase().trim())) return false;
     if (isAdmin) {
       if (filterVendedor && l.responsavelId !== filterVendedor) return false;
     } else {
