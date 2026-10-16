@@ -57,6 +57,7 @@ export default function Clientes() {
   const openNew = () => {
     setForm({ ...emptyCliente, responsavelId: currentUser?.id || '' });
     setIsEditing(false);
+    setErro('');
     setFormOpen(true);
   };
 
@@ -64,6 +65,7 @@ export default function Clientes() {
     setForm({ ...c });
     setSelectedId(c.id);
     setIsEditing(true);
+    setErro('');
     setFormOpen(true);
   };
 
@@ -95,7 +97,36 @@ export default function Clientes() {
     ? detectarDuplicado(form.empresa)
     : detectarDuplicado(form.empresa, selectedId);
 
+  const [erro, setErro] = useState('');
+
+  const camposObrigatorios = [
+    { campo: 'empresa',            valor: form.empresa,            rotulo: 'Empresa' },
+    { campo: 'comprador',           valor: form.comprador,           rotulo: 'Comprador' },
+    { campo: 'telefone',            valor: form.telefone,            rotulo: 'Telefone' },
+    { campo: 'email',               valor: form.email,               rotulo: 'Email' },
+    { campo: 'cnpj',                valor: form.cnpj,                 rotulo: 'CNPJ' },
+    { campo: 'cidade',              valor: form.cidade,               rotulo: 'Cidade' },
+    { campo: 'estado',              valor: form.estado,               rotulo: 'Estado' },
+    { campo: 'condicaoPagamento',   valor: form.condicaoPagamento,    rotulo: 'Condição de Pagamento' },
+    { campo: 'volumeMensal',        valor: form.volumeMensal > 0 ? String(form.volumeMensal) : '', rotulo: 'Volume Mensal' },
+    { campo: 'ultimoContato',       valor: form.ultimoContato,        rotulo: 'Último Contato' },
+    { campo: 'ultimoPedido',       valor: form.ultimoPedido,          rotulo: 'Último Pedido' },
+    { campo: 'dataUltimaVisita',    valor: form.dataUltimaVisita,     rotulo: 'Data da última visita' },
+    { campo: 'observacoes',         valor: form.observacoes,         rotulo: 'Observações' },
+    { campo: 'materiais',           valor: form.materiais.length > 0 ? 'ok' : '', rotulo: 'Materiais Comprados' },
+  ];
+
+  const camposFaltando = camposObrigatorios.filter(c => !String(c.valor ?? '').trim());
+
+  const podeSalvar = camposFaltando.length === 0 && !duplicadoCliente;
+
   const handleSave = () => {
+    if (camposFaltando.length > 0) {
+      const lista = camposFaltando.map(c => c.rotulo).join(', ');
+      setErro(`Preencha todos os campos antes de salvar. Faltando: ${lista}.`);
+      return;
+    }
+    setErro('');
     if (isEditing) {
       updateCliente(selectedId, form);
     } else {
@@ -301,19 +332,19 @@ export default function Clientes() {
                 )}
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Comprador</Label>
+                <Label className="text-xs">Comprador <span className="text-destructive">*</span></Label>
                 <Input value={form.comprador} onChange={e => setForm(f => ({ ...f, comprador: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Telefone</Label>
+                <Label className="text-xs">Telefone <span className="text-destructive">*</span></Label>
                 <Input value={form.telefone} onChange={e => setForm(f => ({ ...f, telefone: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Email</Label>
+                <Label className="text-xs">Email <span className="text-destructive">*</span></Label>
                 <Input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">CNPJ</Label>
+                <Label className="text-xs">CNPJ <span className="text-destructive">*</span></Label>
                 <Input
                   placeholder="00.000.000/0000-00"
                   value={form.cnpj}
@@ -322,18 +353,18 @@ export default function Clientes() {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Cidade</Label>
+                <Label className="text-xs">Cidade <span className="text-destructive">*</span></Label>
                 <Input value={form.cidade} onChange={e => setForm(f => ({ ...f, cidade: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Estado</Label>
+                <Label className="text-xs">Estado <span className="text-destructive">*</span></Label>
                 <Select value={form.estado} onValueChange={v => setForm(f => ({ ...f, estado: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>{ESTADOS.map(e => <SelectItem key={e} value={e}>{e}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Cond. de Pagamento</Label>
+                <Label className="text-xs">Cond. de Pagamento <span className="text-destructive">*</span></Label>
                 <Input
                   placeholder="Ex: 30/60/90, 28 DDL, À vista..."
                   value={form.condicaoPagamento}
@@ -341,11 +372,11 @@ export default function Clientes() {
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Volume Mensal (kg)</Label>
+                <Label className="text-xs">Volume Mensal (kg) <span className="text-destructive">*</span></Label>
                 <Input type="number" value={form.volumeMensal || ''} onChange={e => setForm(f => ({ ...f, volumeMensal: Number(e.target.value) }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Status</Label>
+                <Label className="text-xs">Status <span className="text-destructive">*</span></Label>
                 <Select value={form.status} onValueChange={v => setForm(f => ({ ...f, status: v as Cliente['status'] }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -356,7 +387,7 @@ export default function Clientes() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Análise de Crédito</Label>
+                <Label className="text-xs">Análise de Crédito <span className="text-destructive">*</span></Label>
                 <Select value={form.analiseCredito} onValueChange={v => setForm(f => ({ ...f, analiseCredito: v as Cliente['analiseCredito'] }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -369,15 +400,15 @@ export default function Clientes() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Último Contato</Label>
+                <Label className="text-xs">Último Contato <span className="text-destructive">*</span></Label>
                 <Input type="date" value={form.ultimoContato} onChange={e => setForm(f => ({ ...f, ultimoContato: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Último Pedido</Label>
+                <Label className="text-xs">Último Pedido <span className="text-destructive">*</span></Label>
                 <Input type="date" value={form.ultimoPedido} onChange={e => setForm(f => ({ ...f, ultimoPedido: e.target.value }))} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Recebe em bag</Label>
+                <Label className="text-xs">Recebe em bag <span className="text-destructive">*</span></Label>
                 <Select value={form.recebeBag ? 'sim' : 'nao'} onValueChange={v => setForm(f => ({ ...f, recebeBag: v === 'sim' }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -387,7 +418,7 @@ export default function Clientes() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Recebe sacaria lisa</Label>
+                <Label className="text-xs">Recebe sacaria lisa <span className="text-destructive">*</span></Label>
                 <Select value={form.recebeSacariaLisa ? 'sim' : 'nao'} onValueChange={v => setForm(f => ({ ...f, recebeSacariaLisa: v === 'sim' }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -397,7 +428,7 @@ export default function Clientes() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Data da última visita</Label>
+                <Label className="text-xs">Data da última visita <span className="text-destructive">*</span></Label>
                 <Input type="date" value={form.dataUltimaVisita} onChange={e => setForm(f => ({ ...f, dataUltimaVisita: e.target.value }))} />
               </div>
               {isAdmin && (
@@ -414,7 +445,7 @@ export default function Clientes() {
                 </div>
               )}
               <div className="col-span-2 space-y-1.5">
-                <Label className="text-xs">Materiais Comprados</Label>
+                <Label className="text-xs">Materiais Comprados <span className="text-destructive">*</span></Label>
                 <div className="flex flex-wrap gap-2">
                   {MATERIAIS.map(m => (
                     <button
@@ -434,16 +465,29 @@ export default function Clientes() {
                 </div>
               </div>
               <div className="col-span-2 space-y-1">
-                <Label className="text-xs">Observações</Label>
+                <Label className="text-xs">Observações <span className="text-destructive">*</span></Label>
                 <Textarea rows={3} value={form.observacoes} onChange={e => setForm(f => ({ ...f, observacoes: e.target.value }))} />
               </div>
             </div>
           </ScrollArea>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
-            <Button onClick={handleSave} disabled={!isEditing && !!duplicadoCliente}>
-              {isEditing ? 'Salvar' : 'Cadastrar Cliente'}
-            </Button>
+          {erro && (
+            <div className="flex items-start gap-2 mt-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-xs">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{erro}</span>
+            </div>
+          )}
+          <DialogFooter className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground order-2 sm:order-1">
+              {camposFaltando.length > 0
+                ? <>Faltam <span className="font-semibold text-foreground">{camposFaltando.length}</span> {camposFaltando.length === 1 ? 'campo' : 'campos'} obrigatórios.</>
+                : <span className="text-chart-3">Todos os campos preenchidos.</span>}
+            </p>
+            <div className="flex gap-2 order-1 sm:order-2 sm:ml-auto">
+              <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
+              <Button onClick={handleSave} disabled={!podeSalvar}>
+                {isEditing ? 'Salvar' : 'Cadastrar Cliente'}
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
