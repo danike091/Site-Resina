@@ -36,6 +36,7 @@ export default function Clientes() {
   const [filterEstado, setFilterEstado] = useState('');
   const [filterMaterial, setFilterMaterial] = useState<Material | ''>('');
   const [filterStatus, setFilterStatus] = useState('');
+  const [filtroVendedorId, setFiltroVendedorId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedId, setSelectedId] = useState('');
@@ -43,9 +44,21 @@ export default function Clientes() {
 
   const isAdmin = currentUser?.role === 'gestor';
 
-  const myClientes = data.clientes.filter(c =>
-    isAdmin ? true : c.responsavelId === currentUser?.id
-  ).filter(c => {
+  // Vendedores que aparecem como abas (gestor + vendedores)
+  const vendedores = data.users
+    .filter(u => u.role === 'vendedor' || u.role === 'gestor')
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+  const myClientes = data.clientes.filter(c => {
+    // Quem o gestor vê: todos (padrão) ou só do vendedor selecionado na aba.
+    // Cada vendedor vê apenas os seus.
+    if (isAdmin) {
+      if (filtroVendedorId && c.responsavelId !== filtroVendedorId) return false;
+    } else {
+      if (c.responsavelId !== currentUser?.id) return false;
+    }
+    return true;
+  }).filter(c => {
     const q = search.toLowerCase();
     const matchSearch = !search || c.empresa.toLowerCase().includes(q) || c.comprador.toLowerCase().includes(q) || c.cidade.toLowerCase().includes(q);
     const matchEstado = !filterEstado || c.estado === filterEstado;
@@ -53,6 +66,10 @@ export default function Clientes() {
     const matchStatus = !filterStatus || c.status === filterStatus;
     return matchSearch && matchEstado && matchMaterial && matchStatus;
   });
+
+  // Contagem de clientes por vendedor (para as abas) — ignora busca/filtros
+  const countPorVendedor = (vendedorId: string) =>
+    data.clientes.filter(c => c.responsavelId === vendedorId).length;
 
   // Empresas que tiveram venda registrada no mês atual — ganham card verde + troféu
   const agora = new Date();
@@ -173,6 +190,53 @@ export default function Clientes() {
           <Plus className="w-4 h-4 mr-1.5" /> Novo Cliente
         </Button>
       </div>
+
+      {/* Abas por vendedor (só gestor) */}
+      {isAdmin && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs font-medium text-muted-foreground hidden sm:inline">Vendedor:</span>
+          <div className="flex gap-1.5 flex-wrap">
+            <button
+              onClick={() => setFiltroVendedorId('')}
+              className={cn(
+                "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all",
+                filtroVendedorId === ''
+                  ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                  : "bg-card text-muted-foreground border-border hover:border-primary/40 hover:text-foreground"
+              )}
+            >
+              Todos
+              <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full", filtroVendedorId === '' ? "bg-primary-foreground/20" : "bg-muted")}>{data.clientes.length}</span>
+            </button>
+            {vendedores.map(v => {
+              const n = countPorVendedor(v.id);
+              const ativo = filtroVendedorId === v.id;
+              return (
+                <button
+                  key={v.id}
+                  onClick={() => setFiltroVendedorId(v.id)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all",
+                    ativo
+                      ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                      : "bg-card text-muted-foreground border-border hover:border-primary/40 hover:text-foreground"
+                  )}
+                >
+                  {v.avatar ? (
+                    <img src={v.avatar} alt={v.name} className="w-4 h-4 rounded-full object-cover" />
+                  ) : (
+                    <span className={cn("w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0", ativo ? "bg-primary-foreground/20 text-primary-foreground" : "bg-primary/10 text-primary")}>
+                      {v.name.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="max-w-28 truncate">{v.name.split(' ')[0]}</span>
+                  <span className={cn("text-[10px] px-1.5 py-0.5 rounded-full", ativo ? "bg-primary-foreground/20" : "bg-muted")}>{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="flex flex-wrap gap-2">
