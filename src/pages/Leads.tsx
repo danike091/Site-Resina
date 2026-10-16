@@ -481,8 +481,8 @@ export default function Leads() {
       }
       const jaEraQualificado = lead.qualificado === true;
       updateLead(id, { status, qualificado: true, ...(lead.vendaFechada ? { vendaFechada: false } : {}) }, !jaEraQualificado);
-      // Promove para a base de clientes (vira um card na aba Clientes)
-      promoverLeadParaCliente(lead);
+      // O lead fica na coluna "Informações registradas".
+      // A promoção para Cliente só acontece quando o vendedor clica em "Virar Cliente".
       setDragId(null);
       return;
     }
