@@ -115,7 +115,7 @@ export default function Layout() {
         )}
 
         {/* Navigation */}
-        <nav className="flex-1 px-3 pt-4 pb-2 space-y-6 overflow-y-auto">
+        <nav className="flex-1 px-3 pt-4 pb-2 space-y-10 overflow-y-auto">
           {visibleSections.map(section => (
             <div key={section.title} className="space-y-0.5">
               <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
