@@ -127,6 +127,13 @@ export default function Clientes() {
     if (!nomeEmpresa.trim() || nomeEmpresa.trim().length < 3) return null;
     const q = nomeEmpresa.toLowerCase().trim();
 
+    // Ao editar um cliente, ignoramos os leads que correspondem à empresa que está
+    // sendo editada — afinal, esse lead foi a origem do próprio cliente e não é
+    // um duplicado real (pode ser o mesmo nome e até o mesmo vendedor).
+    const ignorarNomeClienteEditado = ignorarClienteId
+      ? data.clientes.find(c => c.id === ignorarClienteId)?.empresa?.toLowerCase().trim()
+      : undefined;
+
     const clienteDup = data.clientes.find(c => {
       if (ignorarClienteId && c.id === ignorarClienteId) return false;
       return c.empresa?.toLowerCase().includes(q) || q.includes(c.empresa?.toLowerCase().trim());
@@ -136,9 +143,11 @@ export default function Clientes() {
       return { tipo: 'cliente', empresa: clienteDup.empresa, responsavel };
     }
 
-    const leadDup = data.leads.find(l =>
-      l.empresa?.toLowerCase().includes(q) || q.includes(l.empresa?.toLowerCase().trim())
-    );
+    const leadDup = data.leads.find(l => {
+      // Ignora o lead que é a origem do cliente sendo editado (mesmo nome de empresa).
+      if (ignorarNomeClienteEditado && l.empresa?.toLowerCase().trim() === ignorarNomeClienteEditado) return false;
+      return l.empresa?.toLowerCase().includes(q) || q.includes(l.empresa?.toLowerCase().trim());
+    });
     if (leadDup) {
       const responsavel = data.users.find(u => u.id === leadDup.responsavelId)?.name.split(' ')[0] || 'alguém';
       return { tipo: 'lead', empresa: leadDup.empresa, responsavel };
