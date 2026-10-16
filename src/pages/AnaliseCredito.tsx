@@ -110,7 +110,7 @@ export default function AnaliseCreditoPage() {
   const empresasDisponiveis = useMemo(() => {
     return data.leads
       .filter(l => l.responsavelId === me && !l.marcadoX && !l.solto)
-      .filter(l => l.qualificado || l.status === 'negociacao' || l.vendaFechada)
+      .filter(l => l.qualificado || l.status === 'em_contato' || l.vendaFechada)
       .sort((a, b) => a.empresa.localeCompare(b.empresa));
   }, [data.leads, me]);
 

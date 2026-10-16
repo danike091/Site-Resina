@@ -93,7 +93,7 @@ export default function Visitas() {
     if (!confirmDelete) return;
     deleteVisita(confirmDelete.id);
     if (confirmDelete.leadId) {
-      updateLead(confirmDelete.leadId, { status: 'negociacao' });
+      updateLead(confirmDelete.leadId, { status: 'em_contato' });
     }
     setConfirmDelete(null);
   };

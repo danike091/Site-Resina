@@ -930,15 +930,15 @@ function RelatorioViewer({ rel, onBack }: { rel: Relatorio; onBack: () => void }
               const al  = v.aLigar                  ?? 0;
               const te  = v.tentativaContato        ?? 0;
               const ec  = v.emContato               ?? 0;
-              const in  = v.informacoesRegistradas  ?? 0;
+              const inf = v.informacoesRegistradas  ?? 0;
               const vd  = v.vendasFechadas          ?? 0;
 
               const taxas = [
                 { label: 'Identificado → A ligar',              valor: pctV(al, idt), cor: 'text-cyan-600',    bg: 'bg-cyan-500/10',    danger: false },
                 { label: 'A ligar → Tentativa',                 valor: pctV(te, al),  cor: 'text-amber-600',  bg: 'bg-amber-500/10',  danger: false },
                 { label: 'Tentativa → Em contato',              valor: pctV(ec, te),  cor: 'text-violet-600', bg: 'bg-violet-500/10', danger: false },
-                { label: 'Em contato → Informações',            valor: pctV(in, ec),  cor: 'text-yellow-600', bg: 'bg-yellow-500/10', danger: false },
-                { label: 'Informações → Venda',                  valor: pctV(vd, in),  cor: 'text-emerald-700', bg: 'bg-emerald-500/10', danger: false },
+                { label: 'Em contato → Informações',            valor: pctV(inf, ec), cor: 'text-yellow-600', bg: 'bg-yellow-500/10', danger: false },
+                { label: 'Informações → Venda',                  valor: pctV(vd, inf), cor: 'text-emerald-700', bg: 'bg-emerald-500/10', danger: false },
               ];
 
               const user = data.users.find(u => u.id === v.userId);

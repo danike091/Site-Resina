@@ -28,16 +28,6 @@ import {
 
 // ─── Campos obrigatórios por coluna ──────────────────────────────────────────
 
-function camposFaltandoIdentificacao(lead: Lead): string[] {
-  const faltando: string[] = [];
-  const temNome = lead.comprador?.trim();
-  const temTelefone = lead.telefone?.trim();
-  const temEmail = lead.email?.trim();
-  if (!temNome) faltando.push('Nome do comprador');
-  if (!temTelefone && !temEmail) faltando.push('Telefone ou e-mail de contato');
-  return faltando;
-}
-
 function camposFaltandoQualificado(lead: Lead): string[] {
   const faltando: string[] = [];
   if (!lead.comprador?.trim()) faltando.push('Nome do comprador');
