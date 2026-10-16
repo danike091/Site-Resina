@@ -16,16 +16,31 @@ import RelatorioPessoalButton from '@/components/RelatorioPessoalButton';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
-const navItems = [
-  { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor', 'representante_externo'] },
-  { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor', 'representante_externo'] },
-  { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'representante_externo'] },
-  { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
-  { path: '/clientes', label: 'Clientes', icon: Building2, roles: ['vendedor', 'gestor', 'representante_externo'] },
-  { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
-  { path: '/pedidos', label: 'Gerador de Pedidos', icon: FileText, roles: ['vendedor', 'gestor'] },
-  { path: '/analise-credito', label: 'Análise de Crédito', icon: ShieldCheck, roles: ['representante_externo'] },
-  { path: '/analise-credito', label: 'Crédito (revisão)', icon: ShieldCheck, roles: ['gestor'] },
+const navSections = [
+  {
+    title: 'Painel',
+    items: [
+      { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor', 'representante_externo'] },
+      { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
+    ],
+  },
+  {
+    title: 'Carteira',
+    items: [
+      { path: '/clientes', label: 'Clientes', icon: Building2, roles: ['vendedor', 'gestor', 'representante_externo'] },
+      { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor', 'representante_externo'] },
+    ],
+  },
+  {
+    title: 'Comercial',
+    items: [
+      { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
+      { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'representante_externo'] },
+      { path: '/pedidos', label: 'Gerador de Pedidos', icon: FileText, roles: ['vendedor', 'gestor'] },
+      { path: '/analise-credito', label: 'Crédito (revisão)', icon: ShieldCheck, roles: ['gestor'] },
+      { path: '/analise-credito', label: 'Análise de Crédito', icon: ShieldCheck, roles: ['representante_externo'] },
+    ],
+  },
 ];
 
 export default function Layout() {
@@ -43,9 +58,12 @@ export default function Layout() {
   const [relOpen, setRelOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
 
-  const filteredNav = navItems.filter(item =>
-    currentUser ? item.roles.includes(currentUser.role) : false
-  );
+  const visibleSections = navSections
+    .map(section => ({
+      title: section.title,
+      items: section.items.filter(item => currentUser ? item.roles.includes(currentUser.role) : false),
+    }))
+    .filter(section => section.items.length > 0);
 
   const roleLabel =
     currentUser?.role === 'gestor' ? 'Gestor' :
@@ -97,33 +115,37 @@ export default function Layout() {
         )}
 
         {/* Navigation */}
-        <nav className="flex-1 px-3 pt-4 pb-2 space-y-0.5 overflow-y-auto">
-          <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
-            Menu
-          </p>
-          {filteredNav.map(item => (
-            <NavLink
-              key={item.path + item.label}
-              to={item.path}
-              end={item.path === '/'}
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) => cn(
-                "group relative flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all border",
-                isActive
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground border-sidebar-primary/60 ring-1 ring-sidebar-primary/30 shadow-sm shadow-sidebar-primary/10"
-                  : "border-sidebar-border text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground hover:border-sidebar-primary/40 hover:ring-1 hover:ring-sidebar-primary/20"
-              )}
-            >
-              {({ isActive }) => (
-                <>
-                  {isActive && (
-                    <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-full bg-sidebar-primary" />
+        <nav className="flex-1 px-3 pt-4 pb-2 space-y-6 overflow-y-auto">
+          {visibleSections.map(section => (
+            <div key={section.title} className="space-y-0.5">
+              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/40">
+                {section.title}
+              </p>
+              {section.items.map(item => (
+                <NavLink
+                  key={item.path + item.label}
+                  to={item.path}
+                  end={item.path === '/'}
+                  onClick={() => setSidebarOpen(false)}
+                  className={({ isActive }) => cn(
+                    "group relative flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all border",
+                    isActive
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground border-sidebar-primary/60 ring-1 ring-sidebar-primary/30 shadow-sm shadow-sidebar-primary/10"
+                      : "border-sidebar-border text-sidebar-foreground/65 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground hover:border-sidebar-primary/40 hover:ring-1 hover:ring-sidebar-primary/20"
                   )}
-                  <item.icon className={cn("w-4 h-4 shrink-0 transition-colors", isActive ? "text-sidebar-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")} />
-                  <span className="flex-1">{item.label}</span>
-                </>
-              )}
-            </NavLink>
+                >
+                  {({ isActive }) => (
+                    <>
+                      {isActive && (
+                        <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-full bg-sidebar-primary" />
+                      )}
+                      <item.icon className={cn("w-4 h-4 shrink-0 transition-colors", isActive ? "text-sidebar-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")} />
+                      <span className="flex-1">{item.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
 
