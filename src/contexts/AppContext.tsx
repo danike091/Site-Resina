@@ -220,6 +220,7 @@ interface AppContextType {
   deleteLead: (id: string) => Promise<void>;
   addCliente: (cliente: Omit<Cliente, 'id' | 'criadoEm'>) => Promise<void>;
   updateCliente: (id: string, cliente: Partial<Cliente>) => Promise<void>;
+  promoverLeadParaCliente: (lead: Lead) => Promise<void>;
   addVenda: (venda: Omit<Venda, 'id' | 'criadoEm'>, arquivo?: File) => Promise<void>;
   deleteVenda: (id: string) => Promise<void>;
   updateVenda: (id: string, venda: Partial<Omit<Venda, 'id' | 'criadoEm'>>, arquivo?: File) => Promise<void>;
@@ -687,6 +688,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (error) { toast.error('Erro ao atualizar cliente'); loadAll(); }
   };
 
+  // Promove um lead para a base de clientes (quando chega em "Informações registradas"
+  // ou quando registra uma venda). Não duplica: se já existe um cliente com o mesmo
+  // nome de empresa, apenas atualiza o responsável e o último pedido.
+  const promoverLeadParaCliente = async (lead: Lead) => {
+    const nome = (lead.empresa || '').trim();
+    if (!nome) return;
+    const existente = data.clientes.find(c => c.empresa.toLowerCase().trim() === nome.toLowerCase());
+    if (existente) {
+      const patch: Partial<Cliente> = {
+        responsavelId: lead.responsavelId || existente.responsavelId,
+        ultimoPedido: lead.ultimoContato || existente.ultimoPedido,
+        observacoes: lead.observacoes || existente.observacoes,
+      };
+      const update: Record<string, unknown> = {
+        vendedor_responsavel: lead.responsavelId || existente.responsavelId || null,
+        ultimo_pedido: lead.ultimoContato || existente.ultimoPedido || null,
+        observacoes: lead.observacoes || existente.observacoes || '',
+      };
+      setData(d => ({ ...d, clientes: d.clientes.map(c => c.id === existente.id ? { ...c, ...patch } : c) }));
+      await supabase.from('clientes').update(update).eq('id', existente.id);
+      return;
+    }
+    const { data: row, error } = await supabase.from('clientes').insert({
+      nome_empresa: lead.empresa,
+      cidade: lead.cidade || '',
+      estado: lead.estado || '',
+      nome_comprador: lead.comprador || '',
+      telefone: lead.telefone || '',
+      email: lead.email || '',
+      cnpj: lead.cnpj || '',
+      materiais: lead.materiais || [],
+      condicao_pagamento: lead.condicaoPagamento || '',
+      volume_mensal: lead.volumeEstimado || 0,
+      ultimo_pedido: lead.ultimoContato || null,
+      ultimo_contato: lead.ultimoContato || null,
+      status: 'ativo',
+      analise_credito: lead.analiseCredito || 'nao',
+      observacoes: lead.observacoes || '',
+      vendedor_responsavel: lead.responsavelId || null,
+      data_criacao: new Date().toISOString(),
+    }).select().single();
+    if (error) { console.error('Erro promoverLeadParaCliente:', error); return; }
+    setData(d => ({ ...d, clientes: [dbClienteToApp(row as Record<string, unknown>), ...d.clientes] }));
+  };
+
   // ─── Vendas ───────────────────────────────────────────────────────────────
   const addVenda = async (venda: Omit<Venda, 'id' | 'criadoEm'>, arquivo?: File) => {
     // 1. Upload de arquivo (se houver)
@@ -706,30 +752,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
 
     // 2. Promover lead para cliente automaticamente (se ainda não for cliente)
-    const jaECliente = data.clientes.some(
-      c => c.empresa.toLowerCase().trim() === venda.clienteNome.toLowerCase().trim()
-    );
-    if (!jaECliente && venda.clienteNome) {
+    if (venda.clienteNome) {
       const lead = data.leads.find(l => l.empresa.toLowerCase().trim() === venda.clienteNome.toLowerCase().trim());
-      const { data: novoCliente, error: errCliente } = await supabase.from('clientes').insert({
-        nome_empresa: venda.clienteNome,
-        cidade: lead?.cidade || '',
-        estado: lead?.estado || '',
-        nome_comprador: lead?.comprador || '',
-        telefone: lead?.telefone || '',
-        email: lead?.email || '',
-        materiais: venda.materiais.map(m => m.material),
-        condicao_pagamento: venda.prazoPagamento || '',
-        volume_mensal: 0,
-        ultimo_pedido: venda.dataEmissao || null,
-        ultimo_contato: null,
-        status: 'ativo',
-        analise_credito: 'nao',
-        observacoes: '',
-        vendedor_responsavel: venda.vendedorId || null,
-      }).select().single();
-      if (!errCliente && novoCliente) {
-        setData(d => ({ ...d, clientes: [dbClienteToApp(novoCliente as Record<string, unknown>), ...d.clientes] }));
+      if (lead) {
+        await promoverLeadParaCliente(lead);
+      } else {
+        const jaECliente = data.clientes.some(
+          c => c.empresa.toLowerCase().trim() === venda.clienteNome.toLowerCase().trim()
+        );
+        if (!jaECliente) {
+          const { data: novoCliente, error: errCliente } = await supabase.from('clientes').insert({
+            nome_empresa: venda.clienteNome,
+            cidade: '',
+            estado: '',
+            nome_comprador: '',
+            telefone: '',
+            email: '',
+            materiais: venda.materiais.map(m => m.material),
+            condicao_pagamento: venda.prazoPagamento || '',
+            volume_mensal: 0,
+            ultimo_pedido: venda.dataEmissao || null,
+            ultimo_contato: null,
+            status: 'ativo',
+            analise_credito: 'nao',
+            observacoes: '',
+            vendedor_responsavel: venda.vendedorId || null,
+          }).select().single();
+          if (!errCliente && novoCliente) {
+            setData(d => ({ ...d, clientes: [dbClienteToApp(novoCliente as Record<string, unknown>), ...d.clientes] }));
+          }
+        }
       }
     }
 
@@ -1244,7 +1296,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       metaQualificadosSemana, updateMetaQualificadosSemana,
       login, logout,
       addLead, updateLead, deleteLead,
-      addCliente, updateCliente,
+      addCliente, updateCliente, promoverLeadParaCliente,
       addVenda, deleteVenda, updateVenda,
       updateMeta, updateMetaEscritorio,
       addUser, updateUser, deleteUser,

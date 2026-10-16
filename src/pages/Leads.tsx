@@ -120,7 +120,7 @@ const emptyLead: Omit<Lead, 'id' | 'criadoEm' | 'atualizadoEm'> = {
 export default function Leads() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { currentUser, data, addLead, updateLead, deleteLead } = useApp();
+  const { currentUser, data, addLead, updateLead, deleteLead, promoverLeadParaCliente } = useApp();
 
   // Guarda o id da empresa de prospecção que originou o lead em criação.
   // Só é removida do quadro de prospecção quando o lead for de fato salvo.
@@ -474,6 +474,8 @@ export default function Leads() {
       }
       const jaEraQualificado = lead.qualificado === true;
       updateLead(id, { status, qualificado: true, ...(lead.vendaFechada ? { vendaFechada: false } : {}) }, !jaEraQualificado);
+      // Promove para a base de clientes (vira um card na aba Clientes)
+      promoverLeadParaCliente(lead);
       setDragId(null);
       return;
     }

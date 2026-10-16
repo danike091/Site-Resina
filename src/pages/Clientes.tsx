@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail, Pencil,
-  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin, CalendarClock
+  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin, CalendarClock, Trophy
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -53,6 +53,23 @@ export default function Clientes() {
     const matchStatus = !filterStatus || c.status === filterStatus;
     return matchSearch && matchEstado && matchMaterial && matchStatus;
   });
+
+  // Empresas que tiveram venda registrada no mês atual — ganham card verde + troféu
+  const agora = new Date();
+  const mesAtual = agora.getMonth() + 1;
+  const anoAtual = agora.getFullYear();
+  const empresasComVendaMes = new Set(
+    data.vendas
+      .filter(v => {
+        if (!v.dataEmissao) return false;
+        const partes = v.dataEmissao.split('T')[0].split('-').map(Number);
+        return partes[0] === anoAtual && partes[1] === mesAtual;
+      })
+      .map(v => v.clienteNome?.toLowerCase().trim())
+      .filter(Boolean)
+  );
+  const vendasNoMes = (empresa: string) =>
+    !!empresa && empresasComVendaMes.has(empresa.toLowerCase().trim());
 
   const openNew = () => {
     setForm({ ...emptyCliente, responsavelId: currentUser?.id || '' });
@@ -207,20 +224,28 @@ export default function Clientes() {
           {myClientes.map(c => {
             const si = statusInfo[c.status];
             const resp = data.users.find(u => u.id === c.responsavelId)?.name.split(' ')[0] || '—';
+            const temVendaMes = vendasNoMes(c.empresa);
             return (
               <div
                 key={c.id}
-                className="group rounded-xl border border-border bg-card p-4 flex flex-col gap-3 hover:shadow-md hover:border-primary/40 transition-all cursor-pointer"
+                className={cn(
+                  "group rounded-xl border p-4 flex flex-col gap-3 hover:shadow-md transition-all cursor-pointer",
+                  temVendaMes
+                    ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600 hover:border-emerald-500"
+                    : "bg-card border-border hover:border-primary/40"
+                )}
                 onClick={() => openEdit(c)}
               >
                 {/* topo */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                      <Building2 className="w-4 h-4 text-primary" />
+                    <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", temVendaMes ? "bg-emerald-500/15" : "bg-primary/10")}>
+                      {temVendaMes
+                        ? <Trophy className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        : <Building2 className="w-4 h-4 text-primary" />}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-semibold text-foreground truncate leading-tight">{c.empresa || 'Sem nome'}</p>
+                      <p className={cn("font-semibold truncate leading-tight", temVendaMes ? "text-emerald-800 dark:text-emerald-200" : "text-foreground")}>{c.empresa || 'Sem nome'}</p>
                       <p className="text-xs text-muted-foreground truncate">{c.comprador || '—'}</p>
                     </div>
                   </div>
@@ -251,6 +276,11 @@ export default function Clientes() {
 
                 {/* embalagens + última visita */}
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {temVendaMes && (
+                    <span className="text-[11px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
+                      <Trophy className="w-3 h-3" /> Venda este mês
+                    </span>
+                  )}
                   {c.recebeBag && (
                     <span className="text-[11px] bg-chart-2/15 text-chart-2 px-2 py-0.5 rounded-full font-medium">Recebe em bag</span>
                   )}
