@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
 import { Cliente, Material } from '@/types';
 import { Button } from '@/components/ui/button';
@@ -10,7 +12,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail, Pencil,
-  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin, CalendarClock, Trophy
+  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin, CalendarClock, Trophy,
+  Handshake, FileText, CheckCircle2, XCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +25,7 @@ const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
   materiais: [], condicaoPagamento: '30 DDL', volumeMensal: 0, ultimoPedido: '',
   ultimoContato: '', status: 'ativo', analiseCredito: 'sim', observacoes: '', responsavelId: '',
   recebeBag: false, recebeSacariaLisa: false, dataUltimaVisita: '',
+  negociacaoAberta: false, negociacaoMaterial: '', negociacaoQuantidade: 0, negociacaoPreco: 0, negociacaoMotivoPerda: '',
 };
 
 const statusInfo: Record<Cliente['status'], { label: string; icon: React.ReactNode; className: string }> = {
@@ -32,6 +36,7 @@ const statusInfo: Record<Cliente['status'], { label: string; icon: React.ReactNo
 
 export default function Clientes() {
   const { currentUser, data, addCliente, updateCliente } = useApp();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
   const [filterMaterial, setFilterMaterial] = useState<Material | ''>('');
@@ -41,6 +46,17 @@ export default function Clientes() {
   const [isEditing, setIsEditing] = useState(false);
   const [selectedId, setSelectedId] = useState('');
   const [form, setForm] = useState<Omit<Cliente, 'id' | 'criadoEm'>>(emptyCliente);
+
+  // ── Negociação ──────────────────────────────────────────────────────────────
+  const [negCriarOpen, setNegCriarOpen] = useState(false);
+  const [negCliente, setNegCliente] = useState<Cliente | null>(null);
+  const [negForm, setNegForm] = useState<{ material: Material | ''; quantidade: string; preco: string }>({
+    material: '', quantidade: '', preco: '',
+  });
+  const [negVerOpen, setNegVerOpen] = useState(false);
+  const [negVerCliente, setNegVerCliente] = useState<Cliente | null>(null);
+  const [perdaOpen, setPerdaOpen] = useState(false);
+  const [textoMotivoPerda, setTextoMotivoPerda] = useState('');
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -176,6 +192,76 @@ export default function Clientes() {
     }));
   };
 
+  // ── Abrir negociação (modal de criação) ──────────────────────────────────────
+  const abrirNegCriar = (c: Cliente) => {
+    setNegCliente(c);
+    setNegForm({ material: '', quantidade: '', preco: '' });
+    setNegCriarOpen(true);
+  };
+
+  const salvarNegociacao = () => {
+    if (!negCliente) return;
+    if (!negForm.material || !negForm.quantidade || !negForm.preco) {
+      toast.error('Preencha o material, a quantidade e o preço.');
+      return;
+    }
+    updateCliente(negCliente.id, {
+      negociacaoAberta: true,
+      negociacaoMaterial: negForm.material,
+      negociacaoQuantidade: Number(negForm.quantidade) || 0,
+      negociacaoPreco: Number(negForm.preco) || 0,
+      negociacaoMotivoPerda: '',
+    });
+    toast.success('Negociação aberta!', {
+      description: `${negCliente.empresa} ficou laranja enquanto a negociação estiver em andamento.`,
+    });
+    setNegCriarOpen(false);
+    setNegCliente(null);
+  };
+
+  // ── Ver negociação aberta (modal) ───────────────────────────────────────────
+  const abrirNegVer = (c: Cliente) => {
+    setNegVerCliente(c);
+    setNegVerOpen(true);
+  };
+
+  // Aprovar → direciona para a aba de Vendas já com a empresa preenchida
+  const aprovarNegociacao = (c: Cliente) => {
+    setNegVerOpen(false);
+    navigate('/vendas', {
+      state: {
+        openForm: true,
+        clienteId: c.id,
+        empresa: c.empresa,
+        condicaoPagamento: c.condicaoPagamento,
+      },
+    });
+  };
+
+  // Perder → abrir modal do motivo
+  const iniciarPerda = () => {
+    setTextoMotivoPerda('');
+    setPerdaOpen(true);
+  };
+
+  const confirmarPerda = () => {
+    if (!negVerCliente) return;
+    if (!textoMotivoPerda.trim()) {
+      toast.error('Escreva o motivo da perda.');
+      return;
+    }
+    updateCliente(negVerCliente.id, {
+      negociacaoAberta: false,
+      negociacaoMotivoPerda: textoMotivoPerda.trim(),
+    });
+    toast.error('Negociação registrada como perdida.', {
+      description: `Motivo: ${textoMotivoPerda.trim()}`,
+    });
+    setPerdaOpen(false);
+    setNegVerOpen(false);
+    setNegVerCliente(null);
+  };
+
   return (
     <div className="p-6 space-y-5">
       {/* Header */}
@@ -289,12 +375,15 @@ export default function Clientes() {
             const si = statusInfo[c.status];
             const resp = data.users.find(u => u.id === c.responsavelId)?.name.split(' ')[0] || '—';
             const temVendaMes = vendasNoMes(c.empresa);
+            const emNegociacao = !!c.negociacaoAberta;
             return (
               <div
                 key={c.id}
                 className={cn(
                   "group rounded-xl border p-4 flex flex-col gap-3 hover:shadow-md transition-all cursor-pointer",
-                  temVendaMes
+                  emNegociacao
+                    ? "bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 hover:border-amber-500"
+                    : temVendaMes
                     ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600 hover:border-emerald-500"
                     : "bg-card border-border hover:border-primary/40"
                 )}
@@ -303,13 +392,15 @@ export default function Clientes() {
                 {/* topo */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", temVendaMes ? "bg-emerald-500/15" : "bg-primary/10")}>
-                      {temVendaMes
+                    <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", emNegociacao ? "bg-amber-500/15" : temVendaMes ? "bg-emerald-500/15" : "bg-primary/10")}>
+                      {emNegociacao
+                        ? <Handshake className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        : temVendaMes
                         ? <Trophy className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         : <Building2 className="w-4 h-4 text-primary" />}
                     </div>
                     <div className="min-w-0">
-                      <p className={cn("font-semibold truncate leading-tight", temVendaMes ? "text-emerald-800 dark:text-emerald-200" : "text-foreground")}>{c.empresa || 'Sem nome'}</p>
+                      <p className={cn("font-semibold truncate leading-tight", emNegociacao ? "text-amber-800 dark:text-amber-200" : temVendaMes ? "text-emerald-800 dark:text-emerald-200" : "text-foreground")}>{c.empresa || 'Sem nome'}</p>
                       <p className="text-xs text-muted-foreground truncate">{c.comprador || '—'}</p>
                     </div>
                   </div>
@@ -340,6 +431,11 @@ export default function Clientes() {
 
                 {/* embalagens + última visita */}
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {emNegociacao && (
+                    <span className="text-[11px] bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
+                      <Handshake className="w-3 h-3" /> Negociação em aberto
+                    </span>
+                  )}
                   {temVendaMes && (
                     <span className="text-[11px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
                       <Trophy className="w-3 h-3" /> Venda este mês
@@ -384,12 +480,30 @@ export default function Clientes() {
                   </div>
                 </div>
 
-                {/* editar */}
-                <div className="flex justify-end">
+                {/* ações: negociação + editar */}
+                <div className="flex items-center gap-2 pt-1">
+                  {emNegociacao ? (
+                    <Button
+                      size="sm"
+                      className="h-8 gap-1.5 bg-amber-500 text-white hover:bg-amber-600 flex-1"
+                      onClick={(e) => { e.stopPropagation(); abrirNegVer(c); }}
+                    >
+                      <Handshake className="w-3.5 h-3.5" /> Abrir Negociação
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 gap-1.5 border-amber-400 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex-1"
+                      onClick={(e) => { e.stopPropagation(); abrirNegCriar(c); }}
+                    >
+                      <Handshake className="w-3.5 h-3.5" /> Abrir Negociação
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-7 gap-1.5 text-muted-foreground hover:text-foreground"
+                    className="h-8 gap-1.5 text-muted-foreground hover:text-foreground shrink-0"
                     onClick={(e) => { e.stopPropagation(); openEdit(c); }}
                   >
                     <Pencil className="w-3.5 h-3.5" /> Editar
@@ -582,6 +696,156 @@ export default function Clientes() {
                 {isEditing ? 'Salvar' : 'Cadastrar Cliente'}
               </Button>
             </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Abrir negociação (criar) */}
+      <Dialog open={negCriarOpen} onOpenChange={setNegCriarOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Handshake className="w-5 h-5 text-amber-500" />
+              Abrir negociação — {negCliente?.empresa}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-1">
+            <div className="space-y-1">
+              <Label className="text-xs">Material *</Label>
+              <Select value={negForm.material} onValueChange={v => setNegForm(f => ({ ...f, material: v as Material }))}>
+                <SelectTrigger><SelectValue placeholder="Selecione o material" /></SelectTrigger>
+                <SelectContent>
+                  {MATERIAIS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Quantidade (kg) *</Label>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  placeholder="0"
+                  value={negForm.quantidade}
+                  onChange={e => setNegForm(f => ({ ...f, quantidade: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Preço (R$/kg) *</Label>
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={negForm.preco}
+                  onChange={e => setNegForm(f => ({ ...f, preco: e.target.value }))}
+                />
+              </div>
+            </div>
+            {negForm.quantidade && negForm.preco && (
+              <p className="text-sm text-muted-foreground rounded-lg bg-muted/50 px-3 py-2">
+                Valor total estimado: <span className="font-semibold text-foreground">
+                  {(Number(negForm.quantidade) * Number(negForm.preco)).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                </span>
+              </p>
+            )}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setNegCriarOpen(false)}>Cancelar</Button>
+            <Button onClick={salvarNegociacao} className="bg-amber-500 text-white hover:bg-amber-600">
+              Abrir negociação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Ver negociação em aberto (Aprovar / Perder) */}
+      <Dialog open={negVerOpen} onOpenChange={setNegVerOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Handshake className="w-5 h-5 text-amber-500" />
+              Negociação em aberto — {negVerCliente?.empresa}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Material</span>
+                <span className="font-semibold text-foreground">{negVerCliente?.negociacaoMaterial || '—'}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Quantidade</span>
+                <span className="font-semibold text-foreground">
+                  {negVerCliente ? (negVerCliente.negociacaoQuantidade || 0).toLocaleString('pt-BR') : 0} kg
+                </span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Preço</span>
+                <span className="font-semibold text-foreground">
+                  {negVerCliente ? (negVerCliente.negociacaoPreco || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 0}/kg
+                </span>
+              </div>
+              {negVerCliente && negVerCliente.negociacaoQuantidade > 0 && negVerCliente.negociacaoPreco > 0 && (
+                <div className="flex justify-between text-sm pt-2 border-t border-amber-300 dark:border-amber-700">
+                  <span className="text-muted-foreground">Total estimado</span>
+                  <span className="font-bold text-amber-700 dark:text-amber-300">
+                    {(negVerCliente.negociacaoQuantidade * negVerCliente.negociacaoPreco).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                  </span>
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Marque o resultado desta negociação: se for <span className="font-semibold text-emerald-600">aprovada</span>, você será levado direto para a tela de Vendas para registrar o pedido. Se for <span className="font-semibold text-red-500">perdida</span>, registre o motivo.
+            </p>
+          </div>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button variant="outline" onClick={() => setNegVerOpen(false)}>Fechar</Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className="gap-1.5 border-red-300 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                onClick={iniciarPerda}
+              >
+                <XCircle className="w-4 h-4" /> Perdida
+              </Button>
+              <Button
+                className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                onClick={() => negVerCliente && aprovarNegociacao(negVerCliente)}
+              >
+                <CheckCircle2 className="w-4 h-4" /> Aprovada
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: motivo da perda */}
+      <Dialog open={perdaOpen} onOpenChange={setPerdaOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <XCircle className="w-5 h-5 text-destructive" />
+              Por que perdemos essa negociação?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-muted-foreground">
+              Conta o que aconteceu com <strong className="text-foreground">{negVerCliente?.empresa}</strong>. Isso ajuda nas próximas.
+            </p>
+            <Textarea
+              placeholder="Ex: Preço acima do concorrente, prazo de entrega, cliente escolheu outro fornecedor..."
+              value={textoMotivoPerda}
+              onChange={e => setTextoMotivoPerda(e.target.value)}
+              rows={4}
+              className="resize-none"
+              autoFocus
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setPerdaOpen(false)}>Cancelar</Button>
+            <Button variant="destructive" disabled={!textoMotivoPerda.trim()} onClick={confirmarPerda} className="gap-1.5">
+              <FileText className="w-4 h-4" /> Registrar perda
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

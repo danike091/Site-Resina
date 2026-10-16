@@ -101,6 +101,11 @@ function dbClienteToApp(row: Record<string, unknown>): Cliente {
     recebeBag: Boolean(row.recebe_bag),
     recebeSacariaLisa: Boolean(row.recebe_sacaria_lisa),
     dataUltimaVisita: (row.data_ultima_visita as string) || '',
+    negociacaoAberta: Boolean(row.negociacao_aberta),
+    negociacaoMaterial: (row.negociacao_material as string) || '',
+    negociacaoQuantidade: Number(row.negociacao_quantidade) || 0,
+    negociacaoPreco: Number(row.negociacao_preco) || 0,
+    negociacaoMotivoPerda: (row.negociacao_motivo_perda as string) || '',
     criadoEm: row.data_criacao
       ? (row.data_criacao as string).split('T')[0]
       : row.created_at
@@ -656,6 +661,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       recebe_bag: cliente.recebeBag ?? false,
       recebe_sacaria_lisa: cliente.recebeSacariaLisa ?? false,
       data_ultima_visita: cliente.dataUltimaVisita || null,
+      negociacao_aberta: cliente.negociacaoAberta ?? false,
+      negociacao_material: cliente.negociacaoMaterial || null,
+      negociacao_quantidade: cliente.negociacaoQuantidade ?? 0,
+      negociacao_preco: cliente.negociacaoPreco ?? 0,
+      negociacao_motivo_perda: cliente.negociacaoMotivoPerda || null,
     }).select().single();
     if (error) { console.error('Erro addCliente:', error); toast.error('Erro ao criar cliente: ' + error.message); return; }
     setData(d => ({ ...d, clientes: [dbClienteToApp(row as Record<string, unknown>), ...d.clientes] }));
@@ -682,6 +692,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (cliente.recebeBag !== undefined)          update.recebe_bag = cliente.recebeBag;
     if (cliente.recebeSacariaLisa !== undefined)  update.recebe_sacaria_lisa = cliente.recebeSacariaLisa;
     if (cliente.dataUltimaVisita !== undefined)   update.data_ultima_visita = cliente.dataUltimaVisita || null;
+    if (cliente.negociacaoAberta !== undefined)          update.negociacao_aberta = cliente.negociacaoAberta;
+    if (cliente.negociacaoMaterial !== undefined)         update.negociacao_material = cliente.negociacaoMaterial || null;
+    if (cliente.negociacaoQuantidade !== undefined)      update.negociacao_quantidade = cliente.negociacaoQuantidade;
+    if (cliente.negociacaoPreco !== undefined)            update.negociacao_preco = cliente.negociacaoPreco;
+    if (cliente.negociacaoMotivoPerda !== undefined)      update.negociacao_motivo_perda = cliente.negociacaoMotivoPerda || null;
 
     setData(d => ({ ...d, clientes: d.clientes.map(c => c.id === id ? { ...c, ...cliente } : c) }));
     const { error } = await supabase.from('clientes').update(update).eq('id', id);

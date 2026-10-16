@@ -83,8 +83,8 @@ export default function Vendas() {
   const location = useLocation();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(() => {
-    const s = location.state as { openForm?: boolean; leadId?: string } | null;
-    return !!(s?.openForm && s.leadId);
+    const s = location.state as { openForm?: boolean; leadId?: string; clienteId?: string; empresa?: string } | null;
+    return !!s?.openForm;
   });
   const [editingVenda, setEditingVenda] = useState<Venda | null>(null);
   const [search, setSearch] = useState('');
@@ -115,10 +115,16 @@ export default function Vendas() {
   });
 
   const [form, setForm] = useState<FormState>(() => {
-    const state = location.state as { openForm?: boolean; leadId?: string; empresa?: string; condicaoPagamento?: string } | null;
+    const state = location.state as { openForm?: boolean; leadId?: string; clienteId?: string; empresa?: string; condicaoPagamento?: string } | null;
     const base = emptyForm();
-    if (state?.openForm && state.leadId) {
-      return { ...base, leadId: state.leadId, clienteNome: state.empresa || '', prazoPagamento: state.condicaoPagamento || base.prazoPagamento };
+    if (state?.openForm) {
+      return {
+        ...base,
+        leadId: state.leadId || '',
+        clienteId: state.clienteId || '',
+        clienteNome: state.empresa || '',
+        prazoPagamento: state.condicaoPagamento || base.prazoPagamento,
+      };
     }
     return base;
   });

@@ -106,6 +106,11 @@ export interface Cliente {
   recebeBag: boolean;
   recebeSacariaLisa: boolean;
   dataUltimaVisita: string;
+  negociacaoAberta: boolean;
+  negociacaoMaterial: string;
+  negociacaoQuantidade: number;
+  negociacaoPreco: number;
+  negociacaoMotivoPerda: string;
   criadoEm: string;
 }
 
