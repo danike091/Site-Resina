@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
@@ -8,17 +8,45 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail, Pencil,
   Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin, CalendarClock, Trophy,
-  Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2
+  Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2, Pin, PinOff
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const MATERIAIS: Material[] = ['LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA', 'CRISTAL', 'LEITOSO', 'COLORIDO', 'EVA', 'PP', 'STRETCH', 'PIGMENTO', 'CANELA'];
 const ESTADOS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+
+// ── Fixar cards de cliente (preferência pessoal, salva no navegador) ──────────
+// Cada usuário tem sua própria lista de cards fixados. O valor guardado pode ser:
+//  - 'sempre'           → fixado para sempre
+//  - timestamp ISO      → fixado até essa data/hora (24h ou 7 dias)
+type PinMap = Record<string, string>; // clienteId -> 'sempre' | ISO
+type PinDuracao = '24h' | '7d' | 'sempre';
+
+const pinsKey = (userId: string) => `blueresin_pins_${userId}`;
+
+function carregarPins(userId: string): PinMap {
+  if (!userId) return {};
+  try {
+    const raw = localStorage.getItem(pinsKey(userId));
+    if (!raw) return {};
+    const obj = JSON.parse(raw) as PinMap;
+    const agora = Date.now();
+    const limpo: PinMap = {};
+    for (const [id, until] of Object.entries(obj)) {
+      // Descarta pinos já expirados ao carregar.
+      if (until === 'sempre' || new Date(until).getTime() > agora) limpo[id] = until;
+    }
+    return limpo;
+  } catch {
+    return {};
+  }
+}
 
 const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
   empresa: '', comprador: '', telefone: '', email: '', cnpj: '', cidade: '', estado: 'SP',
@@ -45,6 +73,11 @@ export default function Clientes() {
   const [filtroVendedorId, setFiltroVendedorId] = useState(
     currentUser?.role === 'gestor' ? currentUser.id : ''
   );
+
+  // ── Cards fixados (por usuário) ─────────────────────────────────────────────
+  const [pins, setPins] = useState<PinMap>(() => carregarPins(currentUser?.id || ''));
+  // Relógio para reavaliar pinos que expiram enquanto a tela está aberta.
+  const [, setTick] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedId, setSelectedId] = useState('');
@@ -110,6 +143,80 @@ export default function Clientes() {
   );
   const vendasNoMes = (empresa: string) =>
     !!empresa && empresasComVendaMes.has(empresa.toLowerCase().trim());
+
+  // Recarrega os pinos sempre que o usuário logado muda.
+  useEffect(() => {
+    setPins(carregarPins(currentUser?.id || ''));
+  }, [currentUser?.id]);
+
+  // A cada 1 minuto, reavalia pinos expirados (24h/7d) para reorganizar a lista.
+  useEffect(() => {
+    const i = setInterval(() => {
+      setTick(t => t + 1);
+      if (currentUser?.id) setPins(carregarPins(currentUser.id));
+    }, 60000);
+    return () => clearInterval(i);
+  }, [currentUser?.id]);
+
+  // Retorna 'sempre', um ISO (ainda válido) ou null (não fixado / expirado).
+  const fixadoAte = (clienteId: string): string | null => {
+    const until = pins[clienteId];
+    if (!until) return null;
+    if (until === 'sempre') return 'sempre';
+    return new Date(until).getTime() > Date.now() ? until : null;
+  };
+
+  const fixarCliente = (clienteId: string, duracao: PinDuracao) => {
+    if (!currentUser) return;
+    let until: string;
+    if (duracao === 'sempre') {
+      until = 'sempre';
+    } else {
+      const ms = duracao === '24h' ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000;
+      until = new Date(Date.now() + ms).toISOString();
+    }
+    setPins(prev => {
+      const next = { ...prev, [clienteId]: until };
+      localStorage.setItem(pinsKey(currentUser.id), JSON.stringify(next));
+      return next;
+    });
+    toast.success('Card fixado', {
+      description: duracao === 'sempre'
+        ? 'Este cliente vai aparecer antes dos outros até você desfixar.'
+        : duracao === '24h'
+        ? 'Fixado por 24 horas.'
+        : 'Fixado por 7 dias.',
+    });
+  };
+
+  const desfixarCliente = (clienteId: string) => {
+    if (!currentUser) return;
+    setPins(prev => {
+      const next = { ...prev };
+      delete next[clienteId];
+      localStorage.setItem(pinsKey(currentUser.id), JSON.stringify(next));
+      return next;
+    });
+    toast('Card desfixado');
+  };
+
+  // Label amigável do tempo restante do pino.
+  const labelFixado = (clienteId: string): string | null => {
+    const until = fixadoAte(clienteId);
+    if (!until) return null;
+    if (until === 'sempre') return 'Fixado';
+    const restanteMs = new Date(until).getTime() - Date.now();
+    const horas = restanteMs / 3600000;
+    if (horas < 24) return `Fixado • ${Math.ceil(horas)}h restantes`;
+    return `Fixado • ${Math.ceil(horas / 24)}d restantes`;
+  };
+
+  // Ordena colocando os cards fixados (ativos) primeiro.
+  const myClientesOrdenados = [...myClientes].sort((a, b) => {
+    const pa = fixadoAte(a.id) ? 1 : 0;
+    const pb = fixadoAte(b.id) ? 1 : 0;
+    return pb - pa;
+  });
 
   const openNew = () => {
     setForm({ ...emptyCliente, responsavelId: currentUser?.id || '' });
@@ -411,16 +518,19 @@ export default function Clientes() {
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-          {myClientes.map(c => {
+          {myClientesOrdenados.map(c => {
             const si = statusInfo[c.status];
             const resp = data.users.find(u => u.id === c.responsavelId)?.name.split(' ')[0] || '—';
             const temVendaMes = vendasNoMes(c.empresa);
             const emNegociacao = !!c.negociacaoAberta;
+            const fixado = fixadoAte(c.id);
+            const lblFixado = labelFixado(c.id);
             return (
               <div
                 key={c.id}
                 className={cn(
                   "group rounded-xl border p-4 flex flex-col gap-3 hover:shadow-md transition-all cursor-pointer",
+                  fixado && "ring-2 ring-primary/70 shadow-sm",
                   emNegociacao
                     ? "bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 hover:border-amber-500"
                     : temVendaMes
@@ -444,10 +554,52 @@ export default function Clientes() {
                       <p className="text-xs text-muted-foreground truncate">{c.comprador || '—'}</p>
                     </div>
                   </div>
-                  <span className={cn("inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-full font-medium shrink-0", si.className)}>
-                    {si.icon}{si.label}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {/* Fixar card */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          onClick={(e) => e.stopPropagation()}
+                          title={fixado ? 'Gerenciar fixação' : 'Fixar card'}
+                          className={cn(
+                            "inline-flex items-center justify-center w-7 h-7 rounded-full border transition-all",
+                            fixado
+                              ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                              : "bg-card text-muted-foreground border-border opacity-0 group-hover:opacity-100 hover:border-primary/50 hover:text-primary"
+                          )}
+                        >
+                          <Pin className={cn("w-3.5 h-3.5", fixado && "fill-current")} />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                        <DropdownMenuItem onClick={() => fixarCliente(c.id, '24h')}>
+                          <Pin className="w-3.5 h-3.5 mr-2" /> Fixar por 24 horas
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => fixarCliente(c.id, '7d')}>
+                          <Pin className="w-3.5 h-3.5 mr-2" /> Fixar por 7 dias
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => fixarCliente(c.id, 'sempre')}>
+                          <Pin className="w-3.5 h-3.5 mr-2" /> Fixar para sempre
+                        </DropdownMenuItem>
+                        {fixado && (
+                          <DropdownMenuItem onClick={() => desfixarCliente(c.id)} className="text-destructive focus:text-destructive">
+                            <PinOff className="w-3.5 h-3.5 mr-2" /> Desfixar
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <span className={cn("inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-full font-medium", si.className)}>
+                      {si.icon}{si.label}
+                    </span>
+                  </div>
                 </div>
+
+                {/* badge de fixado */}
+                {lblFixado && (
+                  <span className="inline-flex items-center gap-1 text-[11px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold w-fit">
+                    <Pin className="w-3 h-3 fill-current" /> {lblFixado}
+                  </span>
+                )}
 
                 {/* localização */}
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
