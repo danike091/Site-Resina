@@ -139,6 +139,7 @@ export default function Clientes() {
 
   const [negCriarOpen, setNegCriarOpen] = useState(false);
   const [negCliente, setNegCliente] = useState<Cliente | null>(null);
+  const [negEditando, setNegEditando] = useState(false); // true = editando negociação existente
   const [negForm, setNegForm] = useState<{ itens: NegFormItem[] }>({ itens: [itemVazio()] });
   const [negVerOpen, setNegVerOpen] = useState(false);
   const [negVerCliente, setNegVerCliente] = useState<Cliente | null>(null);
@@ -148,6 +149,10 @@ export default function Clientes() {
   // Excluir cliente
   const [excluirOpen, setExcluirOpen] = useState(false);
   const [excluirCliente, setExcluirCliente] = useState<Cliente | null>(null);
+
+  // Excluir negociação (com confirmação)
+  const [excluirNegOpen, setExcluirNegOpen] = useState(false);
+  const [excluirNegCliente, setExcluirNegCliente] = useState<Cliente | null>(null);
 
   // Estúdio do cliente (modal de detalhes completo)
   const [estudioOpen, setEstudioOpen] = useState(false);
@@ -381,7 +386,28 @@ export default function Clientes() {
   // ── Abrir negociação (modal de criação) ──────────────────────────────────────
   const abrirNegCriar = (c: Cliente) => {
     setNegCliente(c);
+    setNegEditando(false);
     setNegForm({ itens: [itemVazio()] });
+    setNegCriarOpen(true);
+  };
+
+  // ── Editar negociação em aberto ─────────────────────────────────────────────
+  // Pré-preenche o formulário com os itens já cadastrados e abre o mesmo modal
+  // em modo edição (salvar sobrescreve os itens sem re-abrir a negociação).
+  const abrirNegEditar = (c: Cliente) => {
+    const itens = itensDoCliente(c);
+    const formItens: NegFormItem[] = itens.length > 0
+      ? itens.map(it => ({
+          material: it.material,
+          quantidade: String(it.quantidade || ''),
+          precoPassado: String(it.precoPassado || ''),
+          precoCliente: it.precoCliente != null ? String(it.precoCliente) : '',
+        }))
+      : [itemVazio()];
+    setNegCliente(c);
+    setNegEditando(true);
+    setNegForm({ itens: formItens });
+    setNegVerOpen(false);
     setNegCriarOpen(true);
   };
 
@@ -482,11 +508,44 @@ export default function Clientes() {
       negociacaoItens: itens,
       negociacaoMotivoPerda: '',
     });
-    toast.success('Negociação aberta!', {
-      description: `${negCliente.empresa} ficou laranja enquanto a negociação estiver em andamento.`,
-    });
+    if (negEditando) {
+      toast.success('Negociação atualizada!', {
+        description: `Os dados da negociação de ${negCliente.empresa} foram salvos.`,
+      });
+    } else {
+      toast.success('Negociação aberta!', {
+        description: `${negCliente.empresa} ficou laranja enquanto a negociação estiver em andamento.`,
+      });
+    }
     setNegCriarOpen(false);
     setNegCliente(null);
+    setNegEditando(false);
+  };
+
+  // ── Excluir negociação em aberto ─────────────────────────────────────────────
+  const iniciarExcluirNeg = (c: Cliente) => {
+    setExcluirNegCliente(c);
+    setExcluirNegOpen(true);
+  };
+
+  const confirmarExcluirNeg = () => {
+    if (!excluirNegCliente) return;
+    const nome = excluirNegCliente.empresa;
+    updateCliente(excluirNegCliente.id, {
+      negociacaoAberta: false,
+      negociacaoMaterial: '',
+      negociacaoQuantidade: 0,
+      negociacaoPreco: 0,
+      negociacaoItens: [],
+      negociacaoMotivoPerda: '',
+    });
+    toast.success('Negociação excluída', {
+      description: `A negociação em aberto de ${nome} foi removida.`,
+    });
+    setExcluirNegOpen(false);
+    setExcluirNegCliente(null);
+    setNegVerOpen(false);
+    setNegVerCliente(null);
   };
 
   // ── Exportar planilha de negociações ────────────────────────────────────────
@@ -1419,7 +1478,7 @@ export default function Clientes() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Handshake className="w-5 h-5 text-amber-500" />
-              Abrir negociação — {negCliente?.empresa}
+              {negEditando ? 'Editar negociação' : 'Abrir negociação'} — {negCliente?.empresa}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-1 max-h-[60vh] overflow-y-auto pr-1">
@@ -1514,9 +1573,9 @@ export default function Clientes() {
             )}
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setNegCriarOpen(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => { setNegCriarOpen(false); setNegEditando(false); }}>Cancelar</Button>
             <Button onClick={salvarNegociacao} className="bg-amber-500 text-white hover:bg-amber-600">
-              Abrir negociação
+              {negEditando ? 'Salvar alterações' : 'Abrir negociação'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1601,8 +1660,23 @@ export default function Clientes() {
               Marque o resultado desta negociação: se for <span className="font-semibold text-emerald-600">aprovada</span>, você será levado direto para a tela de Vendas para registrar o pedido. Se for <span className="font-semibold text-red-500">perdida</span>, registre o motivo.
             </p>
           </div>
-          <DialogFooter className="gap-2 sm:justify-between">
-            <Button variant="outline" onClick={() => setNegVerOpen(false)}>Fechar</Button>
+          <DialogFooter className="gap-2 sm:justify-between flex-wrap">
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                className="gap-1.5"
+                onClick={() => negVerCliente && abrirNegEditar(negVerCliente)}
+              >
+                <Pencil className="w-4 h-4" /> Editar
+              </Button>
+              <Button
+                variant="outline"
+                className="gap-1.5 border-red-300 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                onClick={() => negVerCliente && iniciarExcluirNeg(negVerCliente)}
+              >
+                <Trash2 className="w-4 h-4" /> Excluir
+              </Button>
+            </div>
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -1674,6 +1748,34 @@ export default function Clientes() {
             <Button variant="outline" onClick={() => setExcluirOpen(false)}>Cancelar</Button>
             <Button variant="destructive" onClick={confirmarExcluir} className="gap-1.5">
               <Trash2 className="w-4 h-4" /> Excluir cliente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: confirmar exclusão da negociação em aberto */}
+      <Dialog open={excluirNegOpen} onOpenChange={setExcluirNegOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-destructive" />
+              Excluir negociação?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-muted-foreground">
+              Tem certeza que quer excluir a negociação em aberto de{' '}
+              <strong className="text-foreground">{excluirNegCliente?.empresa}</strong>?
+            </p>
+            <p className="text-xs text-muted-foreground/70">
+              O card do cliente volta ao normal. As negociações já aprovadas ou perdidas
+              no histórico não são afetadas.
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setExcluirNegOpen(false)}>Cancelar</Button>
+            <Button variant="destructive" onClick={confirmarExcluirNeg} className="gap-1.5">
+              <Trash2 className="w-4 h-4" /> Excluir negociação
             </Button>
           </DialogFooter>
         </DialogContent>
