@@ -88,6 +88,7 @@ async function migrarNegociacoesLocaisParaBanco(registrar: (e: Omit<ImportNegoci
         clienteId: n.clienteId, empresa: '', vendedorId: '',
         data: n.data, status: n.status, material: n.material,
         quantidade: n.quantidade, preco: n.preco, motivo: n.motivo,
+        itens: [],
       });
     }
     localStorage.setItem(chave, '1');
@@ -532,6 +533,7 @@ export default function Clientes() {
       quantidade: n.quantidade,
       preco: n.preco,
       motivo: n.motivo,
+      itens: n.itens || [],
     }));
     const idsVistos = new Set(doBanco.map(n => n.id));
     const doLocal: NegociacaoResolvida[] = carregarNegociacoes()
@@ -550,6 +552,7 @@ export default function Clientes() {
           quantidade: n.quantidade,
           preco: n.preco,
           motivo: n.motivo,
+          itens: [],
         };
       });
     const resolvidas: NegociacaoResolvida[] = [...doBanco, ...doLocal];
@@ -585,11 +588,27 @@ export default function Clientes() {
     setNegVerOpen(true);
   };
 
+  // Monta a lista de itens de uma negociação a partir do cliente (preferindo
+  // negociacaoItens; em seguida os campos legados, para negociações antigas).
+  const itensDoClienteParaHist = (c: Cliente): NegociacaoItem[] => {
+    if (c.negociacaoItens && c.negociacaoItens.length > 0) return c.negociacaoItens;
+    if (c.negociacaoMaterial) {
+      return [{
+        material: c.negociacaoMaterial.split(', ').slice(-1)[0] as Material,
+        quantidade: c.negociacaoQuantidade || 0,
+        precoPassado: c.negociacaoPreco || 0,
+        precoCliente: null,
+      }];
+    }
+    return [];
+  };
+
   // Aprovar → encerra a negociação e direciona para a aba de Vendas já com a empresa preenchida
   const aprovarNegociacao = (c: Cliente) => {
     // Marca a negociação como encerrada para o card voltar ao normal.
     updateCliente(c.id, { negociacaoAberta: false });
-    // Registra no histórico mensal como aprovada.
+    // Registra no histórico mensal como aprovada (com os itens detalhados).
+    const itens = itensDoClienteParaHist(c);
     const hoje = new Date();
     const data = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
     registrarNegociacaoCtx({
@@ -598,15 +617,10 @@ export default function Clientes() {
       vendedorId: c.responsavelId,
       data,
       status: 'aprovada',
-      material: c.negociacaoItens && c.negociacaoItens.length > 0
-        ? c.negociacaoItens.map(i => i.material).join(', ')
-        : (c.negociacaoMaterial || ''),
-      quantidade: c.negociacaoItens && c.negociacaoItens.length > 0
-        ? c.negociacaoItens.reduce((s, i) => s + i.quantidade, 0)
-        : (c.negociacaoQuantidade || 0),
-      preco: c.negociacaoItens && c.negociacaoItens.length > 0
-        ? c.negociacaoItens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0)
-        : (c.negociacaoPreco || 0),
+      material: itens.length > 0 ? itens.map(i => i.material).join(', ') : (c.negociacaoMaterial || ''),
+      quantidade: itens.length > 0 ? itens.reduce((s, i) => s + i.quantidade, 0) : (c.negociacaoQuantidade || 0),
+      preco: itens.length > 0 ? itens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0) : (c.negociacaoPreco || 0),
+      itens,
       motivo: '',
     });
     setNegVerOpen(false);
@@ -639,7 +653,8 @@ export default function Clientes() {
       negociacaoAberta: false,
       negociacaoMotivoPerda: textoMotivoPerda.trim(),
     });
-    // Registra no histórico mensal como perdida (com o motivo).
+    // Registra no histórico mensal como perdida (com o motivo e os itens).
+    const itens = itensDoClienteParaHist(negVerCliente);
     const hoje = new Date();
     const data = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
     registrarNegociacaoCtx({
@@ -648,15 +663,10 @@ export default function Clientes() {
       vendedorId: negVerCliente.responsavelId,
       data,
       status: 'perdida',
-      material: negVerCliente.negociacaoItens && negVerCliente.negociacaoItens.length > 0
-        ? negVerCliente.negociacaoItens.map(i => i.material).join(', ')
-        : (negVerCliente.negociacaoMaterial || ''),
-      quantidade: negVerCliente.negociacaoItens && negVerCliente.negociacaoItens.length > 0
-        ? negVerCliente.negociacaoItens.reduce((s, i) => s + i.quantidade, 0)
-        : (negVerCliente.negociacaoQuantidade || 0),
-      preco: negVerCliente.negociacaoItens && negVerCliente.negociacaoItens.length > 0
-        ? negVerCliente.negociacaoItens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0)
-        : (negVerCliente.negociacaoPreco || 0),
+      material: itens.length > 0 ? itens.map(i => i.material).join(', ') : (negVerCliente.negociacaoMaterial || ''),
+      quantidade: itens.length > 0 ? itens.reduce((s, i) => s + i.quantidade, 0) : (negVerCliente.negociacaoQuantidade || 0),
+      preco: itens.length > 0 ? itens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0) : (negVerCliente.negociacaoPreco || 0),
+      itens,
       motivo: textoMotivoPerda.trim(),
     });
     toast.error('Negociação registrada como perdida.', {

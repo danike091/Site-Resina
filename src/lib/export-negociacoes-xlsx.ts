@@ -20,6 +20,9 @@ export interface NegociacaoResolvida {
   quantidade: number;
   preco: number;       // valor total da negociação (qtd x preço passado somado)
   motivo: string;
+  // Itens detalhados (cada material com quantidade, preço que o vendedor
+  // passou e preço que o cliente tinha). Quando presentes, cada vira uma linha.
+  itens: NegociacaoItem[];
 }
 
 export interface NegociacaoAbertaExport {
@@ -91,12 +94,32 @@ function linhasDeAberta(n: NegociacaoAbertaExport): Linha[] {
   }));
 }
 
-// Monta a linha de UMA negociação resolvida (aprovada/perdida).
+// Monta as linhas de UMA negociação resolvida (aprovada/perdida). Quando há
+// itens detalhados, cada material vira uma linha com o preço que o vendedor
+// passou (ofertou) e o preço que o cliente tinha. Para registros antigos sem
+// itens, cai num único resumo com o total.
 function linhasDeResolvida(n: NegociacaoResolvida): Linha[] {
+  const statusLabel = n.status === 'aprovada' ? 'Aprovada' : 'Perdida';
+  if (n.itens && n.itens.length > 0) {
+    const total = n.itens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0);
+    return n.itens.map((it, idx) => ({
+      'Cliente': n.empresa,
+      'Vendedor': n.vendedor,
+      'Status': statusLabel,
+      'Data': brDate(n.data),
+      'Material': it.material,
+      'Quantidade (KG)': it.quantidade,
+      'Preço que você passou (R$/kg)': it.precoPassado,
+      'Preço que o cliente tem (R$/kg)': it.precoCliente ?? '',
+      'Subtotal (R$)': it.quantidade * it.precoPassado,
+      'Total da Negociação (R$)': idx === 0 ? total : '',
+      'Motivo (se perdida)': idx === 0 ? n.motivo : '',
+    }));
+  }
   return [{
     'Cliente': n.empresa,
     'Vendedor': n.vendedor,
-    'Status': n.status === 'aprovada' ? 'Aprovada' : 'Perdida',
+    'Status': statusLabel,
     'Data': brDate(n.data),
     'Material': n.material,
     'Quantidade (KG)': n.quantidade,

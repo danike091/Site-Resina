@@ -108,6 +108,18 @@ function normalizarNegociacaoItens(raw: unknown, row: Record<string, unknown>): 
 }
 
 function dbNegociacaoHistToApp(row: Record<string, unknown>): NegociacaoHist {
+  const rawItens = row.itens as unknown;
+  let itens: NegociacaoItem[] = [];
+  if (Array.isArray(rawItens) && rawItens.length > 0) {
+    itens = (rawItens as NegociacaoItem[])
+      .filter((it) => it && typeof it === 'object' && (it as NegociacaoItem).material)
+      .map((it) => ({
+        material: (it as NegociacaoItem).material,
+        quantidade: Number((it as NegociacaoItem).quantidade) || 0,
+        precoPassado: Number((it as NegociacaoItem).precoPassado) || 0,
+        precoCliente: (it as NegociacaoItem).precoCliente == null ? null : Number((it as NegociacaoItem).precoCliente) || null,
+      }));
+  }
   return {
     id: row.id as string,
     clienteId: (row.cliente_id as string) || '',
@@ -119,6 +131,7 @@ function dbNegociacaoHistToApp(row: Record<string, unknown>): NegociacaoHist {
     quantidade: Number(row.quantidade) || 0,
     preco: Number(row.preco) || 0,
     motivo: (row.motivo as string) || '',
+    itens,
   };
 }
 
@@ -1404,6 +1417,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       quantidade: entry.quantidade || 0,
       preco: entry.preco || 0,
       motivo: entry.motivo || null,
+      itens: entry.itens || [],
     });
     if (error) {
       console.error('Erro registrarNegociacao:', error);

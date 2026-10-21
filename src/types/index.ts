@@ -137,6 +137,9 @@ export interface NegociacaoHist {
   quantidade: number;
   preco: number;          // valor total da negociação (qtd x preço passado somado)
   motivo: string;
+  // Itens detalhados da negociação: cada material com a quantidade, o preço que
+  // o vendedor passou (ofertou) e o preço que o cliente tinha (opcional).
+  itens: NegociacaoItem[];
 }
 
 export type EmpresaVendida = 'Lord' | 'Azul Pack' | 'Pro Polímeros';
