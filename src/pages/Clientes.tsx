@@ -48,6 +48,40 @@ function carregarPins(userId: string): PinMap {
   }
 }
 
+// ── Histórico de negociações (status: aprovada/perdida) por cliente ──────────
+// Guarda cada negociação resolvida com data, status e, se perdida, o motivo.
+// O relatório mensal filtra por mês/ano atuais → zera sozinho na virada de mês.
+export interface NegociacaoHist {
+  id: string;
+  clienteId: string;
+  data: string; // YYYY-MM-DD
+  status: 'aprovada' | 'perdida';
+  material: string;
+  quantidade: number;
+  preco: number;
+  motivo: string;
+}
+const histKey = () => 'blueresin_negociacoes_hist';
+
+function carregarNegociacoes(): NegociacaoHist[] {
+  try {
+    const raw = localStorage.getItem(histKey());
+    return raw ? (JSON.parse(raw) as NegociacaoHist[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function registrarNegociacao(entry: Omit<NegociacaoHist, 'id'>) {
+  const todos = carregarNegociacoes();
+  const novo: NegociacaoHist = { ...entry, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
+  todos.push(novo);
+  // Mantém só os últimos 12 meses para não inflar o armazenamento.
+  const limite = Date.now() - 365 * 24 * 3600 * 1000;
+  const limpo = todos.filter(n => new Date(n.data + 'T12:00:00').getTime() >= limite);
+  localStorage.setItem(histKey(), JSON.stringify(limpo));
+}
+
 const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
   empresa: '', comprador: '', telefone: '', email: '', cnpj: '', cidade: '', estado: 'SP',
   materiais: [], condicaoPagamento: '30 DDL', volumeMensal: 0, ultimoPedido: '',
@@ -414,6 +448,18 @@ export default function Clientes() {
   const aprovarNegociacao = (c: Cliente) => {
     // Marca a negociação como encerrada para o card voltar ao normal.
     updateCliente(c.id, { negociacaoAberta: false });
+    // Registra no histórico mensal como aprovada.
+    const hoje = new Date();
+    const data = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+    registrarNegociacao({
+      clienteId: c.id,
+      data,
+      status: 'aprovada',
+      material: c.negociacaoMaterial || '',
+      quantidade: c.negociacaoQuantidade || 0,
+      preco: c.negociacaoPreco || 0,
+      motivo: '',
+    });
     setNegVerOpen(false);
     toast.success('Negociação aprovada e encerrada', {
       description: `${c.empresa} voltou ao normal. Vá para Vendas para registrar o pedido.`,
@@ -443,6 +489,18 @@ export default function Clientes() {
     updateCliente(negVerCliente.id, {
       negociacaoAberta: false,
       negociacaoMotivoPerda: textoMotivoPerda.trim(),
+    });
+    // Registra no histórico mensal como perdida (com o motivo).
+    const hoje = new Date();
+    const data = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+    registrarNegociacao({
+      clienteId: negVerCliente.id,
+      data,
+      status: 'perdida',
+      material: negVerCliente.negociacaoMaterial || '',
+      quantidade: negVerCliente.negociacaoQuantidade || 0,
+      preco: negVerCliente.negociacaoPreco || 0,
+      motivo: textoMotivoPerda.trim(),
     });
     toast.error('Negociação registrada como perdida.', {
       description: `Motivo: ${textoMotivoPerda.trim()}`,
@@ -704,15 +762,42 @@ export default function Clientes() {
             const dataUltimoPedido = vendasDoCliente.length > 0 ? vendasDoCliente[0].dataEmissao.split('T')[0] : '';
             const fmtUltimoPedido = dataUltimoPedido ? new Date(dataUltimoPedido + 'T12:00:00').toLocaleDateString('pt-BR') : '';
 
-            // ── Relatório de negociações (vendas) do mês atual ────────────────────
-            // Lista só as vendas com data de emissão no mês/ano corrente.
-            // Como só puxa o mês atual, zera automaticamente a cada virada de mês.
+            // ── Relatório de negociações do mês atual ─────────────────────────────
+            // Combina vendas do mês (status "Aprovada") com negociações perdidas
+            // registradas no mês (status "Perdida" + motivo). Filtra só o mês/ano
+            // atuais → zera automaticamente a cada virada de mês.
             const negociacoesMes = vendasDoCliente.filter(v => {
               const partes = v.dataEmissao.split('T')[0].split('-').map(Number);
               return partes[0] === anoAtual && partes[1] === mesAtual;
             });
-            const totalMesKg = negociacoesMes.reduce((s, v) => s + (v.totalKg || 0), 0);
-            const totalMesValor = negociacoesMes.reduce((s, v) => s + (v.valorTotal || 0), 0);
+            const perdidasMes = carregarNegociacoes()
+              .filter(n => n.clienteId === c.id && n.status === 'perdida')
+              .filter(n => {
+                const partes = n.data.split('-').map(Number);
+                return partes[0] === anoAtual && partes[1] === mesAtual;
+              });
+            type LinhaRel = {
+              id: string; data: string; material: string; quantidade: number;
+              valor: number; status: 'aprovada' | 'perdida'; motivo: string;
+            };
+            const linhasRelatorio: LinhaRel[] = [
+              ...negociacoesMes.map<LinhaRel>(v => ({
+                id: v.id, data: v.dataEmissao.split('T')[0],
+                material: (v.materiais || []).map(m => m.material).join(', ') || '—',
+                quantidade: v.totalKg || 0, valor: v.valorTotal || 0,
+                status: 'aprovada', motivo: '',
+              })),
+              ...perdidasMes.map<LinhaRel>(n => ({
+                id: n.id, data: n.data, material: n.material || '—',
+                quantidade: n.quantidade || 0, valor: (n.quantidade || 0) * (n.preco || 0),
+                status: 'perdida', motivo: n.motivo,
+              })),
+            ].sort((a, b) => new Date(b.data + 'T12:00:00').getTime() - new Date(a.data + 'T12:00:00').getTime());
+
+            const aprovadasCount = linhasRelatorio.filter(l => l.status === 'aprovada').length;
+            const perdidasCount = linhasRelatorio.filter(l => l.status === 'perdida').length;
+            const totalMesKg = linhasRelatorio.filter(l => l.status === 'aprovada').reduce((s, l) => s + l.quantidade, 0);
+            const totalMesValor = linhasRelatorio.filter(l => l.status === 'aprovada').reduce((s, l) => s + l.valor, 0);
             const fmtMoeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             const MESES_CURTO = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
             return (
@@ -822,17 +907,24 @@ export default function Clientes() {
 
                   {/* ── Relatório de negociações do mês ─────────────────────────── */}
                   <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
                       <div className="flex items-center gap-2">
                         <Handshake className="w-4 h-4 text-primary" />
                         <p className="text-sm font-semibold text-foreground">
                           Negociações de {MESES_CURTO[mesAtual - 1]}/{anoAtual}
                         </p>
                       </div>
-                      <span className="text-xs text-muted-foreground">{negociacoesMes.length} neste mês</span>
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> {aprovadasCount} aprovada{aprovadasCount === 1 ? '' : 's'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400">
+                          <XCircle className="w-3.5 h-3.5" /> {perdidasCount} perdida{perdidasCount === 1 ? '' : 's'}
+                        </span>
+                      </div>
                     </div>
 
-                    {negociacoesMes.length === 0 ? (
+                    {linhasRelatorio.length === 0 ? (
                       <p className="text-sm text-muted-foreground/70 py-2 text-center">
                         Nenhuma negociação registrada para {c.empresa} em {MESES_CURTO[mesAtual - 1]}.
                       </p>
@@ -844,29 +936,42 @@ export default function Clientes() {
                               <tr className="text-[11px] text-muted-foreground uppercase tracking-wide border-b border-border">
                                 <th className="text-left font-medium py-1.5 px-2">Data</th>
                                 <th className="text-left font-medium py-1.5 px-2">Material</th>
-                                <th className="text-right font-medium py-1.5 px-2">Quantidade</th>
+                                <th className="text-right font-medium py-1.5 px-2">Qtd.</th>
                                 <th className="text-right font-medium py-1.5 px-2">Valor</th>
+                                <th className="text-left font-medium py-1.5 px-2">Status</th>
                               </tr>
                             </thead>
                             <tbody>
-                              {negociacoesMes.map(v => {
-                                const data = v.dataEmissao.split('T')[0];
-                                const mats = (v.materiais || []).map(m => m.material).join(', ') || '—';
-                                return (
-                                  <tr key={v.id} className="border-b border-border/60 last:border-0">
-                                    <td className="py-1.5 px-2 text-muted-foreground">{new Date(data + 'T12:00:00').toLocaleDateString('pt-BR')}</td>
-                                    <td className="py-1.5 px-2 text-foreground truncate max-w-40">{mats}</td>
-                                    <td className="py-1.5 px-2 text-right text-foreground">{(v.totalKg || 0).toLocaleString('pt-BR')} kg</td>
-                                    <td className="py-1.5 px-2 text-right font-semibold text-foreground">{fmtMoeda(v.valorTotal || 0)}</td>
-                                  </tr>
-                                );
-                              })}
+                              {linhasRelatorio.map(l => (
+                                <tr key={l.id} className="border-b border-border/60 last:border-0 align-top">
+                                  <td className="py-1.5 px-2 text-muted-foreground whitespace-nowrap">{new Date(l.data + 'T12:00:00').toLocaleDateString('pt-BR')}</td>
+                                  <td className="py-1.5 px-2 text-foreground truncate max-w-40">{l.material}</td>
+                                  <td className="py-1.5 px-2 text-right text-foreground whitespace-nowrap">{l.quantidade.toLocaleString('pt-BR')} kg</td>
+                                  <td className="py-1.5 px-2 text-right font-semibold text-foreground whitespace-nowrap">{l.valor > 0 ? fmtMoeda(l.valor) : '—'}</td>
+                                  <td className="py-1.5 px-2">
+                                    {l.status === 'aprovada' ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-semibold">
+                                        <CheckCircle2 className="w-3 h-3" /> Aprovada
+                                      </span>
+                                    ) : (
+                                      <div className="space-y-0.5">
+                                        <span className="inline-flex items-center gap-1 text-[11px] bg-red-500/15 text-red-700 dark:text-red-300 px-2 py-0.5 rounded-full font-semibold">
+                                          <XCircle className="w-3 h-3" /> Perdida
+                                        </span>
+                                        {l.motivo && (
+                                          <p className="text-[11px] text-muted-foreground leading-tight">{l.motivo}</p>
+                                        )}
+                                      </div>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
                             </tbody>
                           </table>
                         </div>
                         <div className="flex items-center justify-between gap-3 pt-2 border-t border-border">
                           <div className="text-xs text-muted-foreground">
-                            Total no mês: <span className="font-semibold text-foreground">{totalMesKg.toLocaleString('pt-BR')} kg</span>
+                            Total aprovado: <span className="font-semibold text-foreground">{totalMesKg.toLocaleString('pt-BR')} kg</span>
                           </div>
                           <div className="text-sm">
                             <span className="text-muted-foreground">Faturado: </span>
