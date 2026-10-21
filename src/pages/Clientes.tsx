@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
 import { Cliente, Material, NegociacaoItem } from '@/types';
+import { exportarNegociacoesPlanilha, NegociacaoResolvida } from '@/lib/export-negociacoes-xlsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,7 +15,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail, Pencil,
   Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, MapPin, Trophy,
-  Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2, Pin, PinOff, DoorOpen
+  Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2, Pin, PinOff, DoorOpen,
+  Download,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -63,7 +65,7 @@ export interface NegociacaoHist {
 }
 const histKey = () => 'blueresin_negociacoes_hist';
 
-function carregarNegociacoes(): NegociacaoHist[] {
+export function carregarNegociacoes(): NegociacaoHist[] {
   try {
     const raw = localStorage.getItem(histKey());
     return raw ? (JSON.parse(raw) as NegociacaoHist[]) : [];
@@ -476,6 +478,64 @@ export default function Clientes() {
     setNegCliente(null);
   };
 
+  // ── Exportar planilha de negociações ────────────────────────────────────────
+  // Junta as negociações em aberto (clientes com negociação ativa) com o histórico
+  // de negociações resolvidas (aprovadas + perdidas) e gera um arquivo .xlsx.
+  const exportarNegociacoes = () => {
+    const nomeVendedor = (id: string) => data.users.find(u => u.id === id)?.name || '—';
+
+    // Negociações em aberto — um por cliente com negociação ativa.
+    const abertas = data.clientes
+      .filter(c => c.negociacaoAberta)
+      .map(c => {
+        const itens: NegociacaoItem[] = c.negociacaoItens && c.negociacaoItens.length > 0
+          ? c.negociacaoItens
+          : c.negociacaoMaterial
+            ? [{ material: c.negociacaoMaterial.split(', ').slice(-1)[0] as Material, quantidade: c.negociacaoQuantidade || 0, precoPassado: c.negociacaoPreco || 0, precoCliente: null }]
+            : [];
+        return {
+          cliente: { id: c.id, empresa: c.empresa, responsavelId: c.responsavelId },
+          vendedor: nomeVendedor(c.responsavelId),
+          itens,
+        };
+      });
+
+    // Histórico resolvido — resolve o nome da empresa/vendedor a partir dos dados atuais.
+    const resolvidas: NegociacaoResolvida[] = carregarNegociacoes().map(n => {
+      const cli = data.clientes.find(c => c.id === n.clienteId);
+      return {
+        id: n.id,
+        clienteId: n.clienteId,
+        empresa: cli?.empresa || '(cliente removido)',
+        vendedor: cli ? nomeVendedor(cli.responsavelId) : '—',
+        data: n.data,
+        status: n.status,
+        material: n.material,
+        quantidade: n.quantidade,
+        preco: n.preco,
+        motivo: n.motivo,
+      };
+    });
+
+    if (abertas.length === 0 && resolvidas.length === 0) {
+      toast.info('Nada para exportar', {
+        description: 'Ainda não há negociações registradas (em aberto, aprovadas ou perdidas).',
+      });
+      return;
+    }
+
+    try {
+      const res = exportarNegociacoesPlanilha(abertas, resolvidas);
+      toast.success('Planilha de negociações gerada!', {
+        description: `${res.linhas} linha(s) exportadas. O arquivo foi salvo no seu computador.`,
+      });
+    } catch (err) {
+      toast.error('Não foi possível gerar a planilha.', {
+        description: err instanceof Error ? err.message : 'Tente novamente.',
+      });
+    }
+  };
+
   // ── Ver negociação aberta (modal) ───────────────────────────────────────────
   const abrirNegVer = (c: Cliente) => {
     setNegVerCliente(c);
@@ -570,9 +630,14 @@ export default function Clientes() {
             {myClientes.length} {myClientes.length === 1 ? 'cliente' : 'clientes'} cadastrados
           </p>
         </div>
-        <Button onClick={openNew}>
-          <Plus className="w-4 h-4 mr-1.5" /> Novo Cliente
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" onClick={exportarNegociacoes}>
+            <Download className="w-4 h-4 mr-1.5" /> Exportar Negociações
+          </Button>
+          <Button onClick={openNew}>
+            <Plus className="w-4 h-4 mr-1.5" /> Novo Cliente
+          </Button>
+        </div>
       </div>
 
       {/* Abas por vendedor (só gestor) */}
