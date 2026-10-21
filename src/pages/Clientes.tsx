@@ -308,14 +308,18 @@ export default function Clientes() {
     { campo: 'materiais',           valor: form.materiais.length > 0 ? 'ok' : '', rotulo: 'Materiais Comprados' },
   ];
 
-  const camposFaltando = camposObrigatorios.filter(c => !String(c.valor ?? '').trim());
+  // Ao editar, não exigimos que todos os campos estejam preenchidos — só o nome
+  // da empresa. A exigência completa só vale ao criar um cliente novo.
+  const camposFaltando = isEditing
+    ? camposObrigatorios.filter(c => c.campo === 'empresa' && !String(c.valor ?? '').trim())
+    : camposObrigatorios.filter(c => !String(c.valor ?? '').trim());
 
   const podeSalvar = camposFaltando.length === 0 && !duplicadoCliente;
 
   const handleSave = () => {
     if (camposFaltando.length > 0) {
       const lista = camposFaltando.map(c => c.rotulo).join(', ');
-      setErro(`Preencha todos os campos antes de salvar. Faltando: ${lista}.`);
+      setErro(`Preencha: ${lista}.`);
       return;
     }
     setErro('');
