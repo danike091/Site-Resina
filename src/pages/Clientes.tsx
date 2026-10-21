@@ -675,7 +675,7 @@ export default function Clientes() {
 
       {/* Estúdio do Cliente — todas as informações + ações */}
       <Dialog open={estudioOpen} onOpenChange={setEstudioOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-5xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Building2 className="w-5 h-5 text-primary" />
@@ -703,6 +703,18 @@ export default function Clientes() {
               .sort((a, b) => new Date(b.dataEmissao).getTime() - new Date(a.dataEmissao).getTime());
             const dataUltimoPedido = vendasDoCliente.length > 0 ? vendasDoCliente[0].dataEmissao.split('T')[0] : '';
             const fmtUltimoPedido = dataUltimoPedido ? new Date(dataUltimoPedido + 'T12:00:00').toLocaleDateString('pt-BR') : '';
+
+            // ── Relatório de negociações (vendas) do mês atual ────────────────────
+            // Lista só as vendas com data de emissão no mês/ano corrente.
+            // Como só puxa o mês atual, zera automaticamente a cada virada de mês.
+            const negociacoesMes = vendasDoCliente.filter(v => {
+              const partes = v.dataEmissao.split('T')[0].split('-').map(Number);
+              return partes[0] === anoAtual && partes[1] === mesAtual;
+            });
+            const totalMesKg = negociacoesMes.reduce((s, v) => s + (v.totalKg || 0), 0);
+            const totalMesValor = negociacoesMes.reduce((s, v) => s + (v.valorTotal || 0), 0);
+            const fmtMoeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            const MESES_CURTO = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
             return (
               <ScrollArea className="max-h-[68vh]">
                 <div className="pr-4 space-y-4">
@@ -807,6 +819,66 @@ export default function Clientes() {
                       <p className="text-sm text-foreground">{c.negociacaoMaterial || '—'} · {(c.negociacaoQuantidade || 0).toLocaleString('pt-BR')} kg · {(c.negociacaoPreco || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg</p>
                     </div>
                   )}
+
+                  {/* ── Relatório de negociações do mês ─────────────────────────── */}
+                  <div className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Handshake className="w-4 h-4 text-primary" />
+                        <p className="text-sm font-semibold text-foreground">
+                          Negociações de {MESES_CURTO[mesAtual - 1]}/{anoAtual}
+                        </p>
+                      </div>
+                      <span className="text-xs text-muted-foreground">{negociacoesMes.length} neste mês</span>
+                    </div>
+
+                    {negociacoesMes.length === 0 ? (
+                      <p className="text-sm text-muted-foreground/70 py-2 text-center">
+                        Nenhuma negociação registrada para {c.empresa} em {MESES_CURTO[mesAtual - 1]}.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="overflow-x-auto -mx-1">
+                          <table className="w-full text-sm">
+                            <thead>
+                              <tr className="text-[11px] text-muted-foreground uppercase tracking-wide border-b border-border">
+                                <th className="text-left font-medium py-1.5 px-2">Data</th>
+                                <th className="text-left font-medium py-1.5 px-2">Material</th>
+                                <th className="text-right font-medium py-1.5 px-2">Quantidade</th>
+                                <th className="text-right font-medium py-1.5 px-2">Valor</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {negociacoesMes.map(v => {
+                                const data = v.dataEmissao.split('T')[0];
+                                const mats = (v.materiais || []).map(m => m.material).join(', ') || '—';
+                                return (
+                                  <tr key={v.id} className="border-b border-border/60 last:border-0">
+                                    <td className="py-1.5 px-2 text-muted-foreground">{new Date(data + 'T12:00:00').toLocaleDateString('pt-BR')}</td>
+                                    <td className="py-1.5 px-2 text-foreground truncate max-w-40">{mats}</td>
+                                    <td className="py-1.5 px-2 text-right text-foreground">{(v.totalKg || 0).toLocaleString('pt-BR')} kg</td>
+                                    <td className="py-1.5 px-2 text-right font-semibold text-foreground">{fmtMoeda(v.valorTotal || 0)}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-border">
+                          <div className="text-xs text-muted-foreground">
+                            Total no mês: <span className="font-semibold text-foreground">{totalMesKg.toLocaleString('pt-BR')} kg</span>
+                          </div>
+                          <div className="text-sm">
+                            <span className="text-muted-foreground">Faturado: </span>
+                            <span className="font-bold text-primary">{fmtMoeda(totalMesValor)}</span>
+                          </div>
+                        </div>
+                      </>
+                    )}
+                    <p className="text-[11px] text-muted-foreground/70">
+                      Este relatório reinicia automaticamente a cada virada de mês.
+                    </p>
+                  </div>
                 </div>
               </ScrollArea>
             );
