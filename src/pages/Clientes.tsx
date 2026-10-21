@@ -13,8 +13,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail, Pencil,
-  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, Package, MapPin, CalendarClock, Trophy,
-  Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2, Pin, PinOff
+  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, MapPin, Trophy,
+  Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2, Pin, PinOff, DoorOpen
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -97,6 +97,10 @@ export default function Clientes() {
   // Excluir cliente
   const [excluirOpen, setExcluirOpen] = useState(false);
   const [excluirCliente, setExcluirCliente] = useState<Cliente | null>(null);
+
+  // Estúdio do cliente (modal de detalhes completo)
+  const [estudioOpen, setEstudioOpen] = useState(false);
+  const [estudioCliente, setEstudioCliente] = useState<Cliente | null>(null);
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -342,6 +346,21 @@ export default function Clientes() {
     setExcluirCliente(c);
     setExcluirOpen(true);
   };
+
+  // Abrir o "Estúdio" do cliente — tela com todas as informações e ações.
+  const abrirEstudio = (c: Cliente) => {
+    setEstudioCliente(c);
+    setEstudioOpen(true);
+  };
+
+  // Atualiza o cliente do estúdio quando há mudança externa (ex.: aprovar negociação).
+  useEffect(() => {
+    if (estudioOpen && estudioCliente) {
+      const atual = data.clientes.find(c => c.id === estudioCliente.id);
+      if (atual && atual !== estudioCliente) setEstudioCliente(atual);
+    }
+  }, [data.clientes, estudioOpen, estudioCliente]);
+
   const confirmarExcluir = () => {
     if (!excluirCliente) return;
     const nome = excluirCliente.empresa;
@@ -549,17 +568,16 @@ export default function Clientes() {
               <div
                 key={c.id}
                 className={cn(
-                  "group rounded-xl border p-4 flex flex-col gap-3 hover:shadow-md transition-all cursor-pointer",
+                  "group rounded-xl border p-4 flex flex-col gap-3 hover:shadow-md transition-all",
                   fixado && "ring-2 ring-primary/70 shadow-sm",
                   emNegociacao
-                    ? "bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600 hover:border-amber-500"
+                    ? "bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600"
                     : temVendaMes
-                    ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600 hover:border-emerald-500"
+                    ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600"
                     : "bg-card border-border hover:border-primary/40"
                 )}
-                onClick={() => openEdit(c)}
               >
-                {/* topo */}
+                {/* topo: ícone + nome da empresa + status + pin */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", emNegociacao ? "bg-amber-500/15" : temVendaMes ? "bg-emerald-500/15" : "bg-primary/10")}>
@@ -571,15 +589,12 @@ export default function Clientes() {
                     </div>
                     <div className="min-w-0">
                       <p className={cn("font-semibold truncate leading-tight", emNegociacao ? "text-amber-800 dark:text-amber-200" : temVendaMes ? "text-emerald-800 dark:text-emerald-200" : "text-foreground")}>{c.empresa || 'Sem nome'}</p>
-                      <p className="text-xs text-muted-foreground truncate">{c.comprador || '—'}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {/* Fixar card */}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button
-                          onClick={(e) => e.stopPropagation()}
                           title={fixado ? 'Gerenciar fixação' : 'Fixar card'}
                           className={cn(
                             "inline-flex items-center justify-center w-7 h-7 rounded-full border transition-all",
@@ -591,7 +606,7 @@ export default function Clientes() {
                           <Pin className={cn("w-3.5 h-3.5", fixado && "fill-current")} />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => fixarCliente(c.id, '24h')}>
                           <Pin className="w-3.5 h-3.5 mr-2" /> Fixar por 24 horas
                         </DropdownMenuItem>
@@ -614,140 +629,190 @@ export default function Clientes() {
                   </div>
                 </div>
 
-                {/* badge de fixado */}
-                {lblFixado && (
-                  <span className="inline-flex items-center gap-1 text-[11px] bg-primary/10 text-primary px-2 py-0.5 rounded-full font-semibold w-fit">
-                    <Pin className="w-3 h-3 fill-current" /> {lblFixado}
-                  </span>
-                )}
-
-                {/* localização */}
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{c.cidade || '—'}/{c.estado}</span>
-                  <span className="ml-auto text-muted-foreground/70">Resp.: {resp}</span>
-                </div>
-
-                {/* materiais */}
-                <div className="flex flex-wrap gap-1.5">
-                  {(c.materiais || []).slice(0, 3).map(m => (
-                    <span key={m} className="text-[11px] bg-primary/10 text-primary px-1.5 py-0.5 rounded font-medium">{m}</span>
-                  ))}
-                  {(c.materiais || []).length > 3 && (
-                    <span className="text-[11px] text-muted-foreground px-1">+{(c.materiais || []).length - 3}</span>
-                  )}
-                  {(c.materiais || []).length === 0 && (
-                    <span className="text-[11px] text-muted-foreground/60">Sem materiais</span>
-                  )}
-                </div>
-
-                {/* embalagens + última visita */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {emNegociacao && (
-                    <span className="text-[11px] bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
-                      <Handshake className="w-3 h-3" /> Negociação em aberto
-                    </span>
-                  )}
-                  {temVendaMes && (
-                    <span className="text-[11px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-semibold inline-flex items-center gap-1">
-                      <Trophy className="w-3 h-3" /> Venda este mês
-                    </span>
-                  )}
-                  {c.recebeBag && (
-                    <span className="text-[11px] bg-chart-2/15 text-chart-2 px-2 py-0.5 rounded-full font-medium">Recebe em bag</span>
-                  )}
-                  {c.recebeSacariaLisa && (
-                    <span className="text-[11px] bg-chart-3/15 text-chart-3 px-2 py-0.5 rounded-full font-medium">Recebe sacaria lisa</span>
-                  )}
-                  {!c.recebeBag && !c.recebeSacariaLisa && (
-                    <span className="text-[11px] text-muted-foreground/60">Sem tipo de embalagem</span>
-                  )}
-                  {c.dataUltimaVisita && (
-                    <span className="ml-auto text-[11px] text-muted-foreground inline-flex items-center gap-1">
-                      <CalendarClock className="w-3 h-3" />Última visita: {new Date(c.dataUltimaVisita + 'T12:00:00').toLocaleDateString('pt-BR')}
-                    </span>
-                  )}
-                </div>
-
-                {/* contato + volume */}
-                <div className="flex items-end justify-between gap-3 pt-2 border-t border-border">
-                  <div className="space-y-0.5 min-w-0">
-                    {c.telefone && (
-                      <p className="text-xs flex items-center gap-1.5 text-muted-foreground truncate">
-                        <Phone className="w-3 h-3 shrink-0" />{c.telefone}
-                      </p>
-                    )}
-                    {c.email && (
-                      <p className="text-xs flex items-center gap-1.5 text-muted-foreground truncate">
-                        <Mail className="w-3 h-3 shrink-0" />{c.email}
-                      </p>
-                    )}
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="flex items-center gap-1 text-sm font-semibold text-foreground">
-                      <Package className="w-3.5 h-3.5 text-primary" />
-                      {c.volumeMensal ? c.volumeMensal.toLocaleString('pt-BR') : 0} kg
-                    </div>
-                    <p className="text-[10px] text-muted-foreground">{c.condicaoPagamento}</p>
-                  </div>
-                </div>
-
-                {/* ações: negociação */}
-                <div className="flex items-center gap-2 pt-1">
-                  {emNegociacao ? (
-                    <Button
-                      size="sm"
-                      className="h-8 gap-1.5 bg-amber-500 text-white hover:bg-amber-600 flex-1"
-                      onClick={(e) => { e.stopPropagation(); abrirNegVer(c); }}
-                    >
-                      <Handshake className="w-3.5 h-3.5" /> Abrir Negociação
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-8 gap-1.5 border-amber-400 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 flex-1"
-                      onClick={(e) => { e.stopPropagation(); abrirNegCriar(c); }}
-                    >
-                      <Handshake className="w-3.5 h-3.5" /> Abrir Negociação
-                    </Button>
-                  )}
-                </div>
-
-                {/* ações secundárias: editar / voltar p/ leads / excluir */}
-                <div className="flex items-center justify-between gap-1.5 pt-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-                    onClick={(e) => { e.stopPropagation(); openEdit(c); }}
-                  >
-                    <Pencil className="w-3.5 h-3.5" /> Editar
-                  </Button>
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
-                      onClick={(e) => { e.stopPropagation(); voltarParaLeads(c); }}
-                    >
-                      <Undo2 className="w-3.5 h-3.5" /> Voltar p/ Leads
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 gap-1.5 px-2 text-destructive hover:bg-destructive/10"
-                      onClick={(e) => { e.stopPropagation(); abrirExcluir(c); }}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Excluir
-                    </Button>
-                  </div>
-                </div>
+                {/* botão central: Estúdio Cliente */}
+                <Button
+                  className="w-full h-10 gap-2 mt-1"
+                  onClick={() => abrirEstudio(c)}
+                >
+                  <DoorOpen className="w-4 h-4" /> Estúdio Cliente
+                </Button>
               </div>
             );
           })}
         </div>
       )}
+
+      {/* Estúdio do Cliente — todas as informações + ações */}
+      <Dialog open={estudioOpen} onOpenChange={setEstudioOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Building2 className="w-5 h-5 text-primary" />
+              {estudioCliente?.empresa || 'Cliente'}
+            </DialogTitle>
+          </DialogHeader>
+          {estudioCliente && (() => {
+            const c = estudioCliente;
+            const si = statusInfo[c.status];
+            const resp = data.users.find(u => u.id === c.responsavelId)?.name || '—';
+            const temVendaMes = vendasNoMes(c.empresa);
+            const emNegociacao = !!c.negociacaoAberta;
+            const analiseLabel = c.analiseCredito === 'sim' ? 'Aprovada'
+              : c.analiseCredito === 'nao' ? 'Não solicitada'
+              : c.analiseCredito === 'em_andamento' ? 'Em andamento'
+              : c.analiseCredito === 'informacoes_solicitadas' ? 'Informações solicitadas'
+              : 'Reprovada';
+            const fmtData = (d: string) => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
+            return (
+              <ScrollArea className="max-h-[68vh]">
+                <div className="pr-4 space-y-4">
+                  {/* resumo rápido */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={cn("inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-full font-medium", si.className)}>{si.icon}{si.label}</span>
+                    {emNegociacao && (
+                      <span className="inline-flex items-center gap-1 text-xs bg-amber-500/15 text-amber-700 dark:text-amber-300 px-2 py-1 rounded-full font-semibold">
+                        <Handshake className="w-3 h-3" /> Negociação em aberto
+                      </span>
+                    )}
+                    {temVendaMes && (
+                      <span className="inline-flex items-center gap-1 text-xs bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-1 rounded-full font-semibold">
+                        <Trophy className="w-3 h-3" /> Venda este mês
+                      </span>
+                    )}
+                  </div>
+
+                  {/* contato */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-lg border border-border bg-card/50 p-3 space-y-1">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Contato</p>
+                      <p className="text-sm text-foreground">{c.comprador || '—'}</p>
+                      {c.telefone && <p className="text-xs flex items-center gap-1.5 text-muted-foreground"><Phone className="w-3 h-3" />{c.telefone}</p>}
+                      {c.email && <p className="text-xs flex items-center gap-1.5 text-muted-foreground truncate"><Mail className="w-3 h-3" />{c.email}</p>}
+                    </div>
+                    <div className="rounded-lg border border-border bg-card/50 p-3 space-y-1">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Localização</p>
+                      <p className="text-sm text-foreground flex items-center gap-1.5"><MapPin className="w-3.5 h-3.5 text-primary" />{c.cidade || '—'}/{c.estado}</p>
+                      <p className="text-xs text-muted-foreground">CNPJ: {c.cnpj || '—'}</p>
+                    </div>
+                  </div>
+
+                  {/* comerciais */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="rounded-lg border border-border bg-card/50 p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">Volume Mensal</p>
+                      <p className="text-sm font-semibold text-foreground mt-0.5">{c.volumeMensal ? c.volumeMensal.toLocaleString('pt-BR') : 0} kg</p>
+                    </div>
+                    <div className="rounded-lg border border-border bg-card/50 p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">Cond. Pagamento</p>
+                      <p className="text-sm font-semibold text-foreground mt-0.5">{c.condicaoPagamento || '—'}</p>
+                    </div>
+                    <div className="rounded-lg border border-border bg-card/50 p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">Análise de Crédito</p>
+                      <p className="text-sm font-semibold text-foreground mt-0.5">{analiseLabel}</p>
+                    </div>
+                    <div className="rounded-lg border border-border bg-card/50 p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">Responsável</p>
+                      <p className="text-sm font-semibold text-foreground mt-0.5">{resp}</p>
+                    </div>
+                  </div>
+
+                  {/* materiais + embalagens */}
+                  <div className="space-y-2">
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1.5">Materiais Comprados</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(c.materiais || []).length === 0 ? (
+                          <span className="text-xs text-muted-foreground/60">Sem materiais</span>
+                        ) : (c.materiais || []).map(m => (
+                          <span key={m} className="text-[11px] bg-primary/10 text-primary px-2 py-0.5 rounded font-medium">{m}</span>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {c.recebeBag && <span className="text-[11px] bg-chart-2/15 text-chart-2 px-2 py-0.5 rounded-full font-medium">Recebe em bag</span>}
+                      {c.recebeSacariaLisa && <span className="text-[11px] bg-chart-3/15 text-chart-3 px-2 py-0.5 rounded-full font-medium">Recebe sacaria lisa</span>}
+                      {!c.recebeBag && !c.recebeSacariaLisa && <span className="text-[11px] text-muted-foreground/60">Sem tipo de embalagem</span>}
+                    </div>
+                  </div>
+
+                  {/* datas */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="rounded-lg border border-border bg-card/50 p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">Último Contato</p>
+                      <p className="text-sm text-foreground mt-0.5">{fmtData(c.ultimoContato)}</p>
+                    </div>
+                    <div className="rounded-lg border border-border bg-card/50 p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">Último Pedido</p>
+                      <p className="text-sm text-foreground mt-0.5">{fmtData(c.ultimoPedido)}</p>
+                    </div>
+                    <div className="rounded-lg border border-border bg-card/50 p-3">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase">Última Visita</p>
+                      <p className="text-sm text-foreground mt-0.5">{fmtData(c.dataUltimaVisita)}</p>
+                    </div>
+                  </div>
+
+                  {/* observações */}
+                  {c.observacoes && (
+                    <div className="rounded-lg border border-border bg-card/50 p-3">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">Observações</p>
+                      <p className="text-sm text-foreground whitespace-pre-wrap">{c.observacoes}</p>
+                    </div>
+                  )}
+
+                  {/* negociação em aberto (resumo) */}
+                  {emNegociacao && (
+                    <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 space-y-1">
+                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 uppercase tracking-wide">Negociação em aberto</p>
+                      <p className="text-sm text-foreground">{c.negociacaoMaterial || '—'} · {(c.negociacaoQuantidade || 0).toLocaleString('pt-BR')} kg · {(c.negociacaoPreco || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg</p>
+                    </div>
+                  )}
+                </div>
+              </ScrollArea>
+            );
+          })()}
+
+          <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+            <Button
+              variant="outline"
+              onClick={() => { setEstudioOpen(false); if (estudioCliente) voltarParaLeads(estudioCliente); }}
+              className="gap-1.5"
+            >
+              <Undo2 className="w-4 h-4" /> Voltar p/ Leads
+            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={() => { if (estudioCliente) abrirExcluir(estudioCliente); }}
+                className="gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/10"
+              >
+                <Trash2 className="w-4 h-4" /> Excluir
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => { setEstudioOpen(false); if (estudioCliente) openEdit(estudioCliente); }}
+                className="gap-1.5"
+              >
+                <Pencil className="w-4 h-4" /> Editar
+              </Button>
+              {estudioCliente?.negociacaoAberta ? (
+                <Button
+                  className="gap-1.5 bg-amber-500 text-white hover:bg-amber-600"
+                  onClick={() => { if (estudioCliente) { setEstudioOpen(false); abrirNegVer(estudioCliente); } }}
+                >
+                  <Handshake className="w-4 h-4" /> Abrir Negociação
+                </Button>
+              ) : (
+                <Button
+                  className="gap-1.5"
+                  onClick={() => { if (estudioCliente) { setEstudioOpen(false); abrirNegCriar(estudioCliente); } }}
+                >
+                  <Handshake className="w-4 h-4" /> Abrir Negociação
+                </Button>
+              )}
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Form Dialog */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
