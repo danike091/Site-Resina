@@ -218,6 +218,17 @@ export default function Clientes() {
     return pb - pa;
   });
 
+  // ── Ajuste automático: encerra negociações em aberto de clientes que já
+  // registraram venda no mês atual (caso de negociação aprovada que ficou aberta).
+  useEffect(() => {
+    if (!currentUser) return;
+    const aFechar = data.clientes.filter(c =>
+      c.negociacaoAberta && vendasNoMes(c.empresa)
+    );
+    if (aFechar.length === 0) return;
+    aFechar.forEach(c => updateCliente(c.id, { negociacaoAberta: false }));
+  }, [data.clientes, data.vendas, currentUser]);
+
   const openNew = () => {
     setForm({ ...emptyCliente, responsavelId: currentUser?.id || '' });
     setIsEditing(false);
@@ -372,9 +383,14 @@ export default function Clientes() {
     setNegVerOpen(true);
   };
 
-  // Aprovar → direciona para a aba de Vendas já com a empresa preenchida
+  // Aprovar → encerra a negociação e direciona para a aba de Vendas já com a empresa preenchida
   const aprovarNegociacao = (c: Cliente) => {
+    // Marca a negociação como encerrada para o card voltar ao normal.
+    updateCliente(c.id, { negociacaoAberta: false });
     setNegVerOpen(false);
+    toast.success('Negociação aprovada e encerrada', {
+      description: `${c.empresa} voltou ao normal. Vá para Vendas para registrar o pedido.`,
+    });
     navigate('/vendas', {
       state: {
         openForm: true,

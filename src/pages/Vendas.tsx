@@ -79,7 +79,7 @@ type FormState = {
 };
 
 export default function Vendas() {
-  const { currentUser, data, addVenda, deleteVenda, updateVenda } = useApp();
+  const { currentUser, data, addVenda, deleteVenda, updateVenda, updateCliente } = useApp();
   const location = useLocation();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(() => {
@@ -250,6 +250,13 @@ export default function Vendas() {
       },
       selectedFile || undefined
     );
+    // Ao registrar a venda, encerra qualquer negociação em aberto do cliente.
+    if (form.clienteId) {
+      const cli = data.clientes.find(c => c.id === form.clienteId);
+      if (cli?.negociacaoAberta) {
+        updateCliente(form.clienteId, { negociacaoAberta: false });
+      }
+    }
     setUploading(false);
     setFormOpen(false);
     resetForm();
