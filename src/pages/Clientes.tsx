@@ -272,16 +272,10 @@ export default function Clientes() {
     return vb - va;
   });
 
-  // ── Ajuste automático: encerra negociações em aberto de clientes que já
-  // registraram venda no mês atual (caso de negociação aprovada que ficou aberta).
-  useEffect(() => {
-    if (!currentUser) return;
-    const aFechar = data.clientes.filter(c =>
-      c.negociacaoAberta && vendasNoMes(c.empresa)
-    );
-    if (aFechar.length === 0) return;
-    aFechar.forEach(c => updateCliente(c.id, { negociacaoAberta: false }));
-  }, [data.clientes, data.vendas, currentUser]);
+  // NOTA: negociação aprovada/perdida e o registro da venda (em Vendas) já
+  // fecham a negociação sozinhos (negociacaoAberta = false). Removemos o
+  // encerramento automático de clientes com venda no mês — ele impedia abrir
+  // uma nova negociação para um cliente que já tem venda registrada.
 
   const openNew = () => {
     setForm({ ...emptyCliente, responsavelId: currentUser?.id || '' });
