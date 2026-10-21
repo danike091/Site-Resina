@@ -764,11 +764,12 @@ export default function Clientes() {
                         ))}
                       </div>
                     </div>
+                    {(c.recebeBag || c.recebeSacariaLisa) && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {c.recebeBag && <span className="text-[11px] bg-chart-2/15 text-chart-2 px-2 py-0.5 rounded-full font-medium">Recebe em bag</span>}
                       {c.recebeSacariaLisa && <span className="text-[11px] bg-chart-3/15 text-chart-3 px-2 py-0.5 rounded-full font-medium">Recebe sacaria lisa</span>}
-                      {!c.recebeBag && !c.recebeSacariaLisa && <span className="text-[11px] text-muted-foreground/60">Sem tipo de embalagem</span>}
                     </div>
+                    )}
                   </div>
 
                   {/* datas */}
