@@ -124,6 +124,21 @@ export interface NegociacaoItem {
   precoCliente: number | null; // preço que o cliente tem (R$/kg) — opcional
 }
 
+// Histórico de negociações resolvidas (aprovada / perdida), guardado no banco
+// para ser compartilhado entre todos os usuários e dispositivos.
+export interface NegociacaoHist {
+  id: string;
+  clienteId: string;
+  empresa: string;
+  vendedorId: string;
+  data: string;            // YYYY-MM-DD
+  status: 'aprovada' | 'perdida';
+  material: string;
+  quantidade: number;
+  preco: number;          // valor total da negociação (qtd x preço passado somado)
+  motivo: string;
+}
+
 export type EmpresaVendida = 'Lord' | 'Azul Pack' | 'Pro Polímeros';
 
 export const EMPRESAS_VENDIDA: EmpresaVendida[] = ['Lord', 'Azul Pack', 'Pro Polímeros'];
@@ -337,4 +352,5 @@ export interface AppData {
   visitas: Visita[];
   relatorios: Relatorio[];
   ferias: Ferias[];
+  negociacoesHist: NegociacaoHist[];
 }

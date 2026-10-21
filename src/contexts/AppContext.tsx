@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, ReactNode 
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { montarRelatorioPessoal } from '@/lib/relatorio-pessoal';
-import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, RelatorioMetaVendedor, LeadStatus, Ferias, NegociacaoItem } from '@/types';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, RelatorioMetaVendedor, LeadStatus, Ferias, NegociacaoItem, NegociacaoHist } from '@/types';
 
 // Extrai mês e ano diretamente da string "YYYY-MM-DD" sem usar new Date()
 // (new Date("YYYY-MM-DD") interpreta como UTC e pode deslocar o mês por fuso horário)
@@ -41,6 +41,7 @@ const emptyAppData = (): AppData => ({
   visitas: [],
   relatorios: [],
   ferias: [],
+  negociacoesHist: [],
 });
 
 // ─── Helpers de conversão banco → app ────────────────────────────────────────
@@ -104,6 +105,21 @@ function normalizarNegociacaoItens(raw: unknown, row: Record<string, unknown>): 
     return [{ material: material as NegociacaoItem['material'], quantidade, precoPassado: preco, precoCliente: null }];
   }
   return [];
+}
+
+function dbNegociacaoHistToApp(row: Record<string, unknown>): NegociacaoHist {
+  return {
+    id: row.id as string,
+    clienteId: (row.cliente_id as string) || '',
+    empresa: (row.empresa as string) || '',
+    vendedorId: (row.vendedor_id as string) || '',
+    data: row.data ? String(row.data).split('T')[0] : '',
+    status: ((row.status as string) === 'perdida' ? 'perdida' : 'aprovada'),
+    material: (row.material as string) || '',
+    quantidade: Number(row.quantidade) || 0,
+    preco: Number(row.preco) || 0,
+    motivo: (row.motivo as string) || '',
+  };
 }
 
 function dbClienteToApp(row: Record<string, unknown>): Cliente {
@@ -274,6 +290,7 @@ interface AppContextType {
   gerarRelatorio: (mes: number, ano: number) => Promise<void>;
   forcarResetMes: (mes: number, ano: number) => Promise<void>;
   saveFerias: (userId: string, periodos: { inicio: string; fim: string }[]) => Promise<void>;
+  registrarNegociacao: (entry: Omit<NegociacaoHist, 'id'>) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -297,7 +314,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes] = await Promise.all([
+      const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist] = await Promise.all([
         supabase.from('leads').select('*').order('criado_em', { ascending: false }),
         supabase.from('clientes').select('*').order('data_criacao', { ascending: false }),
         supabase.from('vendas').select('*').order('criado_em', { ascending: false }),
@@ -307,6 +324,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         supabase.from('relatorios').select('*').order('ano', { ascending: false }),
         supabase.from('configuracoes').select('*'),
         supabase.from('ferias').select('*').order('data_inicio', { ascending: true }),
+        supabase.from('negociacoes_hist').select('*').order('data', { ascending: true }),
       ]);
 
       // Log de erros por tabela para diagnóstico
@@ -320,6 +338,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (relatorios.error) erros.push(`relatorios: ${relatorios.error.message}`);
       if (configs.error)    erros.push(`configuracoes: ${configs.error.message}`);
       if (feriasRes.error)  erros.push(`ferias: ${feriasRes.error.message}`);
+      if (negHist.error)    erros.push(`negociacoes_hist: ${negHist.error.message}`);
       if (erros.length > 0) {
         console.error('Erros ao carregar tabelas:', erros);
         toast.error('Erro ao carregar dados: ' + erros[0]);
@@ -362,6 +381,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         metaEscritorio: (metaEsc.data || []).map(r => dbMetaEscToApp(r as Record<string, unknown>)),
         relatorios:     (relatorios.data || []).map(r => dbRelatorioToApp(r as Record<string, unknown>)),
         ferias:         (feriasRes.data || []).map(r => dbFeriasToApp(r as Record<string, unknown>)),
+        negociacoesHist: (negHist.data || []).map(r => dbNegociacaoHistToApp(r as Record<string, unknown>)),
       }));
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
@@ -1364,6 +1384,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toast.success('Férias salvas com sucesso!');
   };
 
+  // Registra uma negociação resolvida (aprovada / perdida) no banco, de forma
+  // compartilhada entre todos os usuários e dispositivos. Antes vivia só no
+  // localStorage do navegador, o que fazia a exportação mostrar só o que foi
+  // registrado naquele computador.
+  const registrarNegociacao = async (entry: Omit<NegociacaoHist, 'id'>) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const novo: NegociacaoHist = { ...entry, id };
+    // Atualiza o estado local imediatamente para a UI refletir.
+    setData(d => ({ ...d, negociacoesHist: [...d.negociacoesHist, novo] }));
+    const { error } = await supabase.from('negociacoes_hist').insert({
+      id,
+      cliente_id: entry.clienteId || null,
+      empresa: entry.empresa || null,
+      vendedor_id: entry.vendedorId || null,
+      data: entry.data || null,
+      status: entry.status,
+      material: entry.material || null,
+      quantidade: entry.quantidade || 0,
+      preco: entry.preco || 0,
+      motivo: entry.motivo || null,
+    });
+    if (error) {
+      console.error('Erro registrarNegociacao:', error);
+      toast.error('Erro ao registrar negociação no histórico');
+    }
+  };
+
     // ─── Helpers ──────────────────────────────────────────────────────────────
   const getVendasByUser = (userId: string) => {
     const user = data.users.find(u => u.id === userId);
@@ -1400,6 +1447,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       gerarRelatorio,
       forcarResetMes,
       saveFerias,
+      registrarNegociacao,
     }}>
       {children}
     </AppContext.Provider>

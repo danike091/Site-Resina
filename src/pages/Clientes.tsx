@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
-import { Cliente, Material, NegociacaoItem } from '@/types';
+import { Cliente, Material, NegociacaoItem, NegociacaoHist as ImportNegociacaoHist } from '@/types';
 import { exportarNegociacoesPlanilha, NegociacaoResolvida } from '@/lib/export-negociacoes-xlsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,14 +74,24 @@ export function carregarNegociacoes(): NegociacaoHist[] {
   }
 }
 
-function registrarNegociacao(entry: Omit<NegociacaoHist, 'id'>) {
-  const todos = carregarNegociacoes();
-  const novo: NegociacaoHist = { ...entry, id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}` };
-  todos.push(novo);
-  // Mantém só os últimos 12 meses para não inflar o armazenamento.
-  const limite = Date.now() - 365 * 24 * 3600 * 1000;
-  const limpo = todos.filter(n => new Date(n.data + 'T12:00:00').getTime() >= limite);
-  localStorage.setItem(histKey(), JSON.stringify(limpo));
+// Migrar registros antigos do navegador (localStorage) para o banco, uma única
+// vez, para que fiquem compartilhados entre todos os usuários/dispositivos.
+// Em silêncio — não interrompe o uso normal do app.
+async function migrarNegociacoesLocaisParaBanco(registrar: (e: Omit<ImportNegociacaoHist, 'id'>) => Promise<void>) {
+  try {
+    const chave = 'blueresin_negociacoes_hist_migrado';
+    if (localStorage.getItem(chave) === '1') return;
+    const locais = carregarNegociacoes();
+    if (locais.length === 0) { localStorage.setItem(chave, '1'); return; }
+    for (const n of locais) {
+      await registrar({
+        clienteId: n.clienteId, empresa: '', vendedorId: '',
+        data: n.data, status: n.status, material: n.material,
+        quantidade: n.quantidade, preco: n.preco, motivo: n.motivo,
+      });
+    }
+    localStorage.setItem(chave, '1');
+  } catch { /* migração é best-effort */ }
 }
 
 const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
@@ -100,7 +110,7 @@ const statusInfo: Record<Cliente['status'], { label: string; icon: React.ReactNo
 };
 
 export default function Clientes() {
-  const { currentUser, data, addCliente, updateCliente, deleteCliente, rebaixarClienteParaLead } = useApp();
+  const { currentUser, data, addCliente, updateCliente, deleteCliente, rebaixarClienteParaLead, registrarNegociacao: registrarNegociacaoCtx } = useApp();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
@@ -192,6 +202,12 @@ export default function Clientes() {
   useEffect(() => {
     setPins(carregarPins(currentUser?.id || ''));
   }, [currentUser?.id]);
+
+  // Migra registros antigos do navegador para o banco (uma única vez).
+  useEffect(() => {
+    migrarNegociacoesLocaisParaBanco(registrarNegociacaoCtx);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // A cada 1 minuto, reavalia pinos expirados (24h/7d) para reorganizar a lista.
   useEffect(() => {
@@ -496,26 +512,47 @@ export default function Clientes() {
         return {
           cliente: { id: c.id, empresa: c.empresa, responsavelId: c.responsavelId },
           vendedor: nomeVendedor(c.responsavelId),
+          vendedorId: c.responsavelId,
           itens,
         };
       });
 
-    // Histórico resolvido — resolve o nome da empresa/vendedor a partir dos dados atuais.
-    const resolvidas: NegociacaoResolvida[] = carregarNegociacoes().map(n => {
-      const cli = data.clientes.find(c => c.id === n.clienteId);
-      return {
-        id: n.id,
-        clienteId: n.clienteId,
-        empresa: cli?.empresa || '(cliente removido)',
-        vendedor: cli ? nomeVendedor(cli.responsavelId) : '—',
-        data: n.data,
-        status: n.status,
-        material: n.material,
-        quantidade: n.quantidade,
-        preco: n.preco,
-        motivo: n.motivo,
-      };
-    });
+    // Histórico resolvido — vem do banco (compartilhado entre todos os usuários
+    // e dispositivos). Também inclui eventuais registros antigos do navegador
+    // (localStorage) que ainda não foram migrados, sem duplicar por id.
+    const doBanco: NegociacaoResolvida[] = data.negociacoesHist.map(n => ({
+      id: n.id,
+      clienteId: n.clienteId,
+      empresa: n.empresa || data.clientes.find(c => c.id === n.clienteId)?.empresa || '(cliente removido)',
+      vendedor: n.vendedorId ? nomeVendedor(n.vendedorId) : '—',
+      vendedorId: n.vendedorId || '',
+      data: n.data,
+      status: n.status,
+      material: n.material,
+      quantidade: n.quantidade,
+      preco: n.preco,
+      motivo: n.motivo,
+    }));
+    const idsVistos = new Set(doBanco.map(n => n.id));
+    const doLocal: NegociacaoResolvida[] = carregarNegociacoes()
+      .filter(n => !idsVistos.has(n.id))
+      .map(n => {
+        const cli = data.clientes.find(c => c.id === n.clienteId);
+        return {
+          id: n.id,
+          clienteId: n.clienteId,
+          empresa: cli?.empresa || '(cliente removido)',
+          vendedor: cli ? nomeVendedor(cli.responsavelId) : '—',
+          vendedorId: cli?.responsavelId || '',
+          data: n.data,
+          status: n.status,
+          material: n.material,
+          quantidade: n.quantidade,
+          preco: n.preco,
+          motivo: n.motivo,
+        };
+      });
+    const resolvidas: NegociacaoResolvida[] = [...doBanco, ...doLocal];
 
     if (abertas.length === 0 && resolvidas.length === 0) {
       toast.info('Nada para exportar', {
@@ -526,8 +563,14 @@ export default function Clientes() {
 
     try {
       const res = exportarNegociacoesPlanilha(abertas, resolvidas);
+      if (res.linhas === 0) {
+        toast.info('Nada para exportar', {
+          description: 'Ainda não há negociações registradas (em aberto, aprovadas ou perdidas).',
+        });
+        return;
+      }
       toast.success('Planilha de negociações gerada!', {
-        description: `${res.linhas} linha(s) exportadas. O arquivo foi salvo no seu computador.`,
+        description: `${res.linhas} linha(s) em ${res.abas} aba(s) (uma por vendedor + aba "Todas"). O arquivo foi salvo no seu computador.`,
       });
     } catch (err) {
       toast.error('Não foi possível gerar a planilha.', {
@@ -549,8 +592,10 @@ export default function Clientes() {
     // Registra no histórico mensal como aprovada.
     const hoje = new Date();
     const data = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
-    registrarNegociacao({
+    registrarNegociacaoCtx({
       clienteId: c.id,
+      empresa: c.empresa,
+      vendedorId: c.responsavelId,
       data,
       status: 'aprovada',
       material: c.negociacaoItens && c.negociacaoItens.length > 0
@@ -597,8 +642,10 @@ export default function Clientes() {
     // Registra no histórico mensal como perdida (com o motivo).
     const hoje = new Date();
     const data = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
-    registrarNegociacao({
+    registrarNegociacaoCtx({
       clienteId: negVerCliente.id,
+      empresa: negVerCliente.empresa,
+      vendedorId: negVerCliente.responsavelId,
       data,
       status: 'perdida',
       material: negVerCliente.negociacaoItens && negVerCliente.negociacaoItens.length > 0
@@ -883,7 +930,10 @@ export default function Clientes() {
               const partes = v.dataEmissao.split('T')[0].split('-').map(Number);
               return partes[0] === anoAtual && partes[1] === mesAtual;
             });
-            const perdidasMes = carregarNegociacoes()
+            const perdidasMes = [
+              ...data.negociacoesHist,
+              ...carregarNegociacoes().filter(ln => !data.negociacoesHist.some(db => db.id === ln.id)),
+            ]
               .filter(n => n.clienteId === c.id && n.status === 'perdida')
               .filter(n => {
                 const partes = n.data.split('-').map(Number);
