@@ -211,11 +211,15 @@ export default function Clientes() {
     return `Fixado • ${Math.ceil(horas / 24)}d restantes`;
   };
 
-  // Ordena colocando os cards fixados (ativos) primeiro.
+  // Ordena colocando os cards fixados (ativos) primeiro e, logo depois,
+  // os clientes com venda registrada no mês atual.
   const myClientesOrdenados = [...myClientes].sort((a, b) => {
-    const pa = fixadoAte(a.id) ? 1 : 0;
-    const pb = fixadoAte(b.id) ? 1 : 0;
-    return pb - pa;
+    const pa = fixadoAte(a.id) ? 2 : 0;
+    const pb = fixadoAte(b.id) ? 2 : 0;
+    if (pa !== pb) return pb - pa;
+    const va = vendasNoMes(a.empresa) ? 1 : 0;
+    const vb = vendasNoMes(b.empresa) ? 1 : 0;
+    return vb - va;
   });
 
   // ── Ajuste automático: encerra negociações em aberto de clientes que já
