@@ -238,17 +238,6 @@ export default function Clientes() {
     toast('Card desfixado');
   };
 
-  // Label amigável do tempo restante do pino.
-  const labelFixado = (clienteId: string): string | null => {
-    const until = fixadoAte(clienteId);
-    if (!until) return null;
-    if (until === 'sempre') return 'Fixado';
-    const restanteMs = new Date(until).getTime() - Date.now();
-    const horas = restanteMs / 3600000;
-    if (horas < 24) return `Fixado • ${Math.ceil(horas)}h restantes`;
-    return `Fixado • ${Math.ceil(horas / 24)}d restantes`;
-  };
-
   // Ordena colocando os cards fixados (ativos) primeiro e, logo depois,
   // os clientes com venda registrada no mês atual.
   const myClientesOrdenados = [...myClientes].sort((a, b) => {
@@ -621,11 +610,9 @@ export default function Clientes() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {myClientesOrdenados.map(c => {
             const si = statusInfo[c.status];
-            const resp = data.users.find(u => u.id === c.responsavelId)?.name.split(' ')[0] || '—';
             const temVendaMes = vendasNoMes(c.empresa);
             const emNegociacao = !!c.negociacaoAberta;
             const fixado = fixadoAte(c.id);
-            const lblFixado = labelFixado(c.id);
 
             // Já teve venda algum dia, mas faz 60+ dias sem nenhuma venda nova → card vermelho.
             const vendasDoCliente = data.vendas
