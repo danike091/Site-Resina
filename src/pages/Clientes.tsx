@@ -564,6 +564,19 @@ export default function Clientes() {
             const emNegociacao = !!c.negociacaoAberta;
             const fixado = fixadoAte(c.id);
             const lblFixado = labelFixado(c.id);
+
+            // Já teve venda algum dia, mas faz 60+ dias sem nenhuma venda nova → card vermelho.
+            const vendasDoCliente = data.vendas
+              .filter(v => (v.clienteId && v.clienteId === c.id) || (v.clienteNome && v.clienteNome.toLowerCase().trim() === c.empresa.toLowerCase().trim()))
+              .filter(v => !!v.dataEmissao)
+              .sort((a, b) => new Date(b.dataEmissao).getTime() - new Date(a.dataEmissao).getTime());
+            const semVenda60 = (() => {
+              if (vendasDoCliente.length === 0) return false; // nunca vendeu → não marca
+              if (temVendaMes) return false; // vendeu no mês atual → saudável
+              const ultima = new Date(vendasDoCliente[0].dataEmissao).getTime();
+              return (agora.getTime() - ultima) >= 60 * 24 * 3600 * 1000;
+            })();
+
             return (
               <div
                 key={c.id}
@@ -574,21 +587,25 @@ export default function Clientes() {
                     ? "bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600"
                     : temVendaMes
                     ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-600"
+                    : semVenda60
+                    ? "bg-red-50 dark:bg-red-950/40 border-red-400 dark:border-red-600"
                     : "bg-card border-border hover:border-primary/40"
                 )}
               >
                 {/* topo: ícone + nome da empresa + status + pin */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={cn("w-11 h-11 rounded-lg flex items-center justify-center shrink-0", emNegociacao ? "bg-amber-500/15" : temVendaMes ? "bg-emerald-500/15" : "bg-primary/10")}>
+                    <div className={cn("w-11 h-11 rounded-lg flex items-center justify-center shrink-0", emNegociacao ? "bg-amber-500/15" : temVendaMes ? "bg-emerald-500/15" : semVenda60 ? "bg-red-500/15" : "bg-primary/10")}>
                       {emNegociacao
                         ? <Handshake className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                         : temVendaMes
                         ? <Trophy className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                        : semVenda60
+                        ? <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400" />
                         : <Building2 className="w-5 h-5 text-primary" />}
                     </div>
                     <div className="min-w-0">
-                      <p className={cn("font-semibold text-lg truncate leading-tight", emNegociacao ? "text-amber-800 dark:text-amber-200" : temVendaMes ? "text-emerald-800 dark:text-emerald-200" : "text-foreground")}>{c.empresa || 'Sem nome'}</p>
+                      <p className={cn("font-semibold text-lg truncate leading-tight", emNegociacao ? "text-amber-800 dark:text-amber-200" : temVendaMes ? "text-emerald-800 dark:text-emerald-200" : semVenda60 ? "text-red-800 dark:text-red-200" : "text-foreground")}>{c.empresa || 'Sem nome'}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -628,6 +645,13 @@ export default function Clientes() {
                     </span>
                   </div>
                 </div>
+
+                {/* aviso de inatividade de vendas */}
+                {semVenda60 && (
+                  <span className="inline-flex items-center gap-1 text-[11px] bg-red-500/15 text-red-700 dark:text-red-300 px-2 py-0.5 rounded-full font-semibold w-fit">
+                    <AlertCircle className="w-3 h-3" /> Sem venda há +60 dias
+                  </span>
+                )}
 
                 {/* botão central: Estúdio Cliente */}
                 <div className="flex justify-center pt-2">
