@@ -879,8 +879,8 @@ export default function Clientes() {
                   </span>
                 )}
 
-                {/* botão central: Estúdio Cliente */}
-                <div className="flex justify-center pt-2">
+                {/* botões: Estúdio Cliente + (se houver negociação em aberto) Abrir Negociação */}
+                <div className="flex flex-wrap justify-center gap-2 pt-2">
                   <Button
                     size="sm"
                     className="h-8 gap-1.5 px-4"
@@ -888,6 +888,15 @@ export default function Clientes() {
                   >
                     <DoorOpen className="w-3.5 h-3.5" /> Estúdio Cliente
                   </Button>
+                  {emNegociacao && (
+                    <Button
+                      size="sm"
+                      className="h-8 gap-1.5 px-4 bg-amber-500 text-white hover:bg-amber-600"
+                      onClick={() => abrirNegVer(c)}
+                    >
+                      <Handshake className="w-3.5 h-3.5" /> Abrir Negociação
+                    </Button>
+                  )}
                 </div>
               </div>
             );
