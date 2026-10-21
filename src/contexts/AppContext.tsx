@@ -96,6 +96,8 @@ function normalizarNegociacaoItens(raw: unknown, row: Record<string, unknown>): 
           (it as NegociacaoItem).precoCliente == null
             ? null
             : Number((it as NegociacaoItem).precoCliente) || null,
+        origem: (it as NegociacaoItem).origem || '',
+        icms: (it as NegociacaoItem).icms == null ? null : Number((it as NegociacaoItem).icms) || null,
       }));
   }
   const material = (row.negociacao_material as string) || '';

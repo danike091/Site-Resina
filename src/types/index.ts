@@ -118,10 +118,13 @@ export interface Cliente {
 }
 
 export interface NegociacaoItem {
-  material: Material;
+  material: string;          // pode ser escrito livremente pelo vendedor
   quantidade: number;       // kg
   precoPassado: number;     // preço que você passou (R$/kg)
   precoCliente: number | null; // preço que o cliente tem (R$/kg) — opcional
+  // origem e icms são opcionais mas úteis para a negociação.
+  origem?: 'nacional' | 'importado' | '';
+  icms?: number | null;     // % de ICMS do produto (opcional)
 }
 
 // Histórico de negociações resolvidas (aprovada / perdida), guardado no banco

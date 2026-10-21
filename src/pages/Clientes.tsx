@@ -132,10 +132,20 @@ export default function Clientes() {
   const [form, setForm] = useState<Omit<Cliente, 'id' | 'criadoEm'>>(emptyCliente);
 
   // ── Negociação ──────────────────────────────────────────────────────────────
-  // Cada item da negociação: material + quantidade + preço que você passou +
-  // preço que o cliente tem (este último é opcional).
-  type NegFormItem = { material: Material | ''; quantidade: string; precoPassado: string; precoCliente: string };
-  const itemVazio = (): NegFormItem => ({ material: '', quantidade: '', precoPassado: '', precoCliente: '' });
+  // Cada item da negociação: material (escrito livremente) + origem (nacional/
+  // importado) + ICMS + quantidade + preço que você passou + preço que o cliente
+  // tem (opcional).
+  type NegFormItem = {
+    material: string;
+    origem: 'nacional' | 'importado' | '';
+    icms: string;
+    quantidade: string;
+    precoPassado: string;
+    precoCliente: string;
+  };
+  const itemVazio = (): NegFormItem => ({
+    material: '', origem: '', icms: '', quantidade: '', precoPassado: '', precoCliente: '',
+  });
 
   const [negCriarOpen, setNegCriarOpen] = useState(false);
   const [negCliente, setNegCliente] = useState<Cliente | null>(null);
@@ -399,6 +409,8 @@ export default function Clientes() {
     const formItens: NegFormItem[] = itens.length > 0
       ? itens.map(it => ({
           material: it.material,
+          origem: it.origem || '',
+          icms: it.icms != null ? String(it.icms) : '',
           quantidade: String(it.quantidade || ''),
           precoPassado: String(it.precoPassado || ''),
           precoCliente: it.precoCliente != null ? String(it.precoCliente) : '',
@@ -493,10 +505,12 @@ export default function Clientes() {
       return;
     }
     const itens: NegociacaoItem[] = itensValidos.map(it => ({
-      material: it.material as Material,
+      material: it.material.trim(),
       quantidade: Number(it.quantidade) || 0,
       precoPassado: Number(it.precoPassado) || 0,
       precoCliente: it.precoCliente ? (Number(it.precoCliente) || null) : null,
+      origem: it.origem || '',
+      icms: it.icms ? (Number(it.icms) || null) : null,
     }));
     // Mantém os campos antigos em sincronia com o primeiro item (compatibilidade).
     const primeiro = itens[0];
@@ -561,7 +575,7 @@ export default function Clientes() {
         const itens: NegociacaoItem[] = c.negociacaoItens && c.negociacaoItens.length > 0
           ? c.negociacaoItens
           : c.negociacaoMaterial
-            ? [{ material: c.negociacaoMaterial.split(', ').slice(-1)[0] as Material, quantidade: c.negociacaoQuantidade || 0, precoPassado: c.negociacaoPreco || 0, precoCliente: null }]
+            ? [{ material: c.negociacaoMaterial.split(', ').slice(-1)[0], quantidade: c.negociacaoQuantidade || 0, precoPassado: c.negociacaoPreco || 0, precoCliente: null }]
             : [];
         return {
           cliente: { id: c.id, empresa: c.empresa, responsavelId: c.responsavelId },
@@ -1141,6 +1155,12 @@ export default function Clientes() {
                           {itensDoCliente(c).map((it, i) => (
                             <p key={i} className="text-sm text-foreground">
                               {it.material} · {it.quantidade.toLocaleString('pt-BR')} kg · {it.precoPassado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg
+                              {it.origem && (
+                                <span className="text-muted-foreground"> · {it.origem === 'importado' ? 'Importado' : 'Nacional'}</span>
+                              )}
+                              {it.icms != null && (
+                                <span className="text-muted-foreground"> · ICMS {Number(it.icms).toLocaleString('pt-BR')}%</span>
+                              )}
                               {it.precoCliente != null && (
                                 <span className="text-muted-foreground"> (cliente: {it.precoCliente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg)</span>
                               )}
@@ -1505,15 +1525,36 @@ export default function Clientes() {
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Material *</Label>
-                  <Select
+                  <Input
+                    placeholder="Digite o material (ex: LINEAR, FILME STRETCH, RESINA...)"
                     value={it.material}
-                    onValueChange={v => setItem(idx, { material: v as Material })}
-                  >
-                    <SelectTrigger><SelectValue placeholder="Selecione o material" /></SelectTrigger>
-                    <SelectContent>
-                      {MATERIAIS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                    onChange={e => setItem(idx, { material: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Origem — opcional</Label>
+                    <Select
+                      value={it.origem}
+                      onValueChange={v => setItem(idx, { origem: v as 'nacional' | 'importado' | '' })}
+                    >
+                      <SelectTrigger><SelectValue placeholder="Nacional / Importado" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="nacional">Nacional</SelectItem>
+                        <SelectItem value="importado">Importado</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">ICMS (%) — opcional</Label>
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      placeholder="Ex: 18"
+                      value={it.icms}
+                      onChange={e => setItem(idx, { icms: e.target.value })}
+                    />
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
@@ -1602,8 +1643,22 @@ export default function Clientes() {
                   >
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Material</span>
-                      <span className="font-semibold text-foreground">{it.material}</span>
+                      <span className="font-semibold text-foreground text-right">{it.material}</span>
                     </div>
+                    {it.origem && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Origem</span>
+                        <span className="font-semibold text-foreground">
+                          {it.origem === 'importado' ? 'Importado' : 'Nacional'}
+                        </span>
+                      </div>
+                    )}
+                    {it.icms != null && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">ICMS</span>
+                        <span className="font-semibold text-foreground">{Number(it.icms).toLocaleString('pt-BR')}%</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-sm">
                       <span className="text-muted-foreground">Quantidade</span>
                       <span className="font-semibold text-foreground">

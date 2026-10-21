@@ -38,6 +38,8 @@ interface Linha {
   'Status': string;
   'Data': string;
   'Material': string;
+  'Origem': string;
+  'ICMS (%)': number | '';
   'Quantidade (KG)': number;
   'Preço que você passou (R$/kg)': number;
   'Preço que o cliente tem (R$/kg)': number | '';
@@ -51,7 +53,9 @@ const COLS = [
   { wch: 20 }, // Vendedor
   { wch: 12 }, // Status
   { wch: 12 }, // Data
-  { wch: 18 }, // Material
+  { wch: 22 }, // Material
+  { wch: 14 }, // Origem
+  { wch: 10 }, // ICMS
   { wch: 16 }, // Quantidade
   { wch: 24 }, // Preço que você passou
   { wch: 24 }, // Preço que o cliente tem
@@ -59,6 +63,12 @@ const COLS = [
   { wch: 22 }, // Total da Negociação
   { wch: 32 }, // Motivo
 ];
+
+function labelOrigem(o?: string): string {
+  if (o === 'importado') return 'Importado';
+  if (o === 'nacional') return 'Nacional';
+  return '';
+}
 
 // Monta as linhas de UMA negociação (em aberto). Cada material vira uma linha.
 function linhasDeAberta(n: NegociacaoAbertaExport): Linha[] {
@@ -71,6 +81,8 @@ function linhasDeAberta(n: NegociacaoAbertaExport): Linha[] {
       'Status': 'Em aberto',
       'Data': '',
       'Material': '',
+      'Origem': '',
+      'ICMS (%)': '',
       'Quantidade (KG)': 0,
       'Preço que você passou (R$/kg)': 0,
       'Preço que o cliente tem (R$/kg)': '',
@@ -85,6 +97,8 @@ function linhasDeAberta(n: NegociacaoAbertaExport): Linha[] {
     'Status': 'Em aberto',
     'Data': '',
     'Material': it.material,
+    'Origem': labelOrigem(it.origem),
+    'ICMS (%)': it.icms ?? '',
     'Quantidade (KG)': it.quantidade,
     'Preço que você passou (R$/kg)': it.precoPassado,
     'Preço que o cliente tem (R$/kg)': it.precoCliente ?? '',
@@ -108,6 +122,8 @@ function linhasDeResolvida(n: NegociacaoResolvida): Linha[] {
       'Status': statusLabel,
       'Data': brDate(n.data),
       'Material': it.material,
+      'Origem': labelOrigem(it.origem),
+      'ICMS (%)': it.icms ?? '',
       'Quantidade (KG)': it.quantidade,
       'Preço que você passou (R$/kg)': it.precoPassado,
       'Preço que o cliente tem (R$/kg)': it.precoCliente ?? '',
@@ -122,6 +138,8 @@ function linhasDeResolvida(n: NegociacaoResolvida): Linha[] {
     'Status': statusLabel,
     'Data': brDate(n.data),
     'Material': n.material,
+    'Origem': '',
+    'ICMS (%)': '',
     'Quantidade (KG)': n.quantidade,
     'Preço que você passou (R$/kg)': 0,
     'Preço que o cliente tem (R$/kg)': '',
