@@ -3361,7 +3361,7 @@ export default function Gestao() {
             </Card>
             <Card>
               <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Leads Ativos</p>
+                <p className="text-xs text-muted-foreground">Leads Registrados no CRM</p>
                 <p className="text-xl font-bold text-foreground mt-1">{data.leads.filter(l => !l.marcadoX).length}</p>
               </CardContent>
             </Card>
