@@ -675,7 +675,7 @@ export default function Clientes() {
 
       {/* Estúdio do Cliente — todas as informações + ações */}
       <Dialog open={estudioOpen} onOpenChange={setEstudioOpen}>
-        <DialogContent className="max-w-5xl">
+        <DialogContent className="max-w-6xl sm:max-w-6xl w-full">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Building2 className="w-5 h-5 text-primary" />
