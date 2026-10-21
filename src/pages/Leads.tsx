@@ -125,7 +125,10 @@ export default function Leads() {
   const [cnpjEdit, setCnpjEdit] = useState('');
   const [cnpjSalvando, setCnpjSalvando] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
-  const [filterVendedor, setFilterVendedor] = useState('');
+  // Gestor começa já com o filtro no próprio nome (e não em "Todos os vendedores").
+  const [filterVendedor, setFilterVendedor] = useState(
+    currentUser?.role === 'gestor' ? currentUser.id : ''
+  );
   const [searchEmpresa, setSearchEmpresa] = useState('');
   const [filterMaterial, setFilterMaterial] = useState('');
   const [filterCidade, setFilterCidade] = useState('');

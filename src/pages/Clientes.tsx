@@ -41,7 +41,10 @@ export default function Clientes() {
   const [filterEstado, setFilterEstado] = useState('');
   const [filterMaterial, setFilterMaterial] = useState<Material | ''>('');
   const [filterStatus, setFilterStatus] = useState('');
-  const [filtroVendedorId, setFiltroVendedorId] = useState('');
+  // Gestor começa já com o filtro no próprio nome (e não em "Todos").
+  const [filtroVendedorId, setFiltroVendedorId] = useState(
+    currentUser?.role === 'gestor' ? currentUser.id : ''
+  );
   const [formOpen, setFormOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [selectedId, setSelectedId] = useState('');
