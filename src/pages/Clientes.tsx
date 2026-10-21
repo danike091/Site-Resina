@@ -666,6 +666,15 @@ export default function Clientes() {
               : c.analiseCredito === 'informacoes_solicitadas' ? 'Informações solicitadas'
               : 'Reprovada';
             const fmtData = (d: string) => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
+
+            // Data do último pedido = data da venda mais recente deste cliente.
+            // Procura do mês atual para trás; se não houver nenhuma venda, fica em branco.
+            const vendasDoCliente = data.vendas
+              .filter(v => (v.clienteId && v.clienteId === c.id) || (v.clienteNome && v.clienteNome.toLowerCase().trim() === c.empresa.toLowerCase().trim()))
+              .filter(v => !!v.dataEmissao)
+              .sort((a, b) => new Date(b.dataEmissao).getTime() - new Date(a.dataEmissao).getTime());
+            const dataUltimoPedido = vendasDoCliente.length > 0 ? vendasDoCliente[0].dataEmissao.split('T')[0] : '';
+            const fmtUltimoPedido = dataUltimoPedido ? new Date(dataUltimoPedido + 'T12:00:00').toLocaleDateString('pt-BR') : '';
             return (
               <ScrollArea className="max-h-[68vh]">
                 <div className="pr-4 space-y-4">
@@ -746,7 +755,7 @@ export default function Clientes() {
                     </div>
                     <div className="rounded-lg border border-border bg-card/50 p-3">
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase">Último Pedido</p>
-                      <p className="text-sm text-foreground mt-0.5">{fmtData(c.ultimoPedido)}</p>
+                      <p className="text-sm text-foreground mt-0.5">{fmtUltimoPedido || <span className="text-muted-foreground/50">—</span>}</p>
                     </div>
                     <div className="rounded-lg border border-border bg-card/50 p-3">
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase">Última Visita</p>
