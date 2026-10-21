@@ -556,7 +556,7 @@ export default function Clientes() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {myClientesOrdenados.map(c => {
             const si = statusInfo[c.status];
             const resp = data.users.find(u => u.id === c.responsavelId)?.name.split(' ')[0] || '—';
@@ -568,7 +568,7 @@ export default function Clientes() {
               <div
                 key={c.id}
                 className={cn(
-                  "group rounded-xl border p-4 flex flex-col gap-3 hover:shadow-md transition-all",
+                  "group rounded-xl border p-6 flex flex-col gap-4 hover:shadow-md transition-all",
                   fixado && "ring-2 ring-primary/70 shadow-sm",
                   emNegociacao
                     ? "bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600"
@@ -579,16 +579,16 @@ export default function Clientes() {
               >
                 {/* topo: ícone + nome da empresa + status + pin */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", emNegociacao ? "bg-amber-500/15" : temVendaMes ? "bg-emerald-500/15" : "bg-primary/10")}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={cn("w-11 h-11 rounded-lg flex items-center justify-center shrink-0", emNegociacao ? "bg-amber-500/15" : temVendaMes ? "bg-emerald-500/15" : "bg-primary/10")}>
                       {emNegociacao
-                        ? <Handshake className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                        ? <Handshake className="w-5 h-5 text-amber-600 dark:text-amber-400" />
                         : temVendaMes
-                        ? <Trophy className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                        : <Building2 className="w-4 h-4 text-primary" />}
+                        ? <Trophy className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                        : <Building2 className="w-5 h-5 text-primary" />}
                     </div>
                     <div className="min-w-0">
-                      <p className={cn("font-semibold truncate leading-tight", emNegociacao ? "text-amber-800 dark:text-amber-200" : temVendaMes ? "text-emerald-800 dark:text-emerald-200" : "text-foreground")}>{c.empresa || 'Sem nome'}</p>
+                      <p className={cn("font-semibold text-lg truncate leading-tight", emNegociacao ? "text-amber-800 dark:text-amber-200" : temVendaMes ? "text-emerald-800 dark:text-emerald-200" : "text-foreground")}>{c.empresa || 'Sem nome'}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -630,12 +630,15 @@ export default function Clientes() {
                 </div>
 
                 {/* botão central: Estúdio Cliente */}
-                <Button
-                  className="w-full h-10 gap-2 mt-1"
-                  onClick={() => abrirEstudio(c)}
-                >
-                  <DoorOpen className="w-4 h-4" /> Estúdio Cliente
-                </Button>
+                <div className="flex justify-center pt-2">
+                  <Button
+                    size="sm"
+                    className="h-8 gap-1.5 px-4"
+                    onClick={() => abrirEstudio(c)}
+                  >
+                    <DoorOpen className="w-3.5 h-3.5" /> Estúdio Cliente
+                  </Button>
+                </div>
               </div>
             );
           })}
