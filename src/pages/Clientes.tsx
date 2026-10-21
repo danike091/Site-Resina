@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useApp } from '@/contexts/AppContext';
-import { Cliente, Material } from '@/types';
+import { Cliente, Material, NegociacaoItem } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -88,6 +88,7 @@ const emptyCliente: Omit<Cliente, 'id' | 'criadoEm'> = {
   ultimoContato: '', status: 'ativo', analiseCredito: 'sim', observacoes: '', responsavelId: '',
   recebeBag: false, recebeSacariaLisa: false, dataUltimaVisita: '',
   negociacaoAberta: false, negociacaoMaterial: '', negociacaoQuantidade: 0, negociacaoPreco: 0, negociacaoMotivoPerda: '',
+  negociacaoItens: [],
 };
 
 const statusInfo: Record<Cliente['status'], { label: string; icon: React.ReactNode; className: string }> = {
@@ -118,11 +119,14 @@ export default function Clientes() {
   const [form, setForm] = useState<Omit<Cliente, 'id' | 'criadoEm'>>(emptyCliente);
 
   // ── Negociação ──────────────────────────────────────────────────────────────
+  // Cada item da negociação: material + quantidade + preço que você passou +
+  // preço que o cliente tem (este último é opcional).
+  type NegFormItem = { material: Material | ''; quantidade: string; precoPassado: string; precoCliente: string };
+  const itemVazio = (): NegFormItem => ({ material: '', quantidade: '', precoPassado: '', precoCliente: '' });
+
   const [negCriarOpen, setNegCriarOpen] = useState(false);
   const [negCliente, setNegCliente] = useState<Cliente | null>(null);
-  const [negForm, setNegForm] = useState<{ material: Material | ''; quantidade: string; preco: string }>({
-    material: '', quantidade: '', preco: '',
-  });
+  const [negForm, setNegForm] = useState<{ itens: NegFormItem[] }>({ itens: [itemVazio()] });
   const [negVerOpen, setNegVerOpen] = useState(false);
   const [negVerCliente, setNegVerCliente] = useState<Cliente | null>(null);
   const [perdaOpen, setPerdaOpen] = useState(false);
@@ -364,9 +368,40 @@ export default function Clientes() {
   // ── Abrir negociação (modal de criação) ──────────────────────────────────────
   const abrirNegCriar = (c: Cliente) => {
     setNegCliente(c);
-    setNegForm({ material: '', quantidade: '', preco: '' });
+    setNegForm({ itens: [itemVazio()] });
     setNegCriarOpen(true);
   };
+
+  // Helpers para manipular a lista de itens no formulário.
+  const setItem = (idx: number, patch: Partial<NegFormItem>) =>
+    setNegForm(f => ({ itens: f.itens.map((it, i) => (i === idx ? { ...it, ...patch } : it)) }));
+  const removerItem = (idx: number) =>
+    setNegForm(f => ({ itens: f.itens.length > 1 ? f.itens.filter((_, i) => i !== idx) : f.itens }));
+  const adicionarItem = () => setNegForm(f => ({ itens: [...f.itens, itemVazio()] }));
+
+  // Soma o valor total estimado de todos os itens (quantidade × preço que você passou).
+  const totalNegForm = negForm.itens.reduce(
+    (s, it) => s + (Number(it.quantidade) || 0) * (Number(it.precoPassado) || 0),
+    0,
+  );
+
+  // Lista de itens para exibição: prefere negociacaoItens; se vazio, monta um item
+  // único a partir dos campos legados (compatibilidade com negociações antigas).
+  const itensDoCliente = (c: Cliente | null): NegociacaoItem[] => {
+    if (!c) return [];
+    if (c.negociacaoItens && c.negociacaoItens.length > 0) return c.negociacaoItens;
+    if (c.negociacaoMaterial) {
+      return [{
+        material: c.negociacaoMaterial.split(', ').slice(-1)[0] as Material,
+        quantidade: c.negociacaoQuantidade || 0,
+        precoPassado: c.negociacaoPreco || 0,
+        precoCliente: null,
+      }];
+    }
+    return [];
+  };
+  const totalNegCliente = (c: Cliente | null) =>
+    itensDoCliente(c).reduce((s, i) => s + i.quantidade * i.precoPassado, 0);
 
   // Excluir cliente (com confirmação)
   const abrirExcluir = (c: Cliente) => {
@@ -409,15 +444,29 @@ export default function Clientes() {
 
   const salvarNegociacao = () => {
     if (!negCliente) return;
-    if (!negForm.material || !negForm.quantidade || !negForm.preco) {
-      toast.error('Preencha o material, a quantidade e o preço.');
+    // Valida cada item: material, quantidade e preço que você passou são obrigatórios.
+    // O preço que o cliente tem é opcional.
+    const itensValidos = negForm.itens.filter(
+      it => it.material && it.quantidade && it.precoPassado,
+    );
+    if (itensValidos.length === 0) {
+      toast.error('Adicione ao menos um material com quantidade e preço que você passou.');
       return;
     }
+    const itens: NegociacaoItem[] = itensValidos.map(it => ({
+      material: it.material as Material,
+      quantidade: Number(it.quantidade) || 0,
+      precoPassado: Number(it.precoPassado) || 0,
+      precoCliente: it.precoCliente ? (Number(it.precoCliente) || null) : null,
+    }));
+    // Mantém os campos antigos em sincronia com o primeiro item (compatibilidade).
+    const primeiro = itens[0];
     updateCliente(negCliente.id, {
       negociacaoAberta: true,
-      negociacaoMaterial: negForm.material,
-      negociacaoQuantidade: Number(negForm.quantidade) || 0,
-      negociacaoPreco: Number(negForm.preco) || 0,
+      negociacaoMaterial: itens.map(i => i.material).join(', '),
+      negociacaoQuantidade: itens.reduce((s, i) => s + i.quantidade, 0),
+      negociacaoPreco: primeiro.precoPassado,
+      negociacaoItens: itens,
       negociacaoMotivoPerda: '',
     });
     toast.success('Negociação aberta!', {
@@ -444,9 +493,15 @@ export default function Clientes() {
       clienteId: c.id,
       data,
       status: 'aprovada',
-      material: c.negociacaoMaterial || '',
-      quantidade: c.negociacaoQuantidade || 0,
-      preco: c.negociacaoPreco || 0,
+      material: c.negociacaoItens && c.negociacaoItens.length > 0
+        ? c.negociacaoItens.map(i => i.material).join(', ')
+        : (c.negociacaoMaterial || ''),
+      quantidade: c.negociacaoItens && c.negociacaoItens.length > 0
+        ? c.negociacaoItens.reduce((s, i) => s + i.quantidade, 0)
+        : (c.negociacaoQuantidade || 0),
+      preco: c.negociacaoItens && c.negociacaoItens.length > 0
+        ? c.negociacaoItens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0)
+        : (c.negociacaoPreco || 0),
       motivo: '',
     });
     setNegVerOpen(false);
@@ -486,9 +541,15 @@ export default function Clientes() {
       clienteId: negVerCliente.id,
       data,
       status: 'perdida',
-      material: negVerCliente.negociacaoMaterial || '',
-      quantidade: negVerCliente.negociacaoQuantidade || 0,
-      preco: negVerCliente.negociacaoPreco || 0,
+      material: negVerCliente.negociacaoItens && negVerCliente.negociacaoItens.length > 0
+        ? negVerCliente.negociacaoItens.map(i => i.material).join(', ')
+        : (negVerCliente.negociacaoMaterial || ''),
+      quantidade: negVerCliente.negociacaoItens && negVerCliente.negociacaoItens.length > 0
+        ? negVerCliente.negociacaoItens.reduce((s, i) => s + i.quantidade, 0)
+        : (negVerCliente.negociacaoQuantidade || 0),
+      preco: negVerCliente.negociacaoItens && negVerCliente.negociacaoItens.length > 0
+        ? negVerCliente.negociacaoItens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0)
+        : (negVerCliente.negociacaoPreco || 0),
       motivo: textoMotivoPerda.trim(),
     });
     toast.error('Negociação registrada como perdida.', {
@@ -886,9 +947,29 @@ export default function Clientes() {
 
                   {/* negociação em aberto (resumo) */}
                   {emNegociacao && (
-                    <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 space-y-1">
+                    <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 space-y-1.5">
                       <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 uppercase tracking-wide">Negociação em aberto</p>
-                      <p className="text-sm text-foreground">{c.negociacaoMaterial || '—'} · {(c.negociacaoQuantidade || 0).toLocaleString('pt-BR')} kg · {(c.negociacaoPreco || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg</p>
+                      {itensDoCliente(c).length > 0 ? (
+                        <div className="space-y-1">
+                          {itensDoCliente(c).map((it, i) => (
+                            <p key={i} className="text-sm text-foreground">
+                              {it.material} · {it.quantidade.toLocaleString('pt-BR')} kg · {it.precoPassado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg
+                              {it.precoCliente != null && (
+                                <span className="text-muted-foreground"> (cliente: {it.precoCliente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg)</span>
+                              )}
+                            </p>
+                          ))}
+                          {totalNegCliente(c) > 0 && (
+                            <p className="text-xs text-muted-foreground pt-1">
+                              Total estimado: <span className="font-semibold text-foreground">
+                                {totalNegCliente(c).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                              </span>
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-sm text-foreground">Em andamento</p>
+                      )}
                     </div>
                   )}
 
@@ -1206,49 +1287,100 @@ export default function Clientes() {
 
       {/* Modal: Abrir negociação (criar) */}
       <Dialog open={negCriarOpen} onOpenChange={setNegCriarOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Handshake className="w-5 h-5 text-amber-500" />
               Abrir negociação — {negCliente?.empresa}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-1">
-            <div className="space-y-1">
-              <Label className="text-xs">Material *</Label>
-              <Select value={negForm.material} onValueChange={v => setNegForm(f => ({ ...f, material: v as Material }))}>
-                <SelectTrigger><SelectValue placeholder="Selecione o material" /></SelectTrigger>
-                <SelectContent>
-                  {MATERIAIS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Quantidade (kg) *</Label>
-                <Input
-                  type="number"
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={negForm.quantidade}
-                  onChange={e => setNegForm(f => ({ ...f, quantidade: e.target.value }))}
-                />
+          <div className="space-y-3 py-1 max-h-[60vh] overflow-y-auto pr-1">
+            <p className="text-xs text-muted-foreground">
+              Você pode negociar mais de um material na mesma negociação. Para cada um, informe a
+              quantidade e o <span className="font-semibold text-foreground">preço que você passou</span>.
+              O <span className="font-semibold text-foreground">preço que o cliente tem</span> é opcional.
+            </p>
+            {negForm.itens.map((it, idx) => (
+              <div key={idx} className="rounded-lg border border-border bg-card p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-muted-foreground">Material {idx + 1}</span>
+                  {negForm.itens.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-muted-foreground hover:text-destructive"
+                      onClick={() => removerItem(idx)}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Remover
+                    </Button>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Material *</Label>
+                  <Select
+                    value={it.material}
+                    onValueChange={v => setItem(idx, { material: v as Material })}
+                  >
+                    <SelectTrigger><SelectValue placeholder="Selecione o material" /></SelectTrigger>
+                    <SelectContent>
+                      {MATERIAIS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Quantidade (kg) *</Label>
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={it.quantidade}
+                      onChange={e => setItem(idx, { quantidade: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Preço que você passou (R$/kg) *</Label>
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={it.precoPassado}
+                      onChange={e => setItem(idx, { precoPassado: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Preço que o cliente tem (R$/kg) — opcional</Label>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    placeholder="Deixe em branco se não souber"
+                    value={it.precoCliente}
+                    onChange={e => setItem(idx, { precoCliente: e.target.value })}
+                  />
+                </div>
+                {it.quantidade && it.precoPassado && (
+                  <p className="text-xs text-muted-foreground rounded-md bg-muted/50 px-2.5 py-1.5">
+                    Subtotal deste material: <span className="font-semibold text-foreground">
+                      {((Number(it.quantidade) || 0) * (Number(it.precoPassado) || 0)).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                    </span>
+                  </p>
+                )}
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Preço (R$/kg) *</Label>
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={negForm.preco}
-                  onChange={e => setNegForm(f => ({ ...f, preco: e.target.value }))}
-                />
-              </div>
-            </div>
-            {negForm.quantidade && negForm.preco && (
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full gap-1.5 border-dashed"
+              onClick={adicionarItem}
+            >
+              <Plus className="w-4 h-4" /> Adicionar outro material
+            </Button>
+            {totalNegForm > 0 && (
               <p className="text-sm text-muted-foreground rounded-lg bg-muted/50 px-3 py-2">
                 Valor total estimado: <span className="font-semibold text-foreground">
-                  {(Number(negForm.quantidade) * Number(negForm.preco)).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                  {totalNegForm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                 </span>
               </p>
             )}
@@ -1271,33 +1403,72 @@ export default function Clientes() {
               Negociação em aberto — {negVerCliente?.empresa}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 py-1">
-            <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Material</span>
-                <span className="font-semibold text-foreground">{negVerCliente?.negociacaoMaterial || '—'}</span>
+          <div className="space-y-3 py-1 max-h-[60vh] overflow-y-auto pr-1">
+            {itensDoCliente(negVerCliente).length > 0 ? (
+              itensDoCliente(negVerCliente).map((it, idx) => {
+                const subtotal = it.quantidade * it.precoPassado;
+                const diferenca = it.precoCliente != null ? it.precoPassado - it.precoCliente : null;
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 space-y-2"
+                  >
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Material</span>
+                      <span className="font-semibold text-foreground">{it.material}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Quantidade</span>
+                      <span className="font-semibold text-foreground">
+                        {it.quantidade.toLocaleString('pt-BR')} kg
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Preço que você passou</span>
+                      <span className="font-semibold text-foreground">
+                        {it.precoPassado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-muted-foreground">Preço que o cliente tem</span>
+                      <span className="font-semibold text-foreground">
+                        {it.precoCliente != null
+                          ? `${it.precoCliente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg`
+                          : '— não informado'}
+                      </span>
+                    </div>
+                    {diferenca != null && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Diferença</span>
+                        <span className={`font-semibold ${diferenca > 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                          {diferenca > 0 ? '+' : ''}{diferenca.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg
+                        </span>
+                      </div>
+                    )}
+                    {subtotal > 0 && (
+                      <div className="flex justify-between text-sm pt-2 border-t border-amber-300 dark:border-amber-700">
+                        <span className="text-muted-foreground">Subtotal</span>
+                        <span className="font-bold text-amber-700 dark:text-amber-300">
+                          {subtotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            ) : (
+              <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-muted-foreground">
+                Sem detalhes de negociação registrados.
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Quantidade</span>
-                <span className="font-semibold text-foreground">
-                  {negVerCliente ? (negVerCliente.negociacaoQuantidade || 0).toLocaleString('pt-BR') : 0} kg
+            )}
+            {totalNegCliente(negVerCliente) > 0 && (
+              <div className="flex justify-between text-sm rounded-lg bg-muted/50 px-3 py-2">
+                <span className="text-muted-foreground">Total estimado da negociação</span>
+                <span className="font-bold text-foreground">
+                  {totalNegCliente(negVerCliente).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                 </span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Preço</span>
-                <span className="font-semibold text-foreground">
-                  {negVerCliente ? (negVerCliente.negociacaoPreco || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 0}/kg
-                </span>
-              </div>
-              {negVerCliente && negVerCliente.negociacaoQuantidade > 0 && negVerCliente.negociacaoPreco > 0 && (
-                <div className="flex justify-between text-sm pt-2 border-t border-amber-300 dark:border-amber-700">
-                  <span className="text-muted-foreground">Total estimado</span>
-                  <span className="font-bold text-amber-700 dark:text-amber-300">
-                    {(negVerCliente.negociacaoQuantidade * negVerCliente.negociacaoPreco).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                  </span>
-                </div>
-              )}
-            </div>
+            )}
             <p className="text-xs text-muted-foreground">
               Marque o resultado desta negociação: se for <span className="font-semibold text-emerald-600">aprovada</span>, você será levado direto para a tela de Vendas para registrar o pedido. Se for <span className="font-semibold text-red-500">perdida</span>, registre o motivo.
             </p>

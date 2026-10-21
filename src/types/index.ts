@@ -111,7 +111,17 @@ export interface Cliente {
   negociacaoQuantidade: number;
   negociacaoPreco: number;
   negociacaoMotivoPerda: string;
+  // Lista de itens da negociação (permite vários materiais por negociação).
+  // Cada item guarda o preço que você passou e, opcionalmente, o preço que o cliente tem.
+  negociacaoItens: NegociacaoItem[];
   criadoEm: string;
+}
+
+export interface NegociacaoItem {
+  material: Material;
+  quantidade: number;       // kg
+  precoPassado: number;     // preço que você passou (R$/kg)
+  precoCliente: number | null; // preço que o cliente tem (R$/kg) — opcional
 }
 
 export type EmpresaVendida = 'Lord' | 'Azul Pack' | 'Pro Polímeros';

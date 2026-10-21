@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, ReactNode 
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { montarRelatorioPessoal } from '@/lib/relatorio-pessoal';
-import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, RelatorioMetaVendedor, LeadStatus, Ferias } from '@/types';
+import { User, AppData, Meta, MetaEscritorio, Lead, Cliente, Venda, Visita, Relatorio, RelatorioMetaVendedor, LeadStatus, Ferias, NegociacaoItem } from '@/types';
 
 // Extrai mês e ano diretamente da string "YYYY-MM-DD" sem usar new Date()
 // (new Date("YYYY-MM-DD") interpreta como UTC e pode deslocar o mês por fuso horário)
@@ -79,6 +79,33 @@ function dbLeadToApp(row: Record<string, unknown>): Lead {
   };
 }
 
+// Normaliza a lista de itens da negociação. Se vier vazia do banco, tenta
+// reconstruir um único item a partir das colunas legadas (negociacao_material,
+// negociacao_quantidade, negociacao_preco) para manter compatibilidade com
+// negociações abertas antes dessa mudança.
+function normalizarNegociacaoItens(raw: unknown, row: Record<string, unknown>): NegociacaoItem[] {
+  if (Array.isArray(raw) && raw.length > 0) {
+    return (raw as NegociacaoItem[])
+      .filter((it) => it && typeof it === 'object' && (it as NegociacaoItem).material)
+      .map((it) => ({
+        material: (it as NegociacaoItem).material,
+        quantidade: Number((it as NegociacaoItem).quantidade) || 0,
+        precoPassado: Number((it as NegociacaoItem).precoPassado) || 0,
+        precoCliente:
+          (it as NegociacaoItem).precoCliente == null
+            ? null
+            : Number((it as NegociacaoItem).precoCliente) || null,
+      }));
+  }
+  const material = (row.negociacao_material as string) || '';
+  const quantidade = Number(row.negociacao_quantidade) || 0;
+  const preco = Number(row.negociacao_preco) || 0;
+  if (material) {
+    return [{ material: material as NegociacaoItem['material'], quantidade, precoPassado: preco, precoCliente: null }];
+  }
+  return [];
+}
+
 function dbClienteToApp(row: Record<string, unknown>): Cliente {
   return {
     id: row.id as string,
@@ -106,6 +133,7 @@ function dbClienteToApp(row: Record<string, unknown>): Cliente {
     negociacaoQuantidade: Number(row.negociacao_quantidade) || 0,
     negociacaoPreco: Number(row.negociacao_preco) || 0,
     negociacaoMotivoPerda: (row.negociacao_motivo_perda as string) || '',
+    negociacaoItens: normalizarNegociacaoItens(row.negociacao_itens as unknown, row),
     criadoEm: row.data_criacao
       ? (row.data_criacao as string).split('T')[0]
       : row.created_at
@@ -668,6 +696,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       negociacao_quantidade: cliente.negociacaoQuantidade ?? 0,
       negociacao_preco: cliente.negociacaoPreco ?? 0,
       negociacao_motivo_perda: cliente.negociacaoMotivoPerda || null,
+      negociacao_itens: cliente.negociacaoItens || [],
     }).select().single();
     if (error) { console.error('Erro addCliente:', error); toast.error('Erro ao criar cliente: ' + error.message); return; }
     setData(d => ({ ...d, clientes: [dbClienteToApp(row as Record<string, unknown>), ...d.clientes] }));
@@ -699,6 +728,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (cliente.negociacaoQuantidade !== undefined)      update.negociacao_quantidade = cliente.negociacaoQuantidade;
     if (cliente.negociacaoPreco !== undefined)            update.negociacao_preco = cliente.negociacaoPreco;
     if (cliente.negociacaoMotivoPerda !== undefined)      update.negociacao_motivo_perda = cliente.negociacaoMotivoPerda || null;
+    if (cliente.negociacaoItens !== undefined)            update.negociacao_itens = cliente.negociacaoItens || [];
 
     setData(d => ({ ...d, clientes: d.clientes.map(c => c.id === id ? { ...c, ...cliente } : c) }));
     const { error } = await supabase.from('clientes').update(update).eq('id', id);
