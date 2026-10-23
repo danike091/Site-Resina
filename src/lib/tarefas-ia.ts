@@ -8,6 +8,9 @@
 //   • clientes parados há muito tempo sem negociação (reativar contato);
 //   • leads parados no pipeline; e o mais que a IA achar relevante.
 // O resultado é salvo na tabela `tarefas_ia` e aparece num quadro Kanban.
+//
+// Há dois motores de IA disponíveis: OpenAI (GPT) e Anthropic (Claude).
+// O usuário escolhe qual usar no quadro de tarefas.
 
 import { AppData } from '@/types';
 
@@ -15,6 +18,14 @@ export type TipoTarefa =
   | 'cotacao' | 'visita' | 'credito' | 'reativacao' | 'pipeline' | 'manual' | 'outro';
 export type PrioridadeTarefa = 'alta' | 'media' | 'baixa';
 export type StatusTarefa = 'a_fazer' | 'em_andamento' | 'concluido';
+
+export type TipoIA = 'openai' | 'claude';
+
+export interface StatusIA {
+  id: TipoIA;
+  nome: string;
+  disponivel: boolean;
+}
 
 export interface TarefaIA {
   id?: string;
@@ -38,10 +49,28 @@ export interface TarefaIA {
   atualizadoEm?: string;
 }
 
-const apiKey = import.meta.env.VITE_OPENAI_API_KEY as string | undefined;
+const openaiKey = import.meta.env.VITE_OPENAI_API_KEY as string | undefined;
+const anthropicKey = import.meta.env.VITE_ANTHROPIC_API_KEY as string | undefined;
 
+const IAS: StatusIA[] = [
+  { id: 'openai', nome: 'OpenAI (GPT)', disponivel: Boolean(openaiKey) },
+  { id: 'claude', nome: 'Anthropic (Claude)', disponivel: Boolean(anthropicKey) },
+];
+
+export function statusIAs(): StatusIA[] {
+  return IAS;
+}
+
+/** Compat: pelo menos uma IA configurada. */
 export function iaDisponivel(): boolean {
-  return Boolean(apiKey);
+  return IAS.some(i => i.disponivel);
+}
+
+/** IA padrão: a primeira disponível, preferindo OpenAI. */
+export function iaPadrao(): TipoIA | null {
+  if (openaiKey) return 'openai';
+  if (anthropicKey) return 'claude';
+  return null;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -155,17 +184,10 @@ function montarSnapshot(data: AppData) {
   };
 }
 
-/**
- * Chama a IA para ler o snapshot do CRM e devolver tarefas acionáveis.
- * Para visitas, a IA estima o tempo de viagem de carro saindo de Alphaville/SP
- * até a cidade da visita e calcula o horário de saída sugerido.
- */
-export async function gerarTarefasIA(data: AppData): Promise<TarefaIA[]> {
-  if (!apiKey) throw new Error('NO_KEY');
+// ── Prompt comum a ambas as IAs ──────────────────────────────────────────────
 
-  const snapshot = montarSnapshot(data);
-
-  const prompt =
+function montarPrompt(snapshot: ReturnType<typeof montarSnapshot>): string {
+  return (
     `Você é um assistente comercial de uma distribuidora de resinas (escritório em Alphaville, São Paulo - SP).\n` +
     `Abaixo está um snapshot do CRM. Gere uma lista de tarefas acionáveis para a equipe de vendas,\n` +
     `priorizando o que precisa ser feito AGORA.\n\n` +
@@ -183,52 +205,11 @@ export async function gerarTarefasIA(data: AppData): Promise<TarefaIA[]> {
     `O campo "responsavel_id" deve ser o id da pessoa da "equipe" mais apropriada (use o id exato). Se não souber, use null.\n` +
     `O campo "chave" deve ser "tipo:empresa" (ex: "cotacao:Empresa X" ou "visita:Empresa Y") para evitar duplicatas.\n\n` +
     `SNAPSHOT DO CRM (JSON):\n"""${JSON.stringify(snapshot)}"""\n\n` +
-    `Responda SOMENTE JSON neste formato:\n` +
-    `{"tarefas":[{"titulo":"...","descricao":"...","tipo":"cotacao|visita|credito|reativacao|pipeline|outro",` +
-    `"prioridade":"alta|media|baixa","chave":"...","empresa":"...","responsavel_id":"...|null",` +
-    `"data_referencia":"YYYY-MM-DD|null","horario":"HH:MM|null","cidade":"...|null",` +
-    `"tempo_viagem_min":<número ou null>,"horario_saida":"HH:MM|null"}]}\n\n` +
-    `Gere no máximo 25 tarefas, das mais urgentes às menos. Descrições em português, diretas e curtas.`;
-
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      temperature: 0.2,
-      response_format: { type: 'json_object' },
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: 2500,
-    }),
-  });
-
-  if (!res.ok) throw new Error(`IA_ERROR_${res.status}`);
-
-  const json = await res.json();
-  const content: string = json?.choices?.[0]?.message?.content || '{"tarefas":[]}';
-  const parsed = JSON.parse(content) as { tarefas?: TarefaIAInput[] };
-
-  const tarefas: TarefaIA[] = ((parsed.tarefas || []) as TarefaIAInput[])
-    .map(t => ({
-      titulo: String(t.titulo ?? '').trim().slice(0, 200),
-      descricao: String(t.descricao ?? '').trim(),
-      tipo: normalizarTipo(t.tipo),
-      prioridade: normalizarPrioridade(t.prioridade),
-      chave: t.chave ? String(t.chave).trim() : null,
-      origem: 'ia' as const,
-      status: 'a_fazer' as const,
-      empresa: t.empresa ? String(t.empresa) : null,
-      responsavelId: t.responsavel_id ? String(t.responsavel_id) : null,
-      dataReferencia: t.data_referencia ? String(t.data_referencia) : null,
-      horario: t.horario ? String(t.horario) : null,
-      cidade: t.cidade ? String(t.cidade) : null,
-      tempoViagemMin: t.tempo_viagem_min != null ? Number(t.tempo_viagem_min) || null : null,
-      horarioSaida: t.horario_saida ? String(t.horario_saida) : null,
-    }))
-    .filter(t => t.titulo); // descarta tarefas sem título
-
-  return tarefas;
+    `Gere no máximo 25 tarefas, das mais urgentes às menos. Descrições em português, diretas e curtas.`
+  );
 }
+
+// ── Normalização do resultado (comum a ambas as IAs) ─────────────────────────
 
 type TarefaIAInput = {
   titulo?: string; descricao?: string; tipo?: string; prioridade?: string;
@@ -255,4 +236,136 @@ export function normalizarStatus(s: string | undefined | null): StatusTarefa {
   if (v === 'em_andamento') return 'em_andamento';
   if (v === 'concluido') return 'concluido';
   return 'a_fazer';
+}
+
+function extrairJSON(texto: string): unknown {
+  const limpo = String(texto ?? '').trim();
+  if (!limpo) return { tarefas: [] };
+  // Tenta direto primeiro
+  try { return JSON.parse(limpo); } catch { /* continua */ }
+  // Senão, pega do primeiro '{' ao último '}' (o modelo pode ter colocado texto em volta)
+  const ini = limpo.indexOf('{');
+  const fim = limpo.lastIndexOf('}');
+  if (ini >= 0 && fim > ini) {
+    try { return JSON.parse(limpo.slice(ini, fim + 1)); } catch { /* continua */ }
+  }
+  return { tarefas: [] };
+}
+
+function parseTarefas(conteudo: unknown): TarefaIA[] {
+  const parsed = (extrairJSON(conteudo as string) ?? { tarefas: [] }) as { tarefas?: TarefaIAInput[] };
+  return ((parsed.tarefas || []) as TarefaIAInput[])
+    .map(t => ({
+      titulo: String(t.titulo ?? '').trim().slice(0, 200),
+      descricao: String(t.descricao ?? '').trim(),
+      tipo: normalizarTipo(t.tipo),
+      prioridade: normalizarPrioridade(t.prioridade),
+      chave: t.chave ? String(t.chave).trim() : null,
+      origem: 'ia' as const,
+      status: 'a_fazer' as const,
+      empresa: t.empresa ? String(t.empresa) : null,
+      responsavelId: t.responsavel_id ? String(t.responsavel_id) : null,
+      dataReferencia: t.data_referencia ? String(t.data_referencia) : null,
+      horario: t.horario ? String(t.horario) : null,
+      cidade: t.cidade ? String(t.cidade) : null,
+      tempoViagemMin: t.tempo_viagem_min != null ? Number(t.tempo_viagem_min) || null : null,
+      horarioSaida: t.horario_saida ? String(t.horario_saida) : null,
+    }))
+    .filter(t => t.titulo); // descarta tarefas sem título
+}
+
+// ── Dispatcher: escolhe a IA ────────────────────────────────────────────────
+
+/** Gera tarefas usando a IA escolhida ('openai' ou 'claude'). */
+export async function gerarTarefas(ia: TipoIA, data: AppData): Promise<TarefaIA[]> {
+  if (ia === 'claude') return gerarTarefasClaude(data);
+  return gerarTarefasIA(data); // OpenAI
+}
+
+// ── OpenAI (GPT) ────────────────────────────────────────────────────────────
+
+/**
+ * Chama a OpenAI para ler o snapshot do CRM e devolver tarefas acionáveis.
+ * Para visitas, a IA estima o tempo de viagem de carro saindo de Alphaville/SP
+ * até a cidade da visita e calcula o horário de saída sugerido.
+ */
+export async function gerarTarefasIA(data: AppData): Promise<TarefaIA[]> {
+  if (!openaiKey) throw new Error('NO_KEY');
+
+  const snapshot = montarSnapshot(data);
+  const prompt =
+    montarPrompt(snapshot) + '\n\n' +
+    `Responda SOMENTE JSON neste formato:\n` +
+    `{"tarefas":[{"titulo":"...","descricao":"...","tipo":"cotacao|visita|credito|reativacao|pipeline|outro",` +
+    `"prioridade":"alta|media|baixa","chave":"...","empresa":"...","responsavel_id":"...|null",` +
+    `"data_referencia":"YYYY-MM-DD|null","horario":"HH:MM|null","cidade":"...|null",` +
+    `"tempo_viagem_min":<número ou null>,"horario_saida":"HH:MM|null"}]}`;
+
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      temperature: 0.2,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: 2500,
+    }),
+  });
+
+  if (!res.ok) throw new Error(`IA_ERROR_${res.status}`);
+
+  const json = await res.json();
+  const content: string = json?.choices?.[0]?.message?.content || '{"tarefas":[]}';
+  return parseTarefas(content);
+}
+
+// ── Anthropic (Claude) ───────────────────────────────────────────────────────
+
+/**
+ * Chama o Claude (Anthropic) para ler o snapshot do CRM e devolver tarefas
+ * acionáveis. Mesma lógica da OpenAI, mas com o motor da Anthropic.
+ */
+export async function gerarTarefasClaude(data: AppData): Promise<TarefaIA[]> {
+  if (!anthropicKey) throw new Error('NO_KEY');
+
+  const snapshot = montarSnapshot(data);
+  const prompt =
+    montarPrompt(snapshot) + '\n\n' +
+    `Responda SOMENTE com um objeto JSON válido (sem texto antes nem depois) neste formato:\n` +
+    `{"tarefas":[{"titulo":"...","descricao":"...","tipo":"cotacao|visita|credito|reativacao|pipeline|outro",` +
+    `"prioridade":"alta|media|baixa","chave":"...","empresa":"...","responsavel_id":"...|null",` +
+    `"data_referencia":"YYYY-MM-DD|null","horario":"HH:MM|null","cidade":"...|null",` +
+    `"tempo_viagem_min":<número ou null>,"horario_saida":"HH:MM|null"}]}`;
+
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': anthropicKey,
+      'anthropic-version': '2023-06-01',
+      // Necessário para chamadas diretas do navegador (CORS).
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-5',
+      max_tokens: 3000,
+      system: 'Você é um assistente comercial que responde SOMENTE em JSON válido, sem texto adicional.',
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
+
+  if (!res.ok) {
+    // Tenta ler a mensagem de erro para diagnóstico (mas sem expor detalhes)
+    throw new Error(`CLAUDE_ERROR_${res.status}`);
+  }
+
+  const json = await res.json();
+  const blocos: Array<{ type: string; text?: string }> = json?.content ?? [];
+  const content: string = blocos
+    .filter(b => b.type === 'text')
+    .map(b => b.text ?? '')
+    .join('\n');
+
+  return parseTarefas(content || '{"tarefas":[]}');
 }

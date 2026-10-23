@@ -11,13 +11,13 @@ import {
 import {
   Sparkles, Plus, Trash2, ChevronLeft, ChevronRight, RefreshCw,
   Bot, User, Clock, MapPin, Calendar, Building2, AlertTriangle,
-  CircleDollarSign, ShieldCheck, Activity, Zap, Loader2,
+  CircleDollarSign, ShieldCheck, Activity, Zap, Loader2, Cpu,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import {
-  gerarTarefasIA, iaDisponivel, normalizarStatus,
-  TarefaIA, TipoTarefa, PrioridadeTarefa, StatusTarefa,
+  gerarTarefas, statusIAs, iaPadrao, normalizarStatus,
+  TarefaIA, TipoTarefa, PrioridadeTarefa, StatusTarefa, TipoIA,
 } from '@/lib/tarefas-ia';
 
 // ── Mapeamento banco ⇄ app ─────────────────────────────────────────────────
@@ -100,7 +100,29 @@ export default function TarefasIA() {
   const [dragOverCol, setDragOverCol] = useState<StatusTarefa | null>(null);
   const [confirmDel, setConfirmDel] = useState<TarefaIA | null>(null);
 
-  const iaOk = iaDisponivel();
+  // ── IA selecionada (preferência salva por usuário) ───────────────────────
+  const ias = statusIAs();
+  const STORAGE_IA = `blueresin_tarefas_ia:${currentUser?.id ?? 'anon'}`;
+  const [iaSel, setIaSel] = useState<TipoIA>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_IA) as TipoIA | null;
+      if (saved === 'openai' || saved === 'claude') {
+        // Só valida se ainda estiver disponível; senão cai pro padrão.
+        if (ias.find(i => i.id === saved)?.disponivel) return saved;
+      }
+    } catch { /* ignore */ }
+    return iaPadrao() ?? 'openai';
+  });
+
+  const iaAtualOk = Boolean(ias.find(i => i.id === iaSel)?.disponivel);
+  const algumaIaOk = ias.some(i => i.disponivel);
+  const nomeIaSel = ias.find(i => i.id === iaSel)?.nome ?? 'IA';
+
+  const trocarIA = (id: TipoIA) => {
+    setIaSel(id);
+    try { localStorage.setItem(STORAGE_IA, id); } catch { /* ignore */ }
+  };
+
   const userName = useCallback(
     (id?: string | null) => (id ? (data.users.find(u => u.id === id)?.name ?? null) : null),
     [data.users],
@@ -139,10 +161,13 @@ export default function TarefasIA() {
 
   // ── Analisar CRM com IA ──────────────────────────────────────────────────
   const handleAnalisar = async () => {
-    if (!iaOk) return;
+    if (!iaAtualOk) {
+      toast.error(`A IA selecionada (${nomeIaSel}) não está configurada.`);
+      return;
+    }
     setAnalisando(true);
     try {
-      const novas = await gerarTarefasIA(data);
+      const novas = await gerarTarefas(iaSel, data);
       if (novas.length === 0) {
         toast('A IA não encontrou tarefas pendentes no CRM. Tudo em dia!', { icon: '✅' });
         return;
@@ -224,16 +249,16 @@ export default function TarefasIA() {
       }
 
       await carregar();
-      toast.success(`${novas.length} tarefa(s) gerada(s) pela IA a partir do CRM!`);
+      toast.success(`${novas.length} tarefa(s) gerada(s) por ${nomeIaSel} a partir do CRM!`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg === 'NO_KEY') {
-        toast.error('Configure a chave da OpenAI (VITE_OPENAI_API_KEY) para usar a IA.');
-      } else if (msg.startsWith('IA_ERROR_')) {
-        toast.error('A IA retornou um erro. Tente novamente em instantes.');
+        toast.error(`Configure a chave da ${nomeIaSel} para usá-la.`);
+      } else if (msg.startsWith('IA_ERROR_') || msg.startsWith('CLAUDE_ERROR_')) {
+        toast.error(`${nomeIaSel} retornou um erro. Tente novamente em instantes.`);
       } else {
         console.error('analisar CRM:', err);
-        toast.error('Erro ao analisar o CRM com a IA: ' + msg);
+        toast.error(`Erro ao analisar o CRM com ${nomeIaSel}: ${msg}`);
       }
     } finally {
       setAnalisando(false);
@@ -330,6 +355,44 @@ export default function TarefasIA() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Seletor de IA: OpenAI / Claude */}
+            <div
+              className="flex items-center gap-1.5 rounded-lg border border-border bg-muted/50 p-1"
+              title="Escolha qual IA usa para analisar o CRM"
+            >
+              <Cpu className="w-3.5 h-3.5 text-muted-foreground ml-1" />
+              {ias.map(ia => {
+                const ativo = iaSel === ia.id;
+                return (
+                  <button
+                    key={ia.id}
+                    onClick={() => {
+                      if (!ia.disponivel) {
+                        toast.error(`${ia.nome} ainda não está configurada. Use o botão de chaves abaixo.`);
+                        return;
+                      }
+                      trocarIA(ia.id);
+                    }}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-all',
+                      ativo
+                        ? 'bg-primary text-primary-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'w-1.5 h-1.5 rounded-full',
+                        ia.disponivel ? 'bg-emerald-500' : 'bg-muted-foreground/40',
+                      )}
+                      title={ia.disponivel ? 'Configurada' : 'Não configurada'}
+                    />
+                    {ia.id === 'claude' ? 'Claude' : 'OpenAI'}
+                  </button>
+                );
+              })}
+            </div>
+
             {!isGestor && (
               <div className="flex items-center bg-muted rounded-lg p-0.5">
                 <button
@@ -364,25 +427,43 @@ export default function TarefasIA() {
             <Button
               size="sm"
               onClick={handleAnalisar}
-              disabled={analisando || !iaOk}
+              disabled={analisando || !iaAtualOk}
               className="gap-1.5"
             >
               {analisando ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Analisando CRM...</>
+                <><Loader2 className="w-4 h-4 animate-spin" /> Analisando com {iaSel === 'claude' ? 'Claude' : 'OpenAI'}...</>
               ) : (
-                <><Bot className="w-4 h-4" /> Analisar CRM com IA</>
+                <><Bot className="w-4 h-4" /> Analisar com {iaSel === 'claude' ? 'Claude' : 'OpenAI'}</>
               )}
             </Button>
           </div>
         </div>
 
-        {!iaOk && (
+        {!algumaIaOk && (
           <div className="mt-3 flex items-start gap-2 text-sm bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-lg px-3 py-2">
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-            <div>
-              A chave da IA (OpenAI) ainda não foi configurada. Para ativar a análise automática do CRM,
-              configure a variável <code className="font-mono text-xs bg-amber-500/20 px-1 rounded">VITE_OPENAI_API_KEY</code>.
-              Você ainda pode adicionar tarefas manualmente.
+            <div className="space-y-1">
+              <p>
+                Nenhuma IA está configurada ainda. Para ativar a análise automática do CRM, configure as chaves
+                <code className="font-mono text-xs bg-amber-500/20 px-1 rounded mx-1">VITE_OPENAI_API_KEY</code>
+                e/ou
+                <code className="font-mono text-xs bg-amber-500/20 px-1 rounded mx-1">VITE_ANTHROPIC_API_KEY</code>.
+                Você ainda pode adicionar tarefas manualmente.
+              </p>
+              <env_button keys="VITE_OPENAI_API_KEY,VITE_ANTHROPIC_API_KEY">Configurar chaves das IAs</env_button>
+            </div>
+          </div>
+        )}
+
+        {algumaIaOk && !iaAtualOk && (
+          <div className="mt-3 flex items-start gap-2 text-sm bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-lg px-3 py-2">
+            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+            <div className="space-y-1">
+              <p>
+                A IA selecionada <strong>{nomeIaSel}</strong> não está configurada. Escolha outra IA no seletor acima
+                ou configure a chave correspondente. Você ainda pode adicionar tarefas manualmente.
+              </p>
+              <env_button keys="VITE_OPENAI_API_KEY,VITE_ANTHROPIC_API_KEY">Configurar chaves das IAs</env_button>
             </div>
           </div>
         )}
@@ -403,13 +484,13 @@ export default function TarefasIA() {
             <div>
               <p className="text-lg font-semibold text-foreground">Nenhuma tarefa no quadro ainda</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Clique em <strong>Analisar CRM com IA</strong> para a IA ler todo o CRM e montar suas
-                tarefas automaticamente, ou adicione uma tarefa manualmente.
+                Clique em <strong>Analisar com {iaSel === 'claude' ? 'Claude' : 'OpenAI'}</strong> para a IA ler todo
+                o CRM e montar suas tarefas automaticamente, ou adicione uma tarefa manualmente.
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button onClick={handleAnalisar} disabled={analisando || !iaOk} className="gap-1.5">
-                <Bot className="w-4 h-4" /> Analisar CRM com IA
+              <Button onClick={handleAnalisar} disabled={analisando || !iaAtualOk} className="gap-1.5">
+                <Bot className="w-4 h-4" /> Analisar com {iaSel === 'claude' ? 'Claude' : 'OpenAI'}
               </Button>
               <Button variant="outline" onClick={abrirModal} className="gap-1.5">
                 <Plus className="w-4 h-4" /> Adicionar tarefa
