@@ -55,10 +55,11 @@ export async function arquivoParaTexto(file: File): Promise<{ texto: string; lin
   }
 }
 
-const apiKey = import.meta.env.VITE_OPENAI_API_KEY as string | undefined;
+const apiKey = () =>
+  (import.meta.env.VITE_OPENAI_API_KEY as string | undefined) || undefined;
 
 export function iaDisponivel(): boolean {
-  return Boolean(apiKey);
+  return Boolean(apiKey());
 }
 
 /**
@@ -69,7 +70,7 @@ export async function interpretarComissaoPorVendedor(
   planilhaTexto: string,
   mapeamentoTexto: string,
 ): Promise<ResultadoComissaoIA> {
-  if (!apiKey) {
+  if (!apiKey()) {
     throw new Error('NO_KEY');
   }
 

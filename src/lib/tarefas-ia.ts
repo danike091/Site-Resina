@@ -51,27 +51,32 @@ export interface TarefaIA {
   atualizadoEm?: string;
 }
 
-const openaiKey = import.meta.env.VITE_OPENAI_API_KEY as string | undefined;
-const anthropicKey = import.meta.env.VITE_ANTHROPIC_API_KEY as string | undefined;
-
-const IAS: StatusIA[] = [
-  { id: 'openai', nome: 'OpenAI (GPT)', disponivel: Boolean(openaiKey) },
-  { id: 'claude', nome: 'Anthropic (Claude)', disponivel: Boolean(anthropicKey) },
-];
+// Lemos a chave ao vivo (a cada chamada) em vez de congelar no carregamento.
+// Assim, quando o usuário configura a chave pela interface e recarrega a
+// página, o app detecta a nova chave imediatamente.
+function getOpenaiKey(): string | undefined {
+  return (import.meta.env.VITE_OPENAI_API_KEY as string | undefined) || undefined;
+}
+function getAnthropicKey(): string | undefined {
+  return (import.meta.env.VITE_ANTHROPIC_API_KEY as string | undefined) || undefined;
+}
 
 export function statusIAs(): StatusIA[] {
-  return IAS;
+  return [
+    { id: 'openai', nome: 'OpenAI (GPT)', disponivel: Boolean(getOpenaiKey()) },
+    { id: 'claude', nome: 'Anthropic (Claude)', disponivel: Boolean(getAnthropicKey()) },
+  ];
 }
 
 /** Compat: pelo menos uma IA configurada. */
 export function iaDisponivel(): boolean {
-  return IAS.some(i => i.disponivel);
+  return Boolean(getOpenaiKey()) || Boolean(getAnthropicKey());
 }
 
 /** IA padrão: a primeira disponível, preferindo OpenAI. */
 export function iaPadrao(): TipoIA | null {
-  if (openaiKey) return 'openai';
-  if (anthropicKey) return 'claude';
+  if (getOpenaiKey()) return 'openai';
+  if (getAnthropicKey()) return 'claude';
   return null;
 }
 
@@ -292,7 +297,7 @@ export async function gerarTarefas(ia: TipoIA, data: AppData): Promise<TarefaIA[
  * até a cidade da visita e calcula o horário de saída sugerido.
  */
 export async function gerarTarefasIA(data: AppData): Promise<TarefaIA[]> {
-  if (!openaiKey) throw new Error('NO_KEY');
+  if (!getOpenaiKey()) throw new Error('NO_KEY');
 
   const snapshot = montarSnapshot(data);
   const prompt =
@@ -322,7 +327,7 @@ export async function gerarTarefasIA(data: AppData): Promise<TarefaIA[]> {
  * acionáveis. Mesma lógica da OpenAI, mas com o motor da Anthropic.
  */
 export async function gerarTarefasClaude(data: AppData): Promise<TarefaIA[]> {
-  if (!anthropicKey) throw new Error('NO_KEY');
+  if (!getAnthropicKey()) throw new Error('NO_KEY');
 
   const snapshot = montarSnapshot(data);
   const prompt =
