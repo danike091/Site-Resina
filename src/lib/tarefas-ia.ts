@@ -13,6 +13,7 @@
 // O usuário escolhe qual usar no quadro de tarefas.
 
 import { AppData } from '@/types';
+import { openaiChat } from '@/lib/openai-client';
 
 export type TipoTarefa =
   | 'cotacao' | 'visita' | 'credito' | 'reativacao' | 'pipeline' | 'manual' | 'outro';
@@ -301,21 +302,14 @@ export async function gerarTarefasIA(data: AppData): Promise<TarefaIA[]> {
     `"data_referencia":"YYYY-MM-DD|null","horario":"HH:MM|null","cidade":"...|null",` +
     `"tempo_viagem_min":<número ou null>,"horario_saida":"HH:MM|null"}]}`;
 
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      temperature: 0.2,
-      response_format: { type: 'json_object' },
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: 2500,
-    }),
+  const json = await openaiChat({
+    model: 'gpt-4o-mini',
+    temperature: 0.2,
+    response_format: { type: 'json_object' },
+    messages: [{ role: 'user', content: prompt }],
+    max_tokens: 2500,
   });
 
-  if (!res.ok) throw new Error(`IA_ERROR_${res.status}`);
-
-  const json = await res.json();
   const content: string = json?.choices?.[0]?.message?.content || '{"tarefas":[]}';
   return parseTarefas(content);
 }

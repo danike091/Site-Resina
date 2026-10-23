@@ -5,6 +5,7 @@
 // e soma a comissão de cada um.
 
 import * as XLSX from 'xlsx';
+import { openaiChat } from '@/lib/openai-client';
 
 export interface EmpresaComissaoPlan {
   empresa: string;
@@ -94,25 +95,14 @@ export async function interpretarComissaoPorVendedor(
     `{"comissaoTotal": <número>, "vendedores": [{"nome": "<vendedor>", "empresas": ["..."], "comissao": <número>}], "naoIdentificados": ["..."]}\n` +
     `Use números decimais simples (ex: 1234.50). O "nome" do vendedor deve ser exatamente como aparece no mapeamento.`;
 
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      temperature: 0,
-      response_format: { type: 'json_object' },
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: 1500,
-    }),
+  const data = await openaiChat({
+    model: 'gpt-4o-mini',
+    temperature: 0,
+    response_format: { type: 'json_object' },
+    messages: [{ role: 'user', content: prompt }],
+    max_tokens: 1500,
   });
 
-  if (!res.ok) {
-    throw new Error(`IA_ERROR_${res.status}`);
-  }
-  const data = await res.json();
   const content: string = data?.choices?.[0]?.message?.content || '{}';
   const parsed = JSON.parse(content) as ResultadoComissaoIA;
 

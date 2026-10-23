@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { openaiChat } from '@/lib/openai-client';
 
 const MATERIAIS_LISTA = [
   'LINEAR', 'CONVENCIONAL', 'METALOCENO', 'INDUSTRIAL', 'ALTA',
@@ -165,27 +166,14 @@ Dados do pedido:
 
 Retorne APENAS o texto das observações formatadas, sem prefixos ou explicações.`;
 
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      messages: [{ role: 'user', content: prompt }],
-      max_tokens: 200,
-      temperature: 0.3,
-    }),
+  const data = await openaiChat({
+    model: 'gpt-4o-mini',
+    messages: [{ role: 'user', content: prompt }],
+    max_tokens: 200,
+    temperature: 0.3,
   });
 
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `Erro OpenAI: ${res.status}`);
-  }
-
-  const data = await res.json();
-  return data.choices?.[0]?.message?.content?.trim() || obsRaw;
+  return data?.choices?.[0]?.message?.content?.trim() || obsRaw;
 }
 
 // ─── Canvas — Layout fiel ao modelo PDF de referência ───────────────────────
