@@ -14,6 +14,7 @@
 
 import { AppData } from '@/types';
 import { openaiChat } from '@/lib/openai-client';
+import { anthropicChat } from '@/lib/anthropic-client';
 
 export type TipoTarefa =
   | 'cotacao' | 'visita' | 'credito' | 'reativacao' | 'pipeline' | 'manual' | 'outro';
@@ -332,29 +333,13 @@ export async function gerarTarefasClaude(data: AppData): Promise<TarefaIA[]> {
     `"data_referencia":"YYYY-MM-DD|null","horario":"HH:MM|null","cidade":"...|null",` +
     `"tempo_viagem_min":<número ou null>,"horario_saida":"HH:MM|null"}]}`;
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': anthropicKey,
-      'anthropic-version': '2023-06-01',
-      // Necessário para chamadas diretas do navegador (CORS).
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({
-      model: 'claude-sonnet-4-5',
-      max_tokens: 3000,
-      system: 'Você é um assistente comercial que responde SOMENTE em JSON válido, sem texto adicional.',
-      messages: [{ role: 'user', content: prompt }],
-    }),
+  const json = await anthropicChat({
+    model: 'claude-sonnet-4-5',
+    max_tokens: 3000,
+    system: 'Você é um assistente comercial que responde SOMENTE em JSON válido, sem texto adicional.',
+    messages: [{ role: 'user', content: prompt }],
   });
 
-  if (!res.ok) {
-    // Tenta ler a mensagem de erro para diagnóstico (mas sem expor detalhes)
-    throw new Error(`CLAUDE_ERROR_${res.status}`);
-  }
-
-  const json = await res.json();
   const blocos: Array<{ type: string; text?: string }> = json?.content ?? [];
   const content: string = blocos
     .filter(b => b.type === 'text')
