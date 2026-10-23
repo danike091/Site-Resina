@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   Target, Users, ShoppingCart, BarChart3, Building2,
   LogOut, Menu, X, ChevronRight, MapPin,
-  BookOpen,
+  BookOpen, Sparkles,
   FileText, CircleDollarSign, Telescope, Unlink,
   Sun, Moon, Monitor, ShieldCheck
 } from 'lucide-react';
@@ -146,6 +146,30 @@ export default function Layout() {
             </div>
           ))}
         </nav>
+
+        {/* Botão Quadro de Tarefas (IA) */}
+        {!isRepExterno && (
+        <div className="px-3 pb-2">
+          <NavLink
+            to="/tarefas"
+            onClick={() => setSidebarOpen(false)}
+            className={({ isActive }) => cn(
+              "flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl font-semibold text-[13px] transition-all",
+              isActive
+                ? "bg-indigo-500 text-white shadow-sm shadow-indigo-500/30"
+                : "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500 hover:text-white"
+            )}
+          >
+            {() => (
+              <>
+                <Sparkles className="w-4 h-4 shrink-0" />
+                <span className="flex-1 tracking-wide">Quadro de Tarefas</span>
+                <ChevronRight className="w-3.5 h-3.5 opacity-50" />
+              </>
+            )}
+          </NavLink>
+        </div>
+        )}
 
         {/* Botão SCRIPIT */}
         {!isRepExterno && (

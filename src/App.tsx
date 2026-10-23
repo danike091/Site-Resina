@@ -14,6 +14,7 @@ const Vendas = lazy(() => import('@/pages/Vendas'));
 const Gestao = lazy(() => import('@/pages/Gestao'));
 const Visitas = lazy(() => import('@/pages/Visitas'));
 const Scripit = lazy(() => import('@/pages/Scripit'));
+const TarefasIA = lazy(() => import('@/pages/TarefasIA'));
 const GeradorPedidos = lazy(() => import('@/pages/GeradorPedidos'));
 const Prospeccao = lazy(() => import('@/pages/Prospeccao'));
 const LeadsSoltos = lazy(() => import('@/pages/LeadsSoltos'));
@@ -57,6 +58,7 @@ function AppRoutes() {
         <Route path="vendas" element={<Vendas />} />
         <Route path="visitas" element={<Visitas />} />
         <Route path="gestao" element={<Gestao />} />
+        <Route path="tarefas" element={<TarefasIA />} />
         <Route path="scripit" element={<Scripit />} />
         <Route path="pedidos" element={<GeradorPedidos />} />
         <Route path="prospeccao" element={<Prospeccao />} />
