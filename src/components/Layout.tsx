@@ -7,11 +7,12 @@ import {
   LogOut, Menu, X, ChevronRight, MapPin,
   BookOpen, Sparkles,
   FileText, CircleDollarSign, Telescope, Unlink,
-  Sun, Moon, Monitor, ShieldCheck
+  Sun, Moon, Monitor, ShieldCheck, Package
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import GastosModal from '@/components/GastosModal';
 import RelatorioPessoalButton from '@/components/RelatorioPessoalButton';
+import { AzulPackDialog } from '@/components/AzulPackDialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
@@ -55,6 +56,7 @@ export default function Layout() {
 
   const [gastosOpen, setGastosOpen] = useState(false);
   const [relOpen, setRelOpen] = useState(false);
+  const [azulPackOpen, setAzulPackOpen] = useState(false);
 
   const visibleSections = navSections
     .map(section => ({
@@ -226,6 +228,15 @@ export default function Layout() {
 
           {!isRepExterno && (
             <>
+          {/* Botão Azul Pack (solicitação de material) */}
+          <button
+            onClick={() => setAzulPackOpen(true)}
+            className="group relative flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500 hover:text-white ring-1 ring-blue-500/30"
+          >
+            <Package className="w-3.5 h-3.5" />
+            Azul Pack
+          </button>
+
           {/* Botão chamativo de Prospecção */}
           <NavLink
             to="/prospeccao"
@@ -361,6 +372,11 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Azul Pack — solicitação de material */}
+      {currentUser && !isRepExterno && (
+        <AzulPackDialog open={azulPackOpen} onOpenChange={setAzulPackOpen} />
+      )}
 
     </div>
   );

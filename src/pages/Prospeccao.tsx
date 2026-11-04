@@ -18,12 +18,10 @@ import {
   Plus, FileText, Phone, PhoneOff, Building2, Globe, Trash2, Edit,
   Target, Search, X, ExternalLink, AlertTriangle,
   Inbox, UserMinus, UserCheck, ClipboardPaste, Users, ArrowRight,
-  Package,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { empresasIguais } from '@/lib/matchEmpresa';
 import { jsPDF } from 'jspdf';
-import { AzulPackDialog } from '@/components/AzulPackDialog';
 
 interface DbEmpresa {
   id: string;
@@ -177,7 +175,6 @@ export default function Prospeccao() {
   const [importProcessing, setImportProcessing] = useState(false);
   const [excluirOpen, setExcluirOpen] = useState(false);
   const [excluirAlvo, setExcluirAlvo] = useState<EmpresaProspecacao | null>(null);
-  const [azulPackOpen, setAzulPackOpen] = useState(false);
 
   const nomeVendedor = (id: string) => data.users.find(u => u.id === id)?.name || 'Outro vendedor';
 
@@ -870,9 +867,6 @@ export default function Prospeccao() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAzulPackOpen(true)} className="border-blue-300 dark:border-blue-800 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950">
-              <Package className="w-4 h-4 mr-1.5" /> Azul Pack
-            </Button>
             <Button variant="outline" size="sm" onClick={abrirImport}>
               <ClipboardPaste className="w-4 h-4 mr-1.5" /> Importar Resultado
             </Button>
@@ -1223,9 +1217,6 @@ Empresa C - Sem Cadastro`}
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {/* Dialog — Azul Pack (solicitação de material) */}
-      <AzulPackDialog open={azulPackOpen} onOpenChange={setAzulPackOpen} />
     </div>
   );
 }
