@@ -232,6 +232,7 @@ function dbMetaEscToApp(row: Record<string, unknown>): MetaEscritorio {
     metaClientes: Number(row.meta_clientes) || 0,
     metaLeads: Number(row.meta_leads) || 0,
     metaVisitas: Number(row.meta_visitas) || 0,
+    metaCotacoes: Number(row.meta_cotacoes) || 0,
   };
 }
 
@@ -1024,6 +1025,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       meta_clientes: meta.metaClientes,
       meta_leads: meta.metaLeads,
       meta_visitas: meta.metaVisitas,
+      meta_cotacoes: meta.metaCotacoes,
     }, { onConflict: 'mes,ano' });
     if (error) { toast.error('Erro ao salvar meta do escritório'); return; }
     setData(d => {

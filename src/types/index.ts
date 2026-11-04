@@ -29,6 +29,7 @@ export interface MetaEscritorio {
   metaClientes: number;
   metaLeads: number;
   metaVisitas: number;
+  metaCotacoes: number;
 }
 
 export type LeadStatus =

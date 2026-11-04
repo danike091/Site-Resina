@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { RadialBarChart, RadialBar, PolarAngleAxis } from 'recharts';
 import {
-  Target, TrendingUp, Package, Users, Eye,
+  Target, TrendingUp, Package, Eye,
   FileText, Star, Edit, Trophy
 } from 'lucide-react';
 import { Meta, MetaEscritorio } from '@/types';
@@ -96,59 +96,12 @@ export default function Metas() {
   const isRepExterno = currentUser?.role === 'representante_externo';
   const userId = currentUser?.id || '';
 
-  // Cliente novo = cliente cadastrado neste mês, pelo vendedor,
-  // sem nenhum pedido registrado ANTES deste mês (pedido inaugural não desqualifica).
-  // clienteNovo=false no lead = cliente antigo migrado para o sistema → não conta.
-  function clientesNovos(responsavelId: string | null, mes: number, ano: number): number {
-    const inicioMes = `${ano}-${String(mes).padStart(2, '0')}-01`;
-    const fimMes = mes === 12
-      ? `${ano + 1}-01-01`
-      : `${ano}-${String(mes + 1).padStart(2, '0')}-01`;
-
-    // Clientes cadastrados neste mês pelo vendedor
-    const clientesDoMes = data.clientes.filter(c => {
-      const dataCriacao = c.criadoEm?.split('T')[0] || '';
-      const dentroDoMes = dataCriacao >= inicioMes && dataCriacao < fimMes;
-      if (!dentroDoMes) return false;
-      if (responsavelId !== null && c.responsavelId !== responsavelId) return false;
-      return true;
-    });
-
-    return clientesDoMes.filter(c => {
-      const empresa = c.empresa?.toLowerCase().trim();
-
-      // Exclui se possui pedido registrado ANTES do início deste mês
-      // (pedidos feitos no próprio mês do cadastro são permitidos — são o pedido inaugural)
-      const temPedidoAnterior = data.vendas.some(v => {
-        const dataVenda = v.dataEmissao?.split('T')[0] || '';
-        const ehMesmaEmpresa =
-          (c.id && v.clienteId === c.id) ||
-          (empresa && v.clienteNome?.toLowerCase().trim() === empresa);
-        return ehMesmaEmpresa && dataVenda < inicioMes;
-      });
-      if (temPedidoAnterior) return false;
-
-      // Exclui se existe lead com clienteNovo=false (cliente antigo migrado)
-      const lead = data.leads.find(l => l.empresa?.toLowerCase().trim() === empresa);
-      if (lead && lead.clienteNovo === false) return false;
-
-      return true;
-    }).length;
-  }
-
   const myMeta = data.metas.find(m => m.userId === userId && m.month === MONTH && m.year === YEAR);
   const myVendasReais = getTotalVendidoReais(userId, MONTH, YEAR);
   const myVendasKg = getTotalVendidoKg(userId, MONTH, YEAR);
-  const myLeads = data.leads.filter(l => {
-    if (l.responsavelId !== userId) return false;
-    if (!l.qualificado) return false;
-    if (!l.atualizadoEm) return false;
-    const p = l.atualizadoEm.split('T')[0].split('-').map(Number);
-    return p[1] === MONTH && p[0] === YEAR;
-  }).length;
-  const myClientes = clientesNovos(userId, MONTH, YEAR);
   const myVisitas = data.visitas.filter(v => v.responsavelId === userId && v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length;
-  const myCotacoes = data.leads.filter(l => l.responsavelId === userId && l.status === 'informacoes_registradas').length;
+  // Cotações puxadas da área de cada cliente: clientes com negociação em aberto.
+  const myCotacoes = data.clientes.filter(c => c.responsavelId === userId && c.negociacaoAberta).length;
 
   // Escritório
   const metaEsc = data.metaEscritorio.find(m => m.month === MONTH && m.year === YEAR);
@@ -176,12 +129,12 @@ export default function Metas() {
   const openEditMeta = (uid: string) => {
     setSelectedUserId(uid);
     const m = data.metas.find(x => x.userId === uid && x.month === MONTH && x.year === YEAR);
-    setFormMeta(m || { userId: uid, month: MONTH, year: YEAR, metaReais: 0, metaKg: 0, metaClientes: 1, metaLeads: 5, metaVisitas: 3, metaCotacoes: 8 });
+    setFormMeta(m || { userId: uid, month: MONTH, year: YEAR, metaReais: 0, metaKg: 0, metaClientes: 0, metaLeads: 0, metaVisitas: 3, metaCotacoes: 8 });
     setEditMetaOpen(true);
   };
 
   const openEditEscritorio = () => {
-    setFormEscritorio(metaEsc || { month: MONTH, year: YEAR, metaReais: 0, metaKg: 0, metaClientes: 4, metaLeads: 20, metaVisitas: 12 });
+    setFormEscritorio(metaEsc || { month: MONTH, year: YEAR, metaReais: 0, metaKg: 0, metaClientes: 0, metaLeads: 0, metaVisitas: 12, metaCotacoes: 30 });
     setEditEscritorioOpen(true);
   };
 
@@ -231,10 +184,8 @@ export default function Metas() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             <MetricCard label="Faturamento" atual={myVendasReais} meta={myMeta.metaReais} icon={<TrendingUp className="w-4 h-4" />} format="currency" color="bg-primary" />
             <MetricCard label="Volume (KG)" atual={myVendasKg} meta={myMeta.metaKg} icon={<Package className="w-4 h-4" />} format="kg" color="bg-chart-2" />
-            <MetricCard label="Novos Leads Qualificados" atual={myLeads} meta={myMeta.metaLeads} icon={<Users className="w-4 h-4" />} color="bg-chart-3" />
-            <MetricCard label="Novos Clientes" atual={myClientes} meta={myMeta.metaClientes} icon={<Star className="w-4 h-4" />} color="bg-chart-4" />
             <MetricCard label="Visitas" atual={myVisitas} meta={myMeta.metaVisitas} icon={<Eye className="w-4 h-4" />} color="bg-primary" />
-            <MetricCard label="Cotações" atual={myCotacoes} meta={myMeta.metaCotacoes} icon={<FileText className="w-4 h-4" />} color="bg-chart-2" />
+            <MetricCard label="Cotações" atual={myCotacoes} meta={myMeta.metaCotacoes} icon={<FileText className="w-4 h-4" />} color="bg-chart-3" />
           </div>
         ) : (
           <Card>
@@ -251,21 +202,15 @@ export default function Metas() {
 
       {/* Meta do Escritório — gráfico moderno */}
       {!isRepExterno && metaEsc && (() => {
-        const clientesTotal = clientesNovos(null, MONTH, YEAR);
-        const leadsTotal = data.leads.filter(l => {
-          if (!l.qualificado) return false;
-          if (!l.atualizadoEm) return false;
-          const p = l.atualizadoEm.split('T')[0].split('-').map(Number);
-          return p[1] === MONTH && p[0] === YEAR;
-        }).length;
         const visitasTotal = data.visitas.filter(v => v.realizada && v.data?.split('-')[1] && Number(v.data.split('-')[1]) === MONTH && Number(v.data.split('-')[0]) === YEAR).length;
+        // Cotações puxadas da área de cada cliente: total de clientes com negociação em aberto.
+        const cotacoesTotal = data.clientes.filter(c => c.negociacaoAberta).length;
 
         const escMetricas = [
           { key: 'reais', label: 'Faturamento', atual: totalReais, meta: metaEsc.metaReais, fmt: (v: number) => formatCurrency(v), color: 'var(--chart-1)', icon: TrendingUp },
           { key: 'kg', label: 'Volume (KG)', atual: totalKg, meta: metaEsc.metaKg, fmt: (v: number) => formatKg(v), color: 'var(--chart-2)', icon: Package },
-          { key: 'clientes', label: 'Novos Clientes', atual: clientesTotal, meta: metaEsc.metaClientes, fmt: (v: number) => v.toLocaleString('pt-BR'), color: 'var(--chart-3)', icon: Users },
-          { key: 'leads', label: 'Leads Qualificados', atual: leadsTotal, meta: metaEsc.metaLeads, fmt: (v: number) => v.toLocaleString('pt-BR'), color: 'var(--chart-4)', icon: Star },
           { key: 'visitas', label: 'Visitas', atual: visitasTotal, meta: metaEsc.metaVisitas, fmt: (v: number) => v.toLocaleString('pt-BR'), color: 'var(--chart-5)', icon: Eye },
+          { key: 'cotacoes', label: 'Cotações', atual: cotacoesTotal, meta: metaEsc.metaCotacoes, fmt: (v: number) => v.toLocaleString('pt-BR'), color: 'var(--chart-3)', icon: FileText },
         ];
 
         // Progresso geral médio (média das %, clamp 0-100) para o anel central
@@ -284,9 +229,8 @@ export default function Metas() {
         const chartConfig = {
           reais: { label: 'Faturamento' },
           kg: { label: 'Volume (KG)' },
-          clientes: { label: 'Novos Clientes' },
-          leads: { label: 'Leads Qualificados' },
           visitas: { label: 'Visitas' },
+          cotacoes: { label: 'Cotações' },
         } satisfies import('@/components/ui/chart').ChartConfig;
 
         return (
@@ -469,8 +413,6 @@ export default function Metas() {
             {[
               { key: 'metaReais', label: 'Meta R$' },
               { key: 'metaKg', label: 'Meta KG' },
-              { key: 'metaClientes', label: 'Meta Clientes' },
-              { key: 'metaLeads', label: 'Meta Leads' },
               { key: 'metaVisitas', label: 'Meta Visitas' },
               { key: 'metaCotacoes', label: 'Meta Cotações' },
             ].map(f => (
@@ -501,9 +443,8 @@ export default function Metas() {
             {[
               { key: 'metaReais', label: 'Meta Total R$' },
               { key: 'metaKg', label: 'Meta Total KG' },
-              { key: 'metaClientes', label: 'Meta Novos Clientes' },
-              { key: 'metaLeads', label: 'Meta Total Leads' },
               { key: 'metaVisitas', label: 'Meta Total Visitas' },
+              { key: 'metaCotacoes', label: 'Meta Cotações' },
             ].map(f => (
               <div key={f.key} className="space-y-1">
                 <Label className="text-xs">{f.label}</Label>
