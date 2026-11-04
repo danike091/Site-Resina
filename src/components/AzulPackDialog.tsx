@@ -172,7 +172,6 @@ export function AzulPackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   };
 
   const renderSolicitacao = (s: Solicitacao) => {
-    const isMine = !!currentUser && s.vendedor_id === currentUser.id;
     return (
       <Card key={s.id} className={cn(
         "border",
