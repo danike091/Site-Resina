@@ -244,11 +244,17 @@ async function reconstruirDeRelatorioMensal(
 }
 
 /**
- * Ponto de entrada inteligente para obter o relatório individual de um mês:
- *  - Mês atual: sempre recalcula com os dados ao vivo (vendas existem).
- *  - Mês passado: prefere o snapshot salvo em `relatorios_pessoais`; se não
- *    houver, reconstrói a partir do relatório mensal agregado; como último
- *    recurso recalcula (vendas vazias, mas remuneração + prospecção presentes).
+ * Ponto de entrada inteligente para obter o relatório individual de um mês.
+ *
+ * Como as vendas NÃO são mais apagadas no reset mensal, o histórico completo
+ * de todos os meses continua disponível em `vendas`. Por isso SEMPRE
+ * recalculamos o relatório ao vivo — assim o resultado inclui TODAS as vendas
+ * do mês (dias 1 a 31, inclusive as dos dias 29-31 que antes ficavam de fora
+ * quando o snapshot era congelado no dia 28).
+ *
+ * O snapshot salvo em `relatorios_pessoais` e o relatório mensal agregado
+ * passam a ser usados apenas como fallback (quando não há vendas no mês e
+ * ainda assim existem dados de remuneração/prospecção registrados).
  */
 export async function obterRelatorioPessoal(
   userId: string,
@@ -262,13 +268,14 @@ export async function obterRelatorioPessoal(
   leads: Lead[],
 ): Promise<RelatorioPessoalPayload> {
   const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
-  const agora = new Date();
-  const ehMesAtual = mes === agora.getMonth() + 1 && ano === agora.getFullYear();
-  if (ehMesAtual) {
-    return montarRelatorioPessoal(userId, nome, username, mes, ano, vendas, clientes, visitas, leads);
+
+  // 1. Sempre recalcula ao vivo a partir das vendas reais do mês.
+  const aoVivo = await montarRelatorioPessoal(userId, nome, username, mes, ano, vendas, clientes, visitas, leads);
+  if (aoVivo.numVendas > 0 || aoVivo.totalKg > 0 || aoVivo.totalReais > 0) {
+    return aoVivo;
   }
 
-  // Mês passado — tenta o snapshot pessoal (dados completos, inclusive empresas)
+  // 2. Sem vendas no mês — tenta o snapshot pessoal (remuneração + prospecção)
   const { data: snap } = await supabase
     .from('relatorios_pessoais')
     .select('payload')
@@ -277,12 +284,12 @@ export async function obterRelatorioPessoal(
     .maybeSingle();
   if (snap?.payload) return snap.payload as RelatorioPessoalPayload;
 
-  // Sem snapshot — reconstrói do relatório mensal agregado
+  // 3. Sem snapshot — reconstrói do relatório mensal agregado
   const reconstruido = await reconstruirDeRelatorioMensal(userId, nome, username, mes, ano);
   if (reconstruido) return reconstruido;
 
-  // Último recurso: recalcula (remuneração + prospecção estarão corretos)
-  return montarRelatorioPessoal(userId, nome, username, mes, ano, vendas, clientes, visitas, leads);
+  // 4. Último recurso: devolve o cálculo ao vivo (mesmo sem vendas)
+  return aoVivo;
 }
 
 function formatCurrency(v: number) {

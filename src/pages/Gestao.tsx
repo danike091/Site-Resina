@@ -20,7 +20,8 @@ import {
   PiggyBank, AlertCircle, CheckCircle2, XCircle, CalendarDays,
   RefreshCw, CircleDollarSign, ExternalLink,
   Receipt, Filter, FileDown,
-  Upload, FileSpreadsheet, Download, Paperclip
+  Upload, FileSpreadsheet, Download, Paperclip,
+  Loader2
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
@@ -3057,6 +3058,7 @@ export default function Gestao() {
   const [relatoriosGeraisDesbloqueado, setRelatoriosGeraisDesbloqueado] = useState(false);
   const [relatoriosPessoaisDesbloqueado, setRelatoriosPessoaisDesbloqueado] = useState(false);
   const [relatoriosView, setRelatoriosView] = useState<'menu' | 'gerais' | 'pessoais'>('menu');
+  const [regenerandoRel, setRegenerandoRel] = useState<string | null>(null);
   const [mesesPublicados, setMesesPublicados] = useState<MesPublicado[]>([]);
   const [mesFinanceiroAberto, setMesFinanceiroAberto] = useState<MesPublicado | null>(null);
   const [financeiroAbaModo, setFinanceiroAbaModo] = useState<'historico' | 'atual'>('historico');
@@ -3517,10 +3519,11 @@ export default function Gestao() {
                     size="sm"
                     variant="outline"
                     onClick={() => gerarRelatorio(MONTH, YEAR)}
-                    disabled={(data.relatorios || []).some(r => r.mes === MONTH && r.ano === YEAR)}
                   >
                     <FileText className="w-4 h-4 mr-1.5" />
-                    Gerar Relatório do Mês Atual
+                    {(data.relatorios || []).some(r => r.mes === MONTH && r.ano === YEAR)
+                      ? 'Atualizar Relatório do Mês Atual'
+                      : 'Gerar Relatório do Mês Atual'}
                   </Button>
                 </div>
 
@@ -3564,6 +3567,25 @@ export default function Gestao() {
                                 <p className="text-sm font-bold text-foreground">{formatCurrency(rel.faturamentoTotal)}</p>
                                 <p className="text-xs text-muted-foreground">{formatKg(rel.kgTotal)}</p>
                               </div>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 px-2 gap-1.5 text-muted-foreground"
+                                disabled={regenerandoRel === `${rel.mes}-${rel.ano}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const chave = `${rel.mes}-${rel.ano}`;
+                                  setRegenerandoRel(chave);
+                                  gerarRelatorio(rel.mes, rel.ano)
+                                    .finally(() => setRegenerandoRel(null));
+                                }}
+                                title="Recalcular este relatório com todas as vendas do mês (dias 1 a 31)"
+                              >
+                                {regenerandoRel === `${rel.mes}-${rel.ano}`
+                                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  : <RefreshCw className="w-3.5 h-3.5" />}
+                                <span className="hidden md:inline">Regerar</span>
+                              </Button>
                               <ChevronRight className="w-4 h-4 text-muted-foreground" />
                             </div>
                           </div>

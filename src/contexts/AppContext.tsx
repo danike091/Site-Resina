@@ -423,12 +423,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       console.log(`[Reset Mensal] Iniciando reset de ${mesAlvo}/${anoAlvo}...`);
 
-      // 0. Gerar relatório do mês alvo ANTES de limpar, se ainda não existir
-      const jaTemRelatorio = data.relatorios.find(r => r.mes === mesAlvo && r.ano === anoAlvo);
-      if (!jaTemRelatorio) {
-        await gerarRelatorio(mesAlvo, anoAlvo);
-        console.log(`[Reset Mensal] Relatório de ${mesAlvo}/${anoAlvo} gerado automaticamente.`);
-      }
+      // 0. Gerar relatório DEFINITIVO do mês alvo. Regenera sempre (sobrescreve
+      //    o preview do dia 28) para incluir TODAS as vendas do mês, inclusive
+      //    as registradas nos dias 29 a 31. As vendas não são apagadas, então
+      //    o recálculo aqui é completo e correto.
+      await gerarRelatorio(mesAlvo, anoAlvo);
+      console.log(`[Reset Mensal] Relatório definitivo de ${mesAlvo}/${anoAlvo} gerado.`);
 
       // 0.5. Enviar relatórios individuais do mês alvo ANTES de limpar os dados
       // (cada vendedor receberá o snapshot do seu desempenho do mês que está fechando)
@@ -497,15 +497,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const mesBR  = brasiliaDate.getMonth() + 1;
       const anoBR  = brasiliaDate.getFullYear();
 
-      // ── Relatório antecipado do dia 28 ───────────────────────────────────
-      // No dia 28 gera o relatório do mês corrente (preview) caso ainda não exista
+      // ── Preview do mês corrente (a partir do dia 28) ───────────────────────
+      // Regenera o relatório do mês corrente enquanto o mês ainda está aberto,
+      // para que o preview acompanhe as vendas registradas nos dias 28 a 31
+      // (antes o preview ficava congelado no dia 28 e ignorava esses dias).
       if (diaBR >= 28) {
-        const jaTemRelMesAtual = data.relatorios.find(r => r.mes === mesBR && r.ano === anoBR);
-        if (!jaTemRelMesAtual) {
-          console.log(`[Relatório D28] Gerando relatório antecipado de ${mesBR}/${anoBR}...`);
-          await gerarRelatorio(mesBR, anoBR);
-        }
-        // Envia automaticamente os relatórios individuais do mês corrente (preview)
+        console.log(`[Relatório D28+] Atualizando preview de ${mesBR}/${anoBR}...`);
+        await gerarRelatorio(mesBR, anoBR);
+        // Atualiza também os relatórios individuais do mês corrente (preview)
         await enviarRelatoriosIndividuais(mesBR, anoBR);
       }
 
@@ -1082,23 +1081,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ─── Relatórios ───────────────────────────────────────────────────────────
 
   // Envia automaticamente os relatórios individuais de todos os vendedores para o
-  // mês/ano informados. É idempotente: só gera para quem ainda não recebeu.
-  // Usado no fim do mês (preview dia 28) e na virada do mês (relatório final).
+  // mês/ano informados, SOBSCREVENDO versões anteriores. Usado no fim do mês
+  // (preview dia 28+, que precisa acompanhar as vendas dos dias 28-31) e na
+  // virada do mês (relatório final, com TODAS as vendas do mês). Antes o
+  // snapshot era gerado só no dia 28 e congelava, ignorando vendas dos dias
+  // 29-31; agora ele é sempre regravado com os dados mais recentes.
   const enviarRelatoriosIndividuais = async (mes: number, ano: number): Promise<void> => {
     const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
     const vendedores = data.users.filter(u => u.role === 'vendedor' || u.role === 'gestor');
     if (vendedores.length === 0) return;
 
-    // Quais já têm relatório enviado para esse mês?
-    const { data: existentes } = await supabase
-      .from('relatorios_pessoais')
-      .select('user_id')
-      .eq('mes_chave', mesChave);
-    const jaTem = new Set((existentes || []).map((r: { user_id: string }) => r.user_id));
-
     let enviados = 0;
     for (const v of vendedores) {
-      if (jaTem.has(v.id)) continue;
       try {
         const payload = await montarRelatorioPessoal(
           v.id, v.name, v.username, mes, ano,
@@ -1120,14 +1114,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
     if (enviados > 0) {
-      console.log(`[Relatórios Individuais Auto] ${enviados} relatório(s) enviado(s) para ${mesChave}.`);
+      console.log(`[Relatórios Individuais Auto] ${enviados} relatório(s) atualizado(s) para ${mesChave}.`);
     }
   };
 
   const gerarRelatorio = async (mes: number, ano: number) => {
-    const jaExiste = data.relatorios.find(r => r.mes === mes && r.ano === ano);
-    if (jaExiste) return;
-
+    // Sempre recalcula a partir das vendas reais do mês (que não são apagadas
+    // no reset mensal), sobrescrevendo qualquer versão anterior. Isso garante
+    // que o relatório inclua TODAS as vendas do mês (dias 1 a 31), corrigindo
+    // o problema em que o preview gerado no dia 28 ignorava as vendas
+    // registradas nos dias 29, 30 e 31.
     const vendasMes = data.vendas.filter(v => isDoMes(v.dataEmissao, mes, ano));
     const faturamentoTotal = vendasMes.reduce((s, v) => s + v.valorTotal, 0);
     const kgTotal = vendasMes.reduce((s, v) => s + v.totalKg, 0);
@@ -1287,16 +1283,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     const gastosVendedores = Object.values(gastosMap).sort((a, b) => b.totalGastos - a.totalGastos);
 
-    const { data: row, error } = await supabase.from('relatorios').insert({
-      mes, ano, faturamento_total: faturamentoTotal, kg_total: kgTotal,
+    const { data: row, error } = await supabase.from('relatorios').upsert({
+      mes, ano,
+      gerado_em: new Date().toISOString(),
+      faturamento_total: faturamentoTotal, kg_total: kgTotal,
       vendedores, top_clientes: topClientes,
       pipeline, conversao, metas,
       metas_por_vendedor: metasPorVendedor.length > 0 ? metasPorVendedor : null,
       gastos_vendedores: gastosVendedores.length > 0 ? gastosVendedores : null,
-    }).select().single();
+    }, { onConflict: 'mes,ano' }).select().single();
 
     if (error) { toast.error('Erro ao gerar relatório'); return; }
-    setData(d => ({ ...d, relatorios: [dbRelatorioToApp(row as Record<string, unknown>), ...d.relatorios] }));
+    setData(d => {
+      const sem = d.relatorios.filter(r => !(r.mes === mes && r.ano === ano));
+      return { ...d, relatorios: [dbRelatorioToApp(row as Record<string, unknown>), ...sem] };
+    });
     toast.success('Relatório gerado com sucesso!');
   };
 
