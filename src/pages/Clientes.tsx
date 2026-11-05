@@ -117,6 +117,9 @@ export default function Clientes() {
   const [filterEstado, setFilterEstado] = useState('');
   const [filterMaterial, setFilterMaterial] = useState<Material | ''>('');
   const [filterStatus, setFilterStatus] = useState('');
+  // Botão "Negociações em aberto" — quando ativo, coloca os clientes com
+  // negociação em andamento no topo da lista (logo após os fixados).
+  const [ordenarNegAberta, setOrdenarNegAberta] = useState(false);
   // Gestor começa já com o filtro no próprio nome (e não em "Todos").
   const [filtroVendedorId, setFiltroVendedorId] = useState(
     currentUser?.role === 'gestor' ? currentUser.id : ''
@@ -277,11 +280,18 @@ export default function Clientes() {
   };
 
   // Ordena colocando os cards fixados (ativos) primeiro e, logo depois,
-  // os clientes com venda registrada no mês atual.
+  // os clientes com venda registrada no mês atual. Quando o botão
+  // "Negociações em aberto" está ativo, os clientes com negociação em
+  // andamento aparecem logo após os fixados (antes dos demais).
   const myClientesOrdenados = [...myClientes].sort((a, b) => {
-    const pa = fixadoAte(a.id) ? 2 : 0;
-    const pb = fixadoAte(b.id) ? 2 : 0;
+    const pa = fixadoAte(a.id) ? 3 : 0;
+    const pb = fixadoAte(b.id) ? 3 : 0;
     if (pa !== pb) return pb - pa;
+    if (ordenarNegAberta) {
+      const na = a.negociacaoAberta ? 2 : 0;
+      const nb = b.negociacaoAberta ? 2 : 0;
+      if (na !== nb) return nb - na;
+    }
     const va = vendasNoMes(a.empresa) ? 1 : 0;
     const vb = vendasNoMes(b.empresa) ? 1 : 0;
     return vb - va;
@@ -845,6 +855,22 @@ export default function Clientes() {
             <SelectItem value="em_risco">Em risco</SelectItem>
           </SelectContent>
         </Select>
+        <Button
+          type="button"
+          variant={ordenarNegAberta ? 'default' : 'outline'}
+          onClick={() => setOrdenarNegAberta(v => !v)}
+          className="gap-1.5"
+          title="Trazer os clientes com negociação em andamento para o topo"
+        >
+          <Handshake className="w-4 h-4" />
+          Negociações em aberto
+          <span className={cn(
+            "ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full",
+            ordenarNegAberta ? "bg-primary-foreground/20" : "bg-muted text-muted-foreground"
+          )}>
+            {myClientes.filter(c => !!c.negociacaoAberta).length}
+          </span>
+        </Button>
       </div>
 
       {/* Cards de clientes */}
