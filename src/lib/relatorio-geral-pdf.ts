@@ -20,6 +20,19 @@ export interface ClienteVendidoLinha {
   valor: number;
 }
 
+// Linha de uma negociação registrada (aprovada ou perdida) no mês.
+// Usada tanto no relatório geral (por vendedor) quanto no pessoal.
+export interface NegociacaoLinhaRelatorio {
+  id: string;
+  empresa: string;
+  data: string;          // YYYY-MM-DD
+  status: 'aprovada' | 'perdida';
+  material: string;
+  quantidade: number;
+  valor: number;         // total (qtd x preço)
+  motivo: string;
+}
+
 // Bloco consolidado de um vendedor no relatório geral
 export interface BlocoVendedorRelatorio {
   userId: string;
@@ -34,6 +47,9 @@ export interface BlocoVendedorRelatorio {
   comissao: number;        // comissão
   remuneracaoTotal: number; // fixo + comissão
   clientes: ClienteVendidoLinha[];
+  // Todas as negociações registradas (aprovadas + perdidas) deste vendedor
+  // no mês — cada uma com data, material, quantidade, valor e status.
+  negociacoes: NegociacaoLinhaRelatorio[];
 }
 
 export interface RelatorioGeralPDFPayload {
@@ -208,6 +224,72 @@ export function exportarRelatorioGeralPDF(p: RelatorioGeralPDFPayload) {
         doc.text(formatKg(c.kg), pageW - margin - 40, y, { align: 'right' });
         doc.text(formatCurrency(c.valor), pageW - margin, y, { align: 'right' });
         y += 6;
+      });
+    }
+    y += 7;
+
+    // Tabela de negociações registradas (aprovadas + perdidas) no mês
+    novaPaginaSePreciso(22);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(30);
+    doc.text('Negociações registradas no mês', margin, y);
+    y += 5;
+
+    // cabeçalho da tabela
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(120);
+    doc.text('Data', margin, y);
+    doc.text('Empresa', 40, y);
+    doc.text('Material', 92, y);
+    doc.text('Qtd.', pageW - margin - 78, y, { align: 'right' });
+    doc.text('Valor', pageW - margin - 40, y, { align: 'right' });
+    doc.text('Status', pageW - margin, y, { align: 'right' });
+    y += 2;
+    doc.setDrawColor(220);
+    doc.line(margin, y, pageW - margin, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(0);
+
+    if (v.negociacoes.length === 0) {
+      doc.setFontSize(9);
+      doc.setTextColor(150);
+      doc.text('Nenhuma negociação registrada no período.', margin, y);
+      y += 6;
+    } else {
+      v.negociacoes.forEach(n => {
+        novaPaginaSePreciso(8);
+        doc.setFontSize(9);
+        const dataFmt = n.data ? new Date(n.data + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
+        doc.setTextColor(0);
+        doc.text(dataFmt, margin, y);
+        const empTrunc = doc.splitTextToSize(n.empresa || '—', 50)[0];
+        doc.text(empTrunc, 40, y);
+        const matTrunc = doc.splitTextToSize(n.material || '—', 55)[0];
+        doc.text(matTrunc, 92, y);
+        doc.text(formatKg(n.quantidade), pageW - margin - 78, y, { align: 'right' });
+        doc.text(n.valor > 0 ? formatCurrency(n.valor) : '—', pageW - margin - 40, y, { align: 'right' });
+        if (n.status === 'aprovada') {
+          doc.setTextColor(22, 163, 74);
+          doc.text('Aprov.', pageW - margin, y, { align: 'right' });
+        } else {
+          doc.setTextColor(220, 38, 38);
+          doc.text('Perdida', pageW - margin, y, { align: 'right' });
+        }
+        doc.setTextColor(0);
+        y += 6;
+        if (n.status === 'perdida' && n.motivo) {
+          novaPaginaSePreciso(6);
+          doc.setFontSize(8);
+          doc.setTextColor(150);
+          const motivoTrunc = doc.splitTextToSize(`Motivo: ${n.motivo}`, pageW - margin - 92);
+          doc.text(motivoTrunc[0] || '', 92, y);
+          doc.setFontSize(9);
+          doc.setTextColor(0);
+          y += 5;
+        }
       });
     }
     y += 7;

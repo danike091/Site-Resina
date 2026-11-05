@@ -70,7 +70,7 @@ export default function RelatoriosIndividuais() {
     try {
       const payload = await obterRelatorioPessoal(
         userId, nome, username, mesSel, anoSel,
-        data.vendas, data.clientes, data.visitas, data.leads,
+        data.vendas, data.clientes, data.visitas, data.leads, data.negociacoesHist,
       );
       setPreview(payload);
     } catch (err) {
@@ -86,7 +86,7 @@ export default function RelatoriosIndividuais() {
     try {
       const payload = await obterRelatorioPessoal(
         userId, nome, username, mesSel, anoSel,
-        data.vendas, data.clientes, data.visitas, data.leads,
+        data.vendas, data.clientes, data.visitas, data.leads, data.negociacoesHist,
       );
       const { error } = await supabase.from('relatorios_pessoais').upsert({
         user_id: userId,
@@ -118,7 +118,7 @@ export default function RelatoriosIndividuais() {
         try {
           const payload = await obterRelatorioPessoal(
             v.id, v.name, v.username, mesSel, anoSel,
-            data.vendas, data.clientes, data.visitas, data.leads,
+            data.vendas, data.clientes, data.visitas, data.leads, data.negociacoesHist,
           );
           const { error } = await supabase.from('relatorios_pessoais').upsert({
             user_id: v.id,

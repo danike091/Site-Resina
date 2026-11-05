@@ -1,4 +1,4 @@
-import { Building2, Package, DollarSign, UserPlus, MapPin, Target, ArrowRight, FileDown, Wallet } from 'lucide-react';
+import { Building2, Package, DollarSign, UserPlus, MapPin, Target, ArrowRight, FileDown, Wallet, Handshake, CheckCircle2, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { RelatorioPessoalPayload } from '@/lib/relatorio-pessoal';
@@ -158,6 +158,80 @@ export function RelatorioPessoalView({ p }: { p: RelatorioPessoalPayload }) {
                     <td className="px-4 py-2.5 text-right font-bold text-primary">{formatCurrency(p.totalReais)}</td>
                   </tr>
                 </tfoot>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Negociações registradas no mês (aprovadas + perdidas) — só do vendedor */}
+      <Card>
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <Handshake className="w-4 h-4 text-amber-500" /> Negociações registradas no mês
+            </CardTitle>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {(p.negociacoes || []).filter(n => n.status === 'aprovada').length} aprovada{(p.negociacoes || []).filter(n => n.status === 'aprovada').length === 1 ? '' : 's'}
+              </span>
+              <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400">
+                <XCircle className="w-3.5 h-3.5" />
+                {(p.negociacoes || []).filter(n => n.status === 'perdida').length} perdida{(p.negociacoes || []).filter(n => n.status === 'perdida').length === 1 ? '' : 's'}
+              </span>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {(!p.negociacoes || p.negociacoes.length === 0) ? (
+            <p className="text-sm text-muted-foreground text-center py-6">Nenhuma negociação registrada no período.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-muted/40">
+                    <th className="text-left px-4 py-2 text-xs font-semibold text-muted-foreground uppercase">Data</th>
+                    <th className="text-left px-4 py-2 text-xs font-semibold text-muted-foreground uppercase">Empresa</th>
+                    <th className="text-left px-4 py-2 text-xs font-semibold text-muted-foreground uppercase">Material</th>
+                    <th className="text-right px-4 py-2 text-xs font-semibold text-muted-foreground uppercase">Qtd.</th>
+                    <th className="text-right px-4 py-2 text-xs font-semibold text-muted-foreground uppercase">Valor</th>
+                    <th className="text-center px-4 py-2 text-xs font-semibold text-muted-foreground uppercase">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {(p.negociacoes || []).map(n => (
+                    <tr key={n.id} className="hover:bg-muted/20 align-top">
+                      <td className="px-4 py-2.5 text-muted-foreground whitespace-nowrap">
+                        {n.data ? new Date(n.data + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-foreground">
+                        <span className="truncate max-w-[160px] inline-block align-bottom">{n.empresa}</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-muted-foreground">
+                        <span className="truncate max-w-[140px] inline-block align-bottom">{n.material}</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-muted-foreground whitespace-nowrap">{formatKg(n.quantidade)}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-foreground whitespace-nowrap">
+                        {n.valor > 0 ? formatCurrency(n.valor) : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 text-center">
+                        {n.status === 'aprovada' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/15 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="w-3 h-3" /> Aprovada
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 dark:text-red-300 bg-red-500/15 px-2 py-0.5 rounded-full">
+                            <XCircle className="w-3 h-3" /> Perdida
+                          </span>
+                        )}
+                        {n.status === 'perdida' && n.motivo && (
+                          <p className="text-[11px] text-muted-foreground mt-1 max-w-[200px]">{n.motivo}</p>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
               </table>
             </div>
           )}

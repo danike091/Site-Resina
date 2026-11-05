@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { jsPDF } from 'jspdf';
-import type { Venda, Cliente, Visita, Lead } from '@/types';
+import type { Venda, Cliente, Visita, Lead, NegociacaoHist } from '@/types';
+import type { NegociacaoLinhaRelatorio } from '@/lib/relatorio-geral-pdf';
 
 export interface ClienteRelatorio {
   nome: string;
@@ -39,6 +40,10 @@ export interface RelatorioPessoalPayload {
   prospeccaoRegistradas: number;   // empresas adicionadas ao quadro no mês
   prospeccaoResultados: number;    // empresas que importou resultado no mês
   progrediuParaLead: number;       // empresas progredidas para lead no mês
+
+  // Negociações registradas (aprovadas + perdidas) deste vendedor no mês.
+  // No relatório pessoal entram SÓ as do próprio vendedor.
+  negociacoes: NegociacaoLinhaRelatorio[];
 }
 
 const MESES = [
@@ -56,6 +61,30 @@ function mesAnoDeData(dataStr: string): { mes: number; ano: number } {
 function doMes(dataStr: string, mes: number, ano: number): boolean {
   const { mes: m, ano: a } = mesAnoDeData(dataStr);
   return m === mes && a === ano;
+}
+
+// Monta a lista de negociações registradas (aprovadas + perdidas) de um
+// vendedor no mês, no formato de linha de relatório. Filtra por vendedorId —
+// no relatório pessoal isso significa SÓ as do próprio vendedor.
+function linhasNegociacoesDoVendedor(
+  negociacoes: NegociacaoHist[],
+  userId: string,
+  mes: number,
+  ano: number,
+): NegociacaoLinhaRelatorio[] {
+  return negociacoes
+    .filter(n => n.vendedorId === userId && doMes(n.data, mes, ano))
+    .map(n => ({
+      id: n.id,
+      empresa: n.empresa || '—',
+      data: n.data,
+      status: n.status,
+      material: n.material || '—',
+      quantidade: Number(n.quantidade) || 0,
+      valor: Number(n.preco) || 0,
+      motivo: n.motivo || '',
+    }))
+    .sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
 }
 
 /**
@@ -128,6 +157,7 @@ export async function montarRelatorioPessoal(
   clientes: Cliente[],
   visitas: Visita[],
   _leads: Lead[],
+  negociacoesHist: NegociacaoHist[] = [],
 ): Promise<RelatorioPessoalPayload> {
   const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
 
@@ -157,6 +187,9 @@ export async function montarRelatorioPessoal(
   // 4–7. Financeiro + Prospecção (helper compartilhado)
   const fin = await buscarFinanceiroEProspeccao(userId, mes, ano);
 
+  // 8. Negociações registradas (aprovadas + perdidas) — só as do próprio vendedor.
+  const negociacoes = linhasNegociacoesDoVendedor(negociacoesHist, userId, mes, ano);
+
   return {
     userId,
     nome,
@@ -173,6 +206,7 @@ export async function montarRelatorioPessoal(
     numEmpresasVendidas: clientesVendidos.length,
     novosClientes,
     visitasFeitas,
+    negociacoes,
     ...fin,
   };
 }
@@ -192,6 +226,7 @@ async function reconstruirDeRelatorioMensal(
   username: string,
   mes: number,
   ano: number,
+  negociacoesHist: NegociacaoHist[] = [],
 ): Promise<RelatorioPessoalPayload | null> {
   const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
   const { data: relRow } = await supabase
@@ -222,6 +257,7 @@ async function reconstruirDeRelatorioMensal(
     }));
 
   const fin = await buscarFinanceiroEProspeccao(userId, mes, ano);
+  const negociacoes = linhasNegociacoesDoVendedor(negociacoesHist, userId, mes, ano);
 
   return {
     userId,
@@ -239,6 +275,7 @@ async function reconstruirDeRelatorioMensal(
     numEmpresasVendidas: clientesDoVend.length,
     novosClientes: Number(vend.clientes) || 0,
     visitasFeitas: Number(vend.visitas) || 0,
+    negociacoes,
     ...fin,
   };
 }
@@ -266,26 +303,36 @@ export async function obterRelatorioPessoal(
   clientes: Cliente[],
   visitas: Visita[],
   leads: Lead[],
+  negociacoesHist: NegociacaoHist[] = [],
 ): Promise<RelatorioPessoalPayload> {
   const mesChave = `${ano}-${String(mes).padStart(2, '0')}`;
 
   // 1. Sempre recalcula ao vivo a partir das vendas reais do mês.
-  const aoVivo = await montarRelatorioPessoal(userId, nome, username, mes, ano, vendas, clientes, visitas, leads);
+  const aoVivo = await montarRelatorioPessoal(userId, nome, username, mes, ano, vendas, clientes, visitas, leads, negociacoesHist);
   if (aoVivo.numVendas > 0 || aoVivo.totalKg > 0 || aoVivo.totalReais > 0) {
     return aoVivo;
   }
 
-  // 2. Sem vendas no mês — tenta o snapshot pessoal (remuneração + prospecção)
+  // 2. Sem vendas no mês — tenta o snapshot pessoal (remuneração + prospecção).
+  // Garante que o snapshot também traga as negociações do vendedor no mês,
+  // mesmo quando o cálculo ao vivo não encontrou vendas.
   const { data: snap } = await supabase
     .from('relatorios_pessoais')
     .select('payload')
     .eq('user_id', userId)
     .eq('mes_chave', mesChave)
     .maybeSingle();
-  if (snap?.payload) return snap.payload as RelatorioPessoalPayload;
+  if (snap?.payload) {
+    const snapPayload = snap.payload as RelatorioPessoalPayload;
+    // Se o snapshot for antigo (sem o campo negociações), complementa em tempo real.
+    if (!snapPayload.negociacoes || snapPayload.negociacoes.length === 0) {
+      snapPayload.negociacoes = linhasNegociacoesDoVendedor(negociacoesHist, userId, mes, ano);
+    }
+    return snapPayload;
+  }
 
   // 3. Sem snapshot — reconstrói do relatório mensal agregado
-  const reconstruido = await reconstruirDeRelatorioMensal(userId, nome, username, mes, ano);
+  const reconstruido = await reconstruirDeRelatorioMensal(userId, nome, username, mes, ano, negociacoesHist);
   if (reconstruido) return reconstruido;
 
   // 4. Último recurso: devolve o cálculo ao vivo (mesmo sem vendas)
@@ -418,6 +465,89 @@ export function exportarRelatorioPessoalPDF(p: RelatorioPessoalPayload) {
       doc.text(formatKg(c.kg), pageW - margin - 38, y, { align: 'right' });
       doc.text(formatCurrency(c.valor), pageW - margin, y, { align: 'right' });
       y += 6;
+    });
+  }
+
+  // ── Negociações registradas no mês (aprovadas + perdidas) ───────────────────
+  // No relatório pessoal entram SÓ as do próprio vendedor.
+  y += 6;
+  if (y > pageH - 24) { doc.addPage(); y = 18; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12);
+  doc.setTextColor(30);
+  doc.text('Negociações registradas no mês', margin, y);
+  y += 6;
+
+  const aprov = (p.negociacoes || []).filter(n => n.status === 'aprovada').length;
+  const perd = (p.negociacoes || []).filter(n => n.status === 'perdida').length;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(120);
+  doc.text(`Aprovadas: `, margin, y);
+  doc.setTextColor(22, 163, 74);
+  doc.text(String(aprov), margin + 28, y);
+  doc.setTextColor(120);
+  doc.text(`Perdidas: `, margin + 50, y);
+  doc.setTextColor(220, 38, 38);
+  doc.text(String(perd), margin + 78, y);
+  doc.setTextColor(0);
+  y += 4;
+
+  // cabeçalho da tabela
+  if (y > pageH - 16) { doc.addPage(); y = 18; }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(120);
+  doc.text('Data', margin, y);
+  doc.text('Empresa', 40, y);
+  doc.text('Material', 92, y);
+  doc.text('Qtd.', pageW - margin - 78, y, { align: 'right' });
+  doc.text('Valor', pageW - margin - 40, y, { align: 'right' });
+  doc.text('Status', pageW - margin, y, { align: 'right' });
+  y += 2;
+  doc.setDrawColor(220);
+  doc.line(margin, y, pageW - margin, y);
+  y += 5;
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(0);
+
+  if ((p.negociacoes || []).length === 0) {
+    doc.setFontSize(9);
+    doc.setTextColor(150);
+    doc.text('Nenhuma negociação registrada no período.', margin, y);
+    y += 6;
+  } else {
+    (p.negociacoes || []).forEach(n => {
+      if (y > pageH - 14) { doc.addPage(); y = 18; }
+      doc.setFontSize(9);
+      const dataFmt = n.data ? new Date(n.data + 'T12:00:00').toLocaleDateString('pt-BR') : '—';
+      doc.setTextColor(0);
+      doc.text(dataFmt, margin, y);
+      const empTrunc = doc.splitTextToSize(n.empresa || '—', 50)[0];
+      doc.text(empTrunc, 40, y);
+      const matTrunc = doc.splitTextToSize(n.material || '—', 55)[0];
+      doc.text(matTrunc, 92, y);
+      doc.text(formatKg(n.quantidade), pageW - margin - 78, y, { align: 'right' });
+      doc.text(n.valor > 0 ? formatCurrency(n.valor) : '—', pageW - margin - 40, y, { align: 'right' });
+      if (n.status === 'aprovada') {
+        doc.setTextColor(22, 163, 74);
+        doc.text('Aprov.', pageW - margin, y, { align: 'right' });
+      } else {
+        doc.setTextColor(220, 38, 38);
+        doc.text('Perdida', pageW - margin, y, { align: 'right' });
+      }
+      doc.setTextColor(0);
+      y += 6;
+      if (n.status === 'perdida' && n.motivo) {
+        if (y > pageH - 12) { doc.addPage(); y = 18; }
+        doc.setFontSize(8);
+        doc.setTextColor(150);
+        const motivoTrunc = doc.splitTextToSize(`Motivo: ${n.motivo}`, pageW - margin - 92);
+        doc.text(motivoTrunc[0] || '', 92, y);
+        doc.setFontSize(9);
+        doc.setTextColor(0);
+        y += 5;
+      }
     });
   }
 

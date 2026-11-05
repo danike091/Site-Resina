@@ -1098,7 +1098,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const payload = await montarRelatorioPessoal(
           v.id, v.name, v.username, mes, ano,
-          data.vendas, data.clientes, data.visitas, data.leads,
+          data.vendas, data.clientes, data.visitas, data.leads, data.negociacoesHist,
         );
         const { error } = await supabase.from('relatorios_pessoais').upsert({
           user_id: v.id,
