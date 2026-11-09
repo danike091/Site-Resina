@@ -307,6 +307,8 @@ interface AppContextType {
   forcarResetMes: (mes: number, ano: number) => Promise<void>;
   saveFerias: (userId: string, periodos: { inicio: string; fim: string }[]) => Promise<void>;
   registrarNegociacao: (entry: Omit<NegociacaoHist, 'id'>) => Promise<void>;
+  updateNegociacaoHist: (id: string, entry: Partial<Omit<NegociacaoHist, 'id'>>) => Promise<void>;
+  deleteNegociacaoHist: (id: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -1430,6 +1432,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Atualiza uma negociação resolvida (aprovada/perdida) do histórico.
+  const updateNegociacaoHist = async (id: string, entry: Partial<Omit<NegociacaoHist, 'id'>>) => {
+    const update: Record<string, unknown> = {};
+    if (entry.clienteId !== undefined) update.cliente_id = entry.clienteId || null;
+    if (entry.empresa !== undefined) update.empresa = entry.empresa || null;
+    if (entry.vendedorId !== undefined) update.vendedor_id = entry.vendedorId || null;
+    if (entry.data !== undefined) update.data = entry.data || null;
+    if (entry.status !== undefined) update.status = entry.status;
+    if (entry.material !== undefined) update.material = entry.material || null;
+    if (entry.quantidade !== undefined) update.quantidade = entry.quantidade || 0;
+    if (entry.preco !== undefined) update.preco = entry.preco || 0;
+    if (entry.motivo !== undefined) update.motivo = entry.motivo || null;
+    if (entry.itens !== undefined) update.itens = entry.itens || [];
+    setData(d => ({ ...d, negociacoesHist: d.negociacoesHist.map(n => n.id === id ? { ...n, ...entry } : n) }));
+    const { error } = await supabase.from('negociacoes_hist').update(update).eq('id', id);
+    if (error) { toast.error('Erro ao atualizar negociação'); loadAll(); return; }
+    toast.success('Negociação atualizada!');
+  };
+
+  // Exclui uma negociação resolvida (aprovada/perdida) do histórico.
+  const deleteNegociacaoHist = async (id: string) => {
+    setData(d => ({ ...d, negociacoesHist: d.negociacoesHist.filter(n => n.id !== id) }));
+    const { error } = await supabase.from('negociacoes_hist').delete().eq('id', id);
+    if (error) { toast.error('Erro ao excluir negociação'); loadAll(); return; }
+    toast.success('Negociação excluída.');
+  };
+
     // ─── Helpers ──────────────────────────────────────────────────────────────
   const getVendasByUser = (userId: string) => {
     const user = data.users.find(u => u.id === userId);
@@ -1467,6 +1496,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       forcarResetMes,
       saveFerias,
       registrarNegociacao,
+      updateNegociacaoHist,
+      deleteNegociacaoHist,
     }}>
       {children}
     </AppContext.Provider>

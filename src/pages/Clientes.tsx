@@ -74,6 +74,12 @@ export function carregarNegociacoes(): NegociacaoHist[] {
   }
 }
 
+function salvarNegociacoes(lista: NegociacaoHist[]) {
+  try {
+    localStorage.setItem(histKey(), JSON.stringify(lista));
+  } catch {}
+}
+
 // Migrar registros antigos do navegador (localStorage) para o banco, uma única
 // vez, para que fiquem compartilhados entre todos os usuários/dispositivos.
 // Em silêncio — não interrompe o uso normal do app.
@@ -111,7 +117,7 @@ const statusInfo: Record<Cliente['status'], { label: string; icon: React.ReactNo
 };
 
 export default function Clientes() {
-  const { currentUser, data, addCliente, updateCliente, deleteCliente, rebaixarClienteParaLead, registrarNegociacao: registrarNegociacaoCtx } = useApp();
+  const { currentUser, data, addCliente, updateCliente, deleteCliente, rebaixarClienteParaLead, registrarNegociacao: registrarNegociacaoCtx, updateNegociacaoHist, deleteNegociacaoHist, deleteVenda, updateVenda } = useApp();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [filterEstado, setFilterEstado] = useState('');
@@ -170,6 +176,25 @@ export default function Clientes() {
   // Estúdio do cliente (modal de detalhes completo)
   const [estudioOpen, setEstudioOpen] = useState(false);
   const [estudioCliente, setEstudioCliente] = useState<Cliente | null>(null);
+
+  // Editar / excluir uma linha do relatório mensal de negociações do estúdio.
+  // Cada linha vem de uma fonte: 'venda' (aprovada) ou 'negociacao' (perdida).
+  type EditNegForm = {
+    id: string;
+    origem: 'venda' | 'negociacao';
+    data: string;
+    material: string;
+    quantidade: string; // kg
+    valor: string;     // R$ total
+    motivo: string;
+  };
+  const [editNegOpen, setEditNegOpen] = useState(false);
+  const [editNegForm, setEditNegForm] = useState<EditNegForm | null>(null);
+  // Confirmação de exclusão de uma linha do relatório mensal.
+  const [excRelOpen, setExcRelOpen] = useState(false);
+  const [excRelLinha, setExcRelLinha] = useState<{ id: string; origem: 'venda' | 'negociacao' } | null>(null);
+  // Força re-render quando uma negociação legada (localStorage) é alterada.
+  const [negHistTick, setNegHistTick] = useState(0);
 
   const isAdmin = currentUser?.role === 'gestor';
 
@@ -754,6 +779,87 @@ export default function Clientes() {
     setNegVerCliente(null);
   };
 
+  // ── Editar / excluir linhas do relatório mensal de negociações ──────────────
+  const abrirEdicaoRel = (l: { id: string; origem: 'venda' | 'negociacao'; data: string; material: string; quantidade: number; valor: number; status: string; motivo: string }) => {
+    setEditNegForm({
+      id: l.id,
+      origem: l.origem,
+      data: l.data,
+      material: l.material === '—' ? '' : l.material,
+      quantidade: String(l.quantidade || ''),
+      valor: String(l.valor || ''),
+      motivo: l.motivo || '',
+    });
+    setEditNegOpen(true);
+  };
+
+  // Aceita valores digitados no formato pt-BR (1.234,56) ou simples (1234.56).
+  const parseNumeroBR = (s: string): number => {
+    if (!s) return 0;
+    const limpo = s.replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
+    const n = Number(limpo);
+    return isNaN(n) ? 0 : n;
+  };
+
+  const salvarEdicaoRel = async () => {
+    if (!editNegForm) return;
+    const { id, origem, data: dataStr, material, quantidade, valor, motivo } = editNegForm;
+    const qtd = parseNumeroBR(quantidade);
+    const val = parseNumeroBR(valor);
+
+    if (origem === 'venda') {
+      const update: { dataEmissao?: string; totalKg: number; valorTotal: number } = {
+        totalKg: qtd,
+        valorTotal: val,
+      };
+      if (dataStr) update.dataEmissao = dataStr + 'T12:00:00';
+      await updateVenda(id, update);
+    } else {
+      const dbReg = data.negociacoesHist.find(n => n.id === id);
+      if (dbReg) {
+        await updateNegociacaoHist(id, {
+          data: dataStr,
+          material,
+          quantidade: qtd,
+          preco: val,
+          motivo,
+        });
+      } else {
+        // Registro legado (ainda no localStorage): atualiza localmente.
+        const locais = carregarNegociacoes();
+        const idx = locais.findIndex(n => n.id === id);
+        if (idx >= 0) {
+          locais[idx] = { ...locais[idx], data: dataStr, material, quantidade: qtd, preco: val, motivo };
+          salvarNegociacoes(locais);
+        }
+        setNegHistTick(t => t + 1);
+        toast.success('Negociação atualizada!');
+      }
+    }
+    setEditNegOpen(false);
+    setEditNegForm(null);
+  };
+
+  const confirmarExcluirRel = async () => {
+    if (!excRelLinha) return;
+    const { id, origem } = excRelLinha;
+    if (origem === 'venda') {
+      await deleteVenda(id);
+    } else {
+      const dbReg = data.negociacoesHist.find(n => n.id === id);
+      if (dbReg) {
+        await deleteNegociacaoHist(id);
+      } else {
+        const locais = carregarNegociacoes().filter(n => n.id !== id);
+        salvarNegociacoes(locais);
+        setNegHistTick(t => t + 1);
+        toast.success('Negociação excluída.');
+      }
+    }
+    setExcRelOpen(false);
+    setExcRelLinha(null);
+  };
+
   return (
     <div className="p-6 space-y-5">
       {/* Header */}
@@ -1052,19 +1158,20 @@ export default function Clientes() {
                 return partes[0] === anoAtual && partes[1] === mesAtual;
               });
             type LinhaRel = {
-              id: string; data: string; material: string; quantidade: number;
+              id: string; origem: 'venda' | 'negociacao'; data: string;
+              material: string; quantidade: number;
               valor: number; status: 'aprovada' | 'perdida'; motivo: string;
             };
             const linhasRelatorio: LinhaRel[] = [
               ...negociacoesMes.map<LinhaRel>(v => ({
-                id: v.id, data: v.dataEmissao.split('T')[0],
+                id: v.id, origem: 'venda', data: v.dataEmissao.split('T')[0],
                 material: (v.materiais || []).map(m => m.material).join(', ') || '—',
                 quantidade: v.totalKg || 0, valor: v.valorTotal || 0,
                 status: 'aprovada', motivo: '',
               })),
               ...perdidasMes.map<LinhaRel>(n => ({
-                id: n.id, data: n.data, material: n.material || '—',
-                quantidade: n.quantidade || 0, valor: (n.quantidade || 0) * (n.preco || 0),
+                id: n.id, origem: 'negociacao', data: n.data, material: n.material || '—',
+                quantidade: n.quantidade || 0, valor: n.preco || 0,
                 status: 'perdida', motivo: n.motivo,
               })),
             ].sort((a, b) => new Date(b.data + 'T12:00:00').getTime() - new Date(a.data + 'T12:00:00').getTime());
@@ -1076,7 +1183,7 @@ export default function Clientes() {
             const fmtMoeda = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             const MESES_CURTO = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
             return (
-              <ScrollArea className="max-h-[68vh]">
+              <ScrollArea className="max-h-[68vh]" key={c.id + '-' + negHistTick}>
                 <div className="pr-4 space-y-4">
                   {/* resumo rápido */}
                   <div className="flex flex-wrap items-center gap-2">
@@ -1240,6 +1347,7 @@ export default function Clientes() {
                                 <th className="text-right font-medium py-1.5 px-2">Qtd.</th>
                                 <th className="text-right font-medium py-1.5 px-2">Valor</th>
                                 <th className="text-left font-medium py-1.5 px-2">Status</th>
+                                <th className="text-right font-medium py-1.5 px-2">Ações</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -1264,6 +1372,28 @@ export default function Clientes() {
                                         )}
                                       </div>
                                     )}
+                                  </td>
+                                  <td className="py-1.5 px-2">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-7 w-7 p-0"
+                                        title="Editar negociação"
+                                        onClick={() => abrirEdicaoRel(l)}
+                                      >
+                                        <Pencil className="w-3.5 h-3.5" />
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                        title="Excluir negociação"
+                                        onClick={() => { setExcRelLinha(l); setExcRelOpen(true); }}
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </Button>
+                                    </div>
                                   </td>
                                 </tr>
                               ))}
@@ -1857,6 +1987,126 @@ export default function Clientes() {
             <Button variant="outline" onClick={() => setExcluirNegOpen(false)}>Cancelar</Button>
             <Button variant="destructive" onClick={confirmarExcluirNeg} className="gap-1.5">
               <Trash2 className="w-4 h-4" /> Excluir negociação
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: editar negociação do relatório mensal (aprovada/perdida) */}
+      <Dialog open={editNegOpen} onOpenChange={(o) => { setEditNegOpen(o); if (!o) setEditNegForm(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="w-5 h-5 text-primary" />
+              Editar negociação
+            </DialogTitle>
+          </DialogHeader>
+          {editNegForm && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-xs">
+                {editNegForm.origem === 'venda' ? (
+                  <span className="inline-flex items-center gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-semibold">
+                    <CheckCircle2 className="w-3 h-3" /> Aprovada
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 bg-red-500/15 text-red-700 dark:text-red-300 px-2 py-0.5 rounded-full font-semibold">
+                    <XCircle className="w-3 h-3" /> Perdida
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs">Data</Label>
+                <Input
+                  type="date"
+                  value={editNegForm.data}
+                  onChange={(e) => setEditNegForm(f => f ? { ...f, data: e.target.value } : f)}
+                />
+              </div>
+
+              {editNegForm.origem === 'negociacao' && (
+                <div className="space-y-1">
+                  <Label className="text-xs">Material</Label>
+                  <Input
+                    value={editNegForm.material}
+                    placeholder="Material negociado"
+                    onChange={(e) => setEditNegForm(f => f ? { ...f, material: e.target.value } : f)}
+                  />
+                </div>
+              )}
+              {editNegForm.origem === 'venda' && editNegForm.material && (
+                <div className="space-y-1">
+                  <Label className="text-xs">Material</Label>
+                  <Input value={editNegForm.material} disabled className="bg-muted/40" />
+                  <p className="text-[11px] text-muted-foreground/70">
+                    Materiais da venda não são editáveis por aqui.
+                  </p>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Quantidade (kg)</Label>
+                  <Input
+                    inputMode="decimal"
+                    value={editNegForm.quantidade}
+                    onChange={(e) => setEditNegForm(f => f ? { ...f, quantidade: e.target.value } : f)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">
+                    {editNegForm.origem === 'venda' ? 'Valor total (R$)' : 'Valor total (R$)'}
+                  </Label>
+                  <Input
+                    inputMode="decimal"
+                    value={editNegForm.valor}
+                    onChange={(e) => setEditNegForm(f => f ? { ...f, valor: e.target.value } : f)}
+                  />
+                </div>
+              </div>
+
+              {editNegForm.origem === 'negociacao' && (
+                <div className="space-y-1">
+                  <Label className="text-xs">Motivo da perda</Label>
+                  <Textarea
+                    rows={2}
+                    value={editNegForm.motivo}
+                    placeholder="Motivo (opcional)"
+                    onChange={(e) => setEditNegForm(f => f ? { ...f, motivo: e.target.value } : f)}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setEditNegOpen(false); setEditNegForm(null); }}>Cancelar</Button>
+            <Button onClick={salvarEdicaoRel} className="gap-1.5">
+              <Pencil className="w-4 h-4" /> Salvar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: confirmar exclusão de negociação do relatório mensal */}
+      <Dialog open={excRelOpen} onOpenChange={(o) => { setExcRelOpen(o); if (!o) setExcRelLinha(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-destructive" />
+              Excluir negociação?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-muted-foreground">
+              {excRelLinha?.origem === 'venda'
+                ? 'Esta negociação aprovada corresponde a uma venda registrada. Excluir vai remover a venda do histórico.'
+                : 'Esta negociação será removida do histórico mensal.'}
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setExcRelOpen(false); setExcRelLinha(null); }}>Cancelar</Button>
+            <Button variant="destructive" onClick={confirmarExcluirRel} className="gap-1.5">
+              <Trash2 className="w-4 h-4" /> Excluir
             </Button>
           </DialogFooter>
         </DialogContent>
