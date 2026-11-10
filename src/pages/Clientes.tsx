@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Plus, Search, Phone, Mail, Pencil,
-  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, MapPin, Trophy,
+  Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, MapPin, Trophy, Check, X,
   Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2, Pin, PinOff, DoorOpen,
   Download,
 } from 'lucide-react';
@@ -164,6 +164,12 @@ export default function Clientes() {
   const [negVerCliente, setNegVerCliente] = useState<Cliente | null>(null);
   const [perdaOpen, setPerdaOpen] = useState(false);
   const [textoMotivoPerda, setTextoMotivoPerda] = useState('');
+
+  // Seleção de materiais aprovados — usada quando a negociação em aberto tem mais de
+  // um material e o cliente aprovou só alguns (ex.: 3 cotados, 2 aprovados). O vendedor
+  // marca com check os aprovados e deixa desmarcado (X) os que seguem em aberto.
+  const [aprovarSelOpen, setAprovarSelOpen] = useState(false);
+  const [aprovarSelecao, setAprovarSelecao] = useState<Record<number, boolean>>({});
 
   // Excluir cliente
   const [excluirOpen, setExcluirOpen] = useState(false);
@@ -705,30 +711,55 @@ export default function Clientes() {
     return [];
   };
 
-  // Aprovar → encerra a negociação e direciona para a aba de Vendas já com a empresa preenchida
-  const aprovarNegociacao = (c: Cliente) => {
-    // Marca a negociação como encerrada para o card voltar ao normal.
-    updateCliente(c.id, { negociacaoAberta: false });
-    // Registra no histórico mensal como aprovada (com os itens detalhados).
-    const itens = itensDoClienteParaHist(c);
+  // Data de hoje no formato YYYY-MM-DD (usada ao registrar a aprovação no histórico).
+  const hojeStr = () => {
     const hoje = new Date();
-    const data = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+    return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+  };
+
+  // Registra a aprovação no histórico, atualiza o cliente e leva para a tela de Vendas.
+  // `itensAprovados` são os materiais que o cliente aceitou; `itensRestantes` são os que
+  // não foram aprovados agora e seguem em aberto para uma próxima negociação.
+  const finalizarAprovacao = (c: Cliente, itensAprovados: NegociacaoItem[], itensRestantes: NegociacaoItem[]) => {
+    const data = hojeStr();
     registrarNegociacaoCtx({
       clienteId: c.id,
       empresa: c.empresa,
       vendedorId: c.responsavelId,
       data,
       status: 'aprovada',
-      material: itens.length > 0 ? itens.map(i => i.material).join(', ') : (c.negociacaoMaterial || ''),
-      quantidade: itens.length > 0 ? itens.reduce((s, i) => s + i.quantidade, 0) : (c.negociacaoQuantidade || 0),
-      preco: itens.length > 0 ? itens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0) : (c.negociacaoPreco || 0),
-      itens,
+      material: itensAprovados.length > 0 ? itensAprovados.map(i => i.material).join(', ') : (c.negociacaoMaterial || ''),
+      quantidade: itensAprovados.length > 0 ? itensAprovados.reduce((s, i) => s + i.quantidade, 0) : (c.negociacaoQuantidade || 0),
+      preco: itensAprovados.length > 0 ? itensAprovados.reduce((s, i) => s + i.quantidade * i.precoPassado, 0) : (c.negociacaoPreco || 0),
+      itens: itensAprovados,
       motivo: '',
     });
+    if (itensRestantes.length > 0) {
+      // Sobrou material não aprovado: mantém a negociação aberta só com o que restou,
+      // para o vendedor renegociar ou registrar perda depois.
+      updateCliente(c.id, {
+        negociacaoAberta: true,
+        negociacaoMaterial: itensRestantes.map(i => i.material).join(', '),
+        negociacaoQuantidade: itensRestantes.reduce((s, i) => s + i.quantidade, 0),
+        negociacaoPreco: itensRestantes[0]?.precoPassado ?? 0,
+        negociacaoItens: itensRestantes,
+        negociacaoMotivoPerda: '',
+      });
+      const total = itensAprovados.length + itensRestantes.length;
+      toast.success(`${itensAprovados.length} de ${total} materiais aprovados`, {
+        description: `${c.empresa}: ${itensRestantes.length} material(is) segue(m) em aberto para renegociar. Vá para Vendas registrar o pedido.`,
+      });
+    } else {
+      // Todos os materiais aprovados: encerra a negociação e o card volta ao normal.
+      updateCliente(c.id, { negociacaoAberta: false });
+      toast.success('Negociação aprovada e encerrada', {
+        description: `${c.empresa} voltou ao normal. Vá para Vendas para registrar o pedido.`,
+      });
+    }
+    setAprovarSelOpen(false);
+    setAprovarSelecao({});
     setNegVerOpen(false);
-    toast.success('Negociação aprovada e encerrada', {
-      description: `${c.empresa} voltou ao normal. Vá para Vendas para registrar o pedido.`,
-    });
+    setNegVerCliente(null);
     navigate('/vendas', {
       state: {
         openForm: true,
@@ -737,6 +768,33 @@ export default function Clientes() {
         condicaoPagamento: c.condicaoPagamento,
       },
     });
+  };
+
+  // Inicia a aprovação: com 1 material aprova tudo direto; com mais de 1, abre a
+  // seleção para o vendedor marcar quais materiais o cliente aprovou de fato.
+  const iniciarAprovacao = (c: Cliente) => {
+    const itens = itensDoCliente(c);
+    if (itens.length <= 1) {
+      finalizarAprovacao(c, itens, []);
+      return;
+    }
+    const tudo: Record<number, boolean> = {};
+    itens.forEach((_, i) => { tudo[i] = true; });
+    setAprovarSelecao(tudo);
+    setAprovarSelOpen(true);
+  };
+
+  // Confirma a aprovação parcial após o vendedor marcar os materiais na tela.
+  const confirmarAprovacaoParcial = () => {
+    if (!negVerCliente) return;
+    const itens = itensDoCliente(negVerCliente);
+    const aprovados = itens.filter((_, i) => aprovarSelecao[i]);
+    if (aprovados.length === 0) {
+      toast.error('Selecione ao menos um material aprovado.');
+      return;
+    }
+    const restantes = itens.filter((_, i) => !aprovarSelecao[i]);
+    finalizarAprovacao(negVerCliente, aprovados, restantes);
   };
 
   // Perder → abrir modal do motivo
@@ -1898,11 +1956,104 @@ export default function Clientes() {
               </Button>
               <Button
                 className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
-                onClick={() => negVerCliente && aprovarNegociacao(negVerCliente)}
+                onClick={() => negVerCliente && iniciarAprovacao(negVerCliente)}
               >
                 <CheckCircle2 className="w-4 h-4" /> Aprovada
               </Button>
             </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: selecionar materiais aprovados (quando a negociação tem mais de um) */}
+      <Dialog
+        open={aprovarSelOpen}
+        onOpenChange={v => { setAprovarSelOpen(v); if (!v) setAprovarSelecao({}); }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+              Selecionar materiais aprovados — {negVerCliente?.empresa}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-1 max-h-[60vh] overflow-y-auto pr-1">
+            <p className="text-xs text-muted-foreground">
+              Marque com <Check className="inline w-3 h-3 text-emerald-600" /> os materiais que o cliente
+              aprovou e deixe desmarcado com <X className="inline w-3 h-3 text-muted-foreground" /> os que
+              não foram aprovados agora — eles seguem em aberto para renegociar depois.
+            </p>
+            {itensDoCliente(negVerCliente).map((it, idx) => {
+              const marcado = !!aprovarSelecao[idx];
+              const subtotal = it.quantidade * it.precoPassado;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setAprovarSelecao(s => ({ ...s, [idx]: !s[idx] }))}
+                  className={cn(
+                    'w-full text-left rounded-lg border p-4 space-y-2 transition-colors',
+                    marcado
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40'
+                      : 'border-border bg-muted/40 opacity-70',
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-foreground truncate">{it.material}</div>
+                      <div className="text-xs text-muted-foreground mt-0.5">
+                        {it.quantidade.toLocaleString('pt-BR')} kg •{' '}
+                        {it.precoPassado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/kg
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        'shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full border',
+                        marcado
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-muted-foreground/30 bg-background text-muted-foreground',
+                      )}
+                    >
+                      {marcado ? <Check className="w-4 h-4" /> : <X className="w-4 h-4" />}
+                    </span>
+                  </div>
+                  {subtotal > 0 && (
+                    <div className="flex justify-between text-sm pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
+                      <span className="text-muted-foreground">Subtotal</span>
+                      <span className={cn('font-bold', marcado ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
+                        {subtotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </span>
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+            {(() => {
+              const itens = itensDoCliente(negVerCliente);
+              const aprov = itens.filter((_, i) => aprovarSelecao[i]);
+              const totalAprov = aprov.reduce((s, it) => s + it.quantidade * it.precoPassado, 0);
+              return (
+                <div className="flex justify-between text-sm rounded-lg bg-muted/60 px-3 py-2">
+                  <span className="text-muted-foreground">Total aprovado ({aprov.length} de {itens.length})</span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                    {totalAprov.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                  </span>
+                </div>
+              );
+            })()}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setAprovarSelOpen(false); setAprovarSelecao({}); }}>
+              Cancelar
+            </Button>
+            <Button
+              className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={itensDoCliente(negVerCliente).filter((_, i) => aprovarSelecao[i]).length === 0}
+              onClick={confirmarAprovacaoParcial}
+            >
+              <CheckCircle2 className="w-4 h-4" /> Confirmar aprovação
+              ({itensDoCliente(negVerCliente).filter((_, i) => aprovarSelecao[i]).length})
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
