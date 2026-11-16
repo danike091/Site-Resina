@@ -1,4 +1,4 @@
-export type UserRole = 'vendedor' | 'gestor' | 'representante_externo';
+export type UserRole = 'vendedor' | 'gestor' | 'representante_externo' | 'vendedor_restrito';
 
 export interface User {
   id: string;

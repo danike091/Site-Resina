@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { NavLink, useNavigate, Outlet } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { NavLink, useNavigate, Outlet, useLocation } from 'react-router-dom';
 import { useApp } from '@/contexts/AppContext';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,14 +20,14 @@ const navSections = [
   {
     title: 'Painel',
     items: [
-      { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor', 'representante_externo'] },
+      { path: '/', label: 'Metas', icon: Target, roles: ['vendedor', 'gestor', 'representante_externo', 'vendedor_restrito'] },
       { path: '/gestao', label: 'Gestão', icon: BarChart3, roles: ['gestor'] },
     ],
   },
   {
     title: 'Carteira',
     items: [
-      { path: '/clientes', label: 'Clientes', icon: Building2, roles: ['vendedor', 'gestor', 'representante_externo'] },
+      { path: '/clientes', label: 'Clientes', icon: Building2, roles: ['vendedor', 'gestor', 'representante_externo', 'vendedor_restrito'] },
       { path: '/leads', label: 'Leads', icon: Users, roles: ['vendedor', 'gestor', 'representante_externo'] },
     ],
   },
@@ -35,7 +35,7 @@ const navSections = [
     title: 'Comercial',
     items: [
       { path: '/visitas', label: 'Visitas', icon: MapPin, roles: ['vendedor', 'gestor'] },
-      { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'representante_externo'] },
+      { path: '/vendas', label: 'Vendas', icon: ShoppingCart, roles: ['vendedor', 'gestor', 'representante_externo', 'vendedor_restrito'] },
       { path: '/pedidos', label: 'Gerador de Pedidos', icon: FileText, roles: ['vendedor', 'gestor'] },
       { path: '/analise-credito', label: 'Crédito (revisão)', icon: ShieldCheck, roles: ['gestor'] },
       { path: '/analise-credito', label: 'Análise de Crédito', icon: ShieldCheck, roles: ['representante_externo'] },
@@ -68,9 +68,22 @@ export default function Layout() {
   const roleLabel =
     currentUser?.role === 'gestor' ? 'Gestor' :
     currentUser?.role === 'representante_externo' ? 'Rep. Externo' :
+    currentUser?.role === 'vendedor_restrito' ? 'Vendedor' :
     'Vendedor';
 
   const isRepExterno = currentUser?.role === 'representante_externo';
+  const isRestrito = currentUser?.role === 'vendedor_restrito';
+
+  // Usuário restrito só pode acessar Metas, Clientes e Vendas. Qualquer outra
+  // rota digitada diretamente na URL é redirecionada de volta para o início.
+  const location = useLocation();
+  useEffect(() => {
+    if (!isRestrito) return;
+    const permitidas = ['/', '/clientes', '/vendas'];
+    if (!permitidas.includes(location.pathname)) {
+      navigate('/', { replace: true });
+    }
+  }, [isRestrito, location.pathname, navigate]);
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
@@ -105,7 +118,7 @@ export default function Layout() {
           </button>
         </div>
 
-        {currentUser && (
+        {currentUser && !isRestrito && (
           <GastosModal
             open={gastosOpen}
             onClose={() => setGastosOpen(false)}
@@ -150,7 +163,7 @@ export default function Layout() {
         </nav>
 
         {/* Botão Quadro de Tarefas (IA) */}
-        {!isRepExterno && (
+        {!isRepExterno && !isRestrito && (
         <div className="px-3 pb-2">
           <NavLink
             to="/tarefas"
@@ -174,7 +187,7 @@ export default function Layout() {
         )}
 
         {/* Botão SCRIPIT */}
-        {!isRepExterno && (
+        {!isRepExterno && !isRestrito && (
         <div className="px-3 pb-3">
           <NavLink
             to="/scripit"
@@ -226,7 +239,7 @@ export default function Layout() {
 
           <div className="flex-1" />
 
-          {!isRepExterno && (
+          {!isRepExterno && !isRestrito && (
             <>
           {/* Botão Azul Pack (solicitação de material) */}
           <button
@@ -316,6 +329,7 @@ export default function Layout() {
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                {!isRestrito && (
                 <DropdownMenuItem
                   className="cursor-pointer gap-2"
                   onSelect={(e) => { e.preventDefault(); setGastosOpen(true); }}
@@ -323,6 +337,7 @@ export default function Layout() {
                   <CircleDollarSign className="w-4 h-4" />
                   Registrar gastos
                 </DropdownMenuItem>
+                )}
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger className="cursor-pointer gap-2">
                     {theme === 'dark' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
@@ -374,7 +389,7 @@ export default function Layout() {
       </div>
 
       {/* Azul Pack — solicitação de material */}
-      {currentUser && !isRepExterno && (
+      {currentUser && !isRepExterno && !isRestrito && (
         <AzulPackDialog open={azulPackOpen} onOpenChange={setAzulPackOpen} />
       )}
 

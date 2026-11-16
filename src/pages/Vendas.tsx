@@ -143,6 +143,7 @@ export default function Vendas() {
   const totalKg = calcKg(form.materiais);
 
   const isAdmin = currentUser?.role === 'gestor';
+  const isRestrito = currentUser?.role === 'vendedor_restrito';
 
   const vendas = isAdmin
     ? data.vendas.filter(v => filterVendedor ? v.vendedorId === filterVendedor : true)
@@ -333,10 +334,10 @@ export default function Vendas() {
         {/* Cliente */}
         <div className="space-y-1">
           <Label className="text-xs">Empresa *</Label>
-          {isEdit ? (
+          {isEdit || isRestrito ? (
             <Input
               value={form.clienteNome}
-              onChange={e => setForm(f => ({ ...f, clienteNome: e.target.value }))}
+              onChange={e => setForm(f => ({ ...f, clienteNome: e.target.value, leadId: '' }))}
               placeholder="Nome da empresa"
             />
           ) : (
