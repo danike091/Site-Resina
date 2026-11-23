@@ -123,9 +123,10 @@ export interface NegociacaoItem {
   quantidade: number;       // kg
   precoPassado: number;     // preço que você passou (R$/kg)
   precoCliente: number | null; // preço que o cliente tem (R$/kg) — opcional
-  // origem e icms são opcionais mas úteis para a negociação.
+  // origem, icms e ipi são opcionais mas úteis para a negociação.
   origem?: 'nacional' | 'importado' | '';
   icms?: number | null;     // % de ICMS do produto (opcional)
+  ipi?: number | null;      // % de IPI do produto (opcional) — somado ao total
 }
 
 // Histórico de negociações resolvidas (aprovada / perdida), guardado no banco

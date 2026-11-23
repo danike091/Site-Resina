@@ -148,12 +148,13 @@ export default function Clientes() {
     material: string;
     origem: 'nacional' | 'importado' | '';
     icms: string;
+    ipi: string;
     quantidade: string;
     precoPassado: string;
     precoCliente: string;
   };
   const itemVazio = (): NegFormItem => ({
-    material: '', origem: '', icms: '', quantidade: '', precoPassado: '', precoCliente: '',
+    material: '', origem: '', icms: '', ipi: '5', quantidade: '', precoPassado: '', precoCliente: '',
   });
 
   const [negCriarOpen, setNegCriarOpen] = useState(false);
@@ -452,6 +453,7 @@ export default function Clientes() {
           material: it.material,
           origem: it.origem || '',
           icms: it.icms != null ? String(it.icms) : '',
+          ipi: it.ipi != null ? String(it.ipi) : '5',
           quantidade: String(it.quantidade || ''),
           precoPassado: String(it.precoPassado || ''),
           precoCliente: it.precoCliente != null ? String(it.precoCliente) : '',
@@ -471,8 +473,17 @@ export default function Clientes() {
     setNegForm(f => ({ itens: f.itens.length > 1 ? f.itens.filter((_, i) => i !== idx) : f.itens }));
   const adicionarItem = () => setNegForm(f => ({ itens: [...f.itens, itemVazio()] }));
 
-  // Soma o valor total estimado de todos os itens (quantidade × preço que você passou).
+  // Soma o valor total estimado de todos os itens (quantidade × preço que você
+  // passou) já COM o IPI de cada item — o mesmo IPI que entra na venda final.
   const totalNegForm = negForm.itens.reduce(
+    (s, it) => {
+      const sub = (Number(it.quantidade) || 0) * (Number(it.precoPassado) || 0);
+      const ipi = (Number(it.ipi) || 0) / 100;
+      return s + sub * (1 + ipi);
+    },
+    0,
+  );
+  const baseNegForm = negForm.itens.reduce(
     (s, it) => s + (Number(it.quantidade) || 0) * (Number(it.precoPassado) || 0),
     0,
   );
@@ -493,7 +504,11 @@ export default function Clientes() {
     return [];
   };
   const totalNegCliente = (c: Cliente | null) =>
-    itensDoCliente(c).reduce((s, i) => s + i.quantidade * i.precoPassado, 0);
+    itensDoCliente(c).reduce((s, i) => {
+      const sub = i.quantidade * i.precoPassado;
+      const ipi = (i.ipi || 0) / 100;
+      return s + sub * (1 + ipi);
+    }, 0);
 
   // Excluir cliente (com confirmação)
   const abrirExcluir = (c: Cliente) => {
@@ -552,6 +567,7 @@ export default function Clientes() {
       precoCliente: it.precoCliente ? (Number(it.precoCliente) || null) : null,
       origem: it.origem || '',
       icms: it.icms ? (Number(it.icms) || null) : null,
+      ipi: it.ipi ? (Number(it.ipi) || null) : null,
     }));
     // Mantém os campos antigos em sincronia com o primeiro item (compatibilidade).
     const primeiro = itens[0];
@@ -730,7 +746,9 @@ export default function Clientes() {
       status: 'aprovada',
       material: itensAprovados.length > 0 ? itensAprovados.map(i => i.material).join(', ') : (c.negociacaoMaterial || ''),
       quantidade: itensAprovados.length > 0 ? itensAprovados.reduce((s, i) => s + i.quantidade, 0) : (c.negociacaoQuantidade || 0),
-      preco: itensAprovados.length > 0 ? itensAprovados.reduce((s, i) => s + i.quantidade * i.precoPassado, 0) : (c.negociacaoPreco || 0),
+      preco: itensAprovados.length > 0
+        ? itensAprovados.reduce((s, i) => s + i.quantidade * i.precoPassado * (1 + (i.ipi || 0) / 100), 0)
+        : (c.negociacaoPreco || 0),
       itens: itensAprovados,
       motivo: '',
     });
@@ -825,7 +843,9 @@ export default function Clientes() {
       status: 'perdida',
       material: itens.length > 0 ? itens.map(i => i.material).join(', ') : (negVerCliente.negociacaoMaterial || ''),
       quantidade: itens.length > 0 ? itens.reduce((s, i) => s + i.quantidade, 0) : (negVerCliente.negociacaoQuantidade || 0),
-      preco: itens.length > 0 ? itens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0) : (negVerCliente.negociacaoPreco || 0),
+      preco: itens.length > 0
+        ? itens.reduce((s, i) => s + i.quantidade * i.precoPassado * (1 + (i.ipi || 0) / 100), 0)
+        : (negVerCliente.negociacaoPreco || 0),
       itens,
       motivo: textoMotivoPerda.trim(),
     });
@@ -1745,14 +1765,14 @@ export default function Clientes() {
                     onChange={e => setItem(idx, { material: e.target.value })}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                   <div className="space-y-1">
                     <Label className="text-xs">Origem — opcional</Label>
                     <Select
                       value={it.origem}
                       onValueChange={v => setItem(idx, { origem: v as 'nacional' | 'importado' | '' })}
                     >
-                      <SelectTrigger><SelectValue placeholder="Nacional / Importado" /></SelectTrigger>
+                      <SelectTrigger><SelectValue placeholder="Nac. / Imp." /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="nacional">Nacional</SelectItem>
                         <SelectItem value="importado">Importado</SelectItem>
@@ -1767,6 +1787,16 @@ export default function Clientes() {
                       placeholder="Ex: 18"
                       value={it.icms}
                       onChange={e => setItem(idx, { icms: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">IPI (%)</Label>
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      placeholder="Ex: 5"
+                      value={it.ipi}
+                      onChange={e => setItem(idx, { ipi: e.target.value })}
                     />
                   </div>
                 </div>
@@ -1802,13 +1832,26 @@ export default function Clientes() {
                     onChange={e => setItem(idx, { precoCliente: e.target.value })}
                   />
                 </div>
-                {it.quantidade && it.precoPassado && (
-                  <p className="text-xs text-muted-foreground rounded-md bg-muted/50 px-2.5 py-1.5">
-                    Subtotal deste material: <span className="font-semibold text-foreground">
-                      {((Number(it.quantidade) || 0) * (Number(it.precoPassado) || 0)).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                    </span>
-                  </p>
-                )}
+                {it.quantidade && it.precoPassado && (() => {
+                  const sub = (Number(it.quantidade) || 0) * (Number(it.precoPassado) || 0);
+                  const ipiPct = Number(it.ipi) || 0;
+                  const comIpi = sub * (1 + ipiPct / 100);
+                  return (
+                    <p className="text-xs text-muted-foreground rounded-md bg-muted/50 px-2.5 py-1.5">
+                      Subtotal deste material: <span className="font-semibold text-foreground">
+                        {sub.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </span>
+                      {ipiPct > 0 && (
+                        <>
+                          {' '}• Com IPI ({ipiPct.toLocaleString('pt-BR')}%):{' '}
+                          <span className="font-semibold text-foreground">
+                            {comIpi.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  );
+                })()}
               </div>
             ))}
             <Button
@@ -1820,11 +1863,16 @@ export default function Clientes() {
               <Plus className="w-4 h-4" /> Adicionar outro material
             </Button>
             {totalNegForm > 0 && (
-              <p className="text-sm text-muted-foreground rounded-lg bg-muted/50 px-3 py-2">
-                Valor total estimado: <span className="font-semibold text-foreground">
-                  {totalNegForm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                </span>
-              </p>
+              <div className="text-sm text-muted-foreground rounded-lg bg-muted/50 px-3 py-2 space-y-0.5">
+                <div className="flex justify-between">
+                  <span>Subtotal (sem IPI)</span>
+                  <span>{baseNegForm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
+                </div>
+                <div className="flex justify-between font-semibold text-foreground">
+                  <span>Valor total com IPI</span>
+                  <span>{totalNegForm.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</span>
+                </div>
+              </div>
             )}
           </div>
           <DialogFooter className="gap-2">
@@ -1849,6 +1897,9 @@ export default function Clientes() {
             {itensDoCliente(negVerCliente).length > 0 ? (
               itensDoCliente(negVerCliente).map((it, idx) => {
                 const subtotal = it.quantidade * it.precoPassado;
+                const ipiPct = it.ipi || 0;
+                const valorIPI = subtotal * (ipiPct / 100);
+                const totalComIPI = subtotal + valorIPI;
                 const diferenca = it.precoCliente != null ? it.precoPassado - it.precoCliente : null;
                 return (
                   <div
@@ -1871,6 +1922,12 @@ export default function Clientes() {
                       <div className="flex justify-between text-sm">
                         <span className="text-muted-foreground">ICMS</span>
                         <span className="font-semibold text-foreground">{Number(it.icms).toLocaleString('pt-BR')}%</span>
+                      </div>
+                    )}
+                    {ipiPct > 0 && (
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">IPI</span>
+                        <span className="font-semibold text-foreground">{ipiPct.toLocaleString('pt-BR')}%</span>
                       </div>
                     )}
                     <div className="flex justify-between text-sm">
@@ -1902,11 +1959,29 @@ export default function Clientes() {
                       </div>
                     )}
                     {subtotal > 0 && (
-                      <div className="flex justify-between text-sm pt-2 border-t border-amber-300 dark:border-amber-700">
-                        <span className="text-muted-foreground">Subtotal</span>
-                        <span className="font-bold text-amber-700 dark:text-amber-300">
-                          {subtotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                        </span>
+                      <div className="pt-2 border-t border-amber-300 dark:border-amber-700 space-y-1">
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">Subtotal</span>
+                          <span className="font-semibold text-foreground">
+                            {subtotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                          </span>
+                        </div>
+                        {ipiPct > 0 && (
+                          <>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">IPI ({ipiPct.toLocaleString('pt-BR')}%)</span>
+                              <span className="font-semibold text-foreground">
+                                {valorIPI.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-sm">
+                              <span className="text-muted-foreground">Total com IPI</span>
+                              <span className="font-bold text-amber-700 dark:text-amber-300">
+                                {totalComIPI.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                              </span>
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1919,7 +1994,7 @@ export default function Clientes() {
             )}
             {totalNegCliente(negVerCliente) > 0 && (
               <div className="flex justify-between text-sm rounded-lg bg-muted/50 px-3 py-2">
-                <span className="text-muted-foreground">Total estimado da negociação</span>
+                <span className="text-muted-foreground">Total estimado da negociação (com IPI)</span>
                 <span className="font-bold text-foreground">
                   {totalNegCliente(negVerCliente).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                 </span>
@@ -1986,6 +2061,8 @@ export default function Clientes() {
             {itensDoCliente(negVerCliente).map((it, idx) => {
               const marcado = !!aprovarSelecao[idx];
               const subtotal = it.quantidade * it.precoPassado;
+              const ipiPct = it.ipi || 0;
+              const totalComIPI = subtotal * (1 + ipiPct / 100);
               return (
                 <button
                   key={idx}
@@ -2018,11 +2095,21 @@ export default function Clientes() {
                     </span>
                   </div>
                   {subtotal > 0 && (
-                    <div className="flex justify-between text-sm pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60">
-                      <span className="text-muted-foreground">Subtotal</span>
-                      <span className={cn('font-bold', marcado ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
-                        {subtotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                      </span>
+                    <div className="pt-2 border-t border-emerald-200/60 dark:border-emerald-800/60 space-y-1">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Subtotal</span>
+                        <span className={cn('font-semibold', marcado ? 'text-foreground' : 'text-muted-foreground')}>
+                          {subtotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        </span>
+                      </div>
+                      {ipiPct > 0 && (
+                        <div className="flex justify-between text-sm">
+                          <span className="text-muted-foreground">Com IPI ({ipiPct.toLocaleString('pt-BR')}%)</span>
+                          <span className={cn('font-bold', marcado ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground')}>
+                            {totalComIPI.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
                 </button>
@@ -2031,10 +2118,13 @@ export default function Clientes() {
             {(() => {
               const itens = itensDoCliente(negVerCliente);
               const aprov = itens.filter((_, i) => aprovarSelecao[i]);
-              const totalAprov = aprov.reduce((s, it) => s + it.quantidade * it.precoPassado, 0);
+              const totalAprov = aprov.reduce((s, it) => {
+                const sub = it.quantidade * it.precoPassado;
+                return s + sub * (1 + (it.ipi || 0) / 100);
+              }, 0);
               return (
                 <div className="flex justify-between text-sm rounded-lg bg-muted/60 px-3 py-2">
-                  <span className="text-muted-foreground">Total aprovado ({aprov.length} de {itens.length})</span>
+                  <span className="text-muted-foreground">Total aprovado com IPI ({aprov.length} de {itens.length})</span>
                   <span className="font-bold text-emerald-700 dark:text-emerald-300">
                     {totalAprov.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                   </span>

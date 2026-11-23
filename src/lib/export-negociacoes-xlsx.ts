@@ -40,11 +40,12 @@ interface Linha {
   'Material': string;
   'Origem': string;
   'ICMS (%)': number | '';
+  'IPI (%)': number | '';
   'Quantidade (KG)': number;
   'Preço que você passou (R$/kg)': number;
   'Preço que o cliente tem (R$/kg)': number | '';
   'Subtotal (R$)': number;
-  'Total da Negociação (R$)': number | '';
+  'Total da Negociação com IPI (R$)': number | '';
   'Motivo (se perdida)': string;
 }
 
@@ -56,11 +57,12 @@ const COLS = [
   { wch: 22 }, // Material
   { wch: 14 }, // Origem
   { wch: 10 }, // ICMS
+  { wch: 10 }, // IPI
   { wch: 16 }, // Quantidade
   { wch: 24 }, // Preço que você passou
   { wch: 24 }, // Preço que o cliente tem
   { wch: 16 }, // Subtotal
-  { wch: 22 }, // Total da Negociação
+  { wch: 26 }, // Total da Negociação com IPI
   { wch: 32 }, // Motivo
 ];
 
@@ -70,10 +72,15 @@ function labelOrigem(o?: string): string {
   return '';
 }
 
+// Soma o valor total de uma lista de itens já COM o IPI de cada item.
+function totalComIPI(itens: NegociacaoItem[]): number {
+  return itens.reduce((s, i) => s + i.quantidade * i.precoPassado * (1 + (i.ipi || 0) / 100), 0);
+}
+
 // Monta as linhas de UMA negociação (em aberto). Cada material vira uma linha.
 function linhasDeAberta(n: NegociacaoAbertaExport): Linha[] {
   const itens = n.itens;
-  const total = itens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0);
+  const total = totalComIPI(itens);
   if (itens.length === 0) {
     return [{
       'Cliente': n.cliente.empresa,
@@ -83,11 +90,12 @@ function linhasDeAberta(n: NegociacaoAbertaExport): Linha[] {
       'Material': '',
       'Origem': '',
       'ICMS (%)': '',
+      'IPI (%)': '',
       'Quantidade (KG)': 0,
       'Preço que você passou (R$/kg)': 0,
       'Preço que o cliente tem (R$/kg)': '',
       'Subtotal (R$)': 0,
-      'Total da Negociação (R$)': total,
+      'Total da Negociação com IPI (R$)': total,
       'Motivo (se perdida)': '',
     }];
   }
@@ -99,11 +107,12 @@ function linhasDeAberta(n: NegociacaoAbertaExport): Linha[] {
     'Material': it.material,
     'Origem': labelOrigem(it.origem),
     'ICMS (%)': it.icms ?? '',
+    'IPI (%)': it.ipi ?? '',
     'Quantidade (KG)': it.quantidade,
     'Preço que você passou (R$/kg)': it.precoPassado,
     'Preço que o cliente tem (R$/kg)': it.precoCliente ?? '',
     'Subtotal (R$)': it.quantidade * it.precoPassado,
-    'Total da Negociação (R$)': idx === 0 ? total : '',
+    'Total da Negociação com IPI (R$)': idx === 0 ? total : '',
     'Motivo (se perdida)': '',
   }));
 }
@@ -115,7 +124,7 @@ function linhasDeAberta(n: NegociacaoAbertaExport): Linha[] {
 function linhasDeResolvida(n: NegociacaoResolvida): Linha[] {
   const statusLabel = n.status === 'aprovada' ? 'Aprovada' : 'Perdida';
   if (n.itens && n.itens.length > 0) {
-    const total = n.itens.reduce((s, i) => s + i.quantidade * i.precoPassado, 0);
+    const total = totalComIPI(n.itens);
     return n.itens.map((it, idx) => ({
       'Cliente': n.empresa,
       'Vendedor': n.vendedor,
@@ -124,11 +133,12 @@ function linhasDeResolvida(n: NegociacaoResolvida): Linha[] {
       'Material': it.material,
       'Origem': labelOrigem(it.origem),
       'ICMS (%)': it.icms ?? '',
+      'IPI (%)': it.ipi ?? '',
       'Quantidade (KG)': it.quantidade,
       'Preço que você passou (R$/kg)': it.precoPassado,
       'Preço que o cliente tem (R$/kg)': it.precoCliente ?? '',
       'Subtotal (R$)': it.quantidade * it.precoPassado,
-      'Total da Negociação (R$)': idx === 0 ? total : '',
+      'Total da Negociação com IPI (R$)': idx === 0 ? total : '',
       'Motivo (se perdida)': idx === 0 ? n.motivo : '',
     }));
   }
@@ -140,11 +150,12 @@ function linhasDeResolvida(n: NegociacaoResolvida): Linha[] {
     'Material': n.material,
     'Origem': '',
     'ICMS (%)': '',
+    'IPI (%)': '',
     'Quantidade (KG)': n.quantidade,
     'Preço que você passou (R$/kg)': 0,
     'Preço que o cliente tem (R$/kg)': '',
     'Subtotal (R$)': 0,
-    'Total da Negociação (R$)': n.preco,
+    'Total da Negociação com IPI (R$)': n.preco,
     'Motivo (se perdida)': n.motivo,
   }];
 }
