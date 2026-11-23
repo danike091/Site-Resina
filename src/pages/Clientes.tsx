@@ -16,7 +16,7 @@ import {
   Plus, Search, Phone, Mail, Pencil,
   Building2, CheckCircle, AlertCircle, Clock, AlertTriangle, MapPin, Trophy, Check, X,
   Handshake, FileText, CheckCircle2, XCircle, Undo2, Trash2, Pin, PinOff, DoorOpen,
-  Download,
+  Download, ArrowLeftRight, CheckSquare, Square,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -203,12 +203,26 @@ export default function Clientes() {
   // Força re-render quando uma negociação legada (localStorage) é alterada.
   const [negHistTick, setNegHistTick] = useState(0);
 
+  // ── Modo de transferência de clientes entre vendedores ───────────────────────
+  // Igual ao de Leads: entra num modo de seleção, marca os cards, escolhe o
+  // vendedor de destino e transfere (atualiza o responsável).
+  const [transferMode, setTransferMode] = useState(false);
+  const [selectedClienteIds, setSelectedClienteIds] = useState<Set<string>>(new Set());
+  const [transferTargetId, setTransferTargetId] = useState('');
+  const [transferConfirmOpen, setTransferConfirmOpen] = useState(false);
+
   const isAdmin = currentUser?.role === 'gestor';
 
   // Vendedores que aparecem como abas (gestor + vendedores)
   const vendedores = data.users
     .filter(u => u.role === 'vendedor' || u.role === 'gestor')
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+  // Vendedores disponíveis como destino da transferência (todos exceto o
+  // usuário atual) — mesmas regras usadas na tela de Leads.
+  const vendedoresTransfer = data.users.filter(
+    u => (u.role === 'vendedor' || u.role === 'gestor' || u.role === 'representante_externo') && u.id !== currentUser?.id
+  );
 
   const myClientes = data.clientes.filter(c => {
     // Quem o gestor vê: todos (padrão) ou só do vendedor selecionado na aba.
@@ -514,6 +528,48 @@ export default function Clientes() {
   const abrirExcluir = (c: Cliente) => {
     setExcluirCliente(c);
     setExcluirOpen(true);
+  };
+
+  // ── Transferência de clientes entre vendedores ──────────────────────────────
+  const toggleSelectCliente = (id: string) => {
+    setSelectedClienteIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const entrarTransferMode = () => {
+    setTransferMode(true);
+    setSelectedClienteIds(new Set());
+    setTransferTargetId('');
+  };
+  const sairTransferMode = () => {
+    setTransferMode(false);
+    setSelectedClienteIds(new Set());
+    setTransferTargetId('');
+    setTransferConfirmOpen(false);
+  };
+  const destinoTransfer = data.users.find(u => u.id === transferTargetId);
+  const abrirConfirmTransfer = () => {
+    if (selectedClienteIds.size === 0) {
+      toast.error('Selecione ao menos um cliente para transferir.');
+      return;
+    }
+    if (!transferTargetId) {
+      toast.error('Escolha o vendedor que vai receber os clientes.');
+      return;
+    }
+    setTransferConfirmOpen(true);
+  };
+  const confirmarTransferencia = () => {
+    if (!transferTargetId || selectedClienteIds.size === 0) return;
+    const ids = Array.from(selectedClienteIds);
+    ids.forEach(id => updateCliente(id, { responsavelId: transferTargetId }));
+    toast.success(
+      `${ids.length} cliente${ids.length !== 1 ? 's' : ''} transferido${ids.length !== 1 ? 's' : ''} para ${destinoTransfer?.name || 'o vendedor'}.`,
+      { description: 'Eles saíram da sua lista e agora aparecem só para quem recebeu.' },
+    );
+    sairTransferMode();
   };
 
   // Abrir o "Estúdio" do cliente — tela com todas as informações e ações.
@@ -952,6 +1008,14 @@ export default function Clientes() {
           <Button variant="outline" onClick={exportarNegociacoes}>
             <Download className="w-4 h-4 mr-1.5" /> Exportar Negociações
           </Button>
+          <Button
+            size="sm"
+            variant={transferMode ? 'default' : 'outline'}
+            onClick={() => (transferMode ? sairTransferMode() : entrarTransferMode())}
+            title="Transferir clientes para outro vendedor"
+          >
+            <ArrowLeftRight className="w-4 h-4 mr-1.5" /> Transferir
+          </Button>
           <Button onClick={openNew}>
             <Plus className="w-4 h-4 mr-1.5" /> Novo Cliente
           </Button>
@@ -1090,7 +1154,7 @@ export default function Clientes() {
               <div
                 key={c.id}
                 className={cn(
-                  "group rounded-xl border p-6 flex flex-col gap-4 hover:shadow-md transition-all",
+                  "group rounded-xl border p-6 flex flex-col gap-4 hover:shadow-md transition-all relative",
                   fixado && "ring-2 ring-primary/70 shadow-sm",
                   emNegociacao
                     ? "bg-amber-50 dark:bg-amber-950/40 border-amber-400 dark:border-amber-600"
@@ -1102,6 +1166,22 @@ export default function Clientes() {
                 )}
               >
                 {/* topo: ícone + nome da empresa + status + pin */}
+                {transferMode && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); toggleSelectCliente(c.id); }}
+                    className={cn(
+                      "absolute top-2 left-2 z-10 rounded transition-colors",
+                      selectedClienteIds.has(c.id)
+                        ? "text-primary"
+                        : "text-muted-foreground/60 hover:text-foreground"
+                    )}
+                    title={selectedClienteIds.has(c.id) ? 'Selecionado' : 'Selecionar'}
+                  >
+                    {selectedClienteIds.has(c.id)
+                      ? <CheckSquare className="w-5 h-5" />
+                      : <Square className="w-5 h-5" />}
+                  </button>
+                )}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={cn("w-11 h-11 rounded-lg flex items-center justify-center shrink-0", emNegociacao ? "bg-amber-500/15" : temVendaMes ? "bg-emerald-500/15" : semVenda60 ? "bg-red-500/15" : "bg-primary/10")}>
@@ -2348,6 +2428,63 @@ export default function Clientes() {
             <Button variant="outline" onClick={() => { setExcRelOpen(false); setExcRelLinha(null); }}>Cancelar</Button>
             <Button variant="destructive" onClick={confirmarExcluirRel} className="gap-1.5">
               <Trash2 className="w-4 h-4" /> Excluir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Barra de transferência (modo seleção) */}
+      {transferMode && (
+        <div className="shrink-0 border-t border-border bg-card px-4 py-3 flex flex-wrap items-center gap-3 rounded-xl">
+          <div className="flex items-center gap-2 text-sm">
+            <CheckSquare className="w-4 h-4 text-primary" />
+            <span className="font-medium">
+              {selectedClienteIds.size} cliente{selectedClienteIds.size !== 1 ? 's' : ''} selecionado{selectedClienteIds.size !== 1 ? 's' : ''}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            <span className="text-xs text-muted-foreground hidden sm:inline">Transferir para:</span>
+            <Select value={transferTargetId || 'none'} onValueChange={v => setTransferTargetId(v === 'none' ? '' : v)}>
+              <SelectTrigger className="h-9 w-56 text-sm">
+                <SelectValue placeholder="Selecionar vendedor" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Selecionar vendedor</SelectItem>
+                {vendedoresTransfer.map(u => (
+                  <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button size="sm" onClick={abrirConfirmTransfer} disabled={selectedClienteIds.size === 0 || !transferTargetId}>
+              <ArrowLeftRight className="w-4 h-4 mr-1.5" /> Transferir
+            </Button>
+            <Button size="sm" variant="outline" onClick={sairTransferMode}>Cancelar</Button>
+          </div>
+        </div>
+      )}
+
+      {/* Dialog de confirmação da transferência */}
+      <Dialog open={transferConfirmOpen} onOpenChange={setTransferConfirmOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ArrowLeftRight className="w-5 h-5 text-primary" />
+              Confirmar transferência
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 text-sm">
+            <p className="text-muted-foreground">
+              Transferir <strong className="text-foreground">{selectedClienteIds.size}</strong> cliente{selectedClienteIds.size !== 1 ? 's' : ''} para{' '}
+              <strong className="text-foreground">{destinoTransfer?.name || '—'}</strong>?
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Eles sairão da sua lista e passarão a aparecer apenas para o vendedor escolhido.
+            </p>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setTransferConfirmOpen(false)}>Cancelar</Button>
+            <Button onClick={confirmarTransferencia}>
+              <ArrowLeftRight className="w-4 h-4 mr-1.5" /> Confirmar
             </Button>
           </DialogFooter>
         </DialogContent>
