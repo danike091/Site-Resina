@@ -7,12 +7,13 @@ import {
   LogOut, Menu, X, ChevronRight, MapPin,
   BookOpen, Sparkles,
   FileText, CircleDollarSign, Telescope, Unlink,
-  Sun, Moon, Monitor, ShieldCheck, Package
+  Sun, Moon, Monitor, ShieldCheck, Package, Layers
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import GastosModal from '@/components/GastosModal';
 import RelatorioPessoalButton from '@/components/RelatorioPessoalButton';
 import { AzulPackDialog } from '@/components/AzulPackDialog';
+import { PPDialog } from '@/components/PPDialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
@@ -57,6 +58,7 @@ export default function Layout() {
   const [gastosOpen, setGastosOpen] = useState(false);
   const [relOpen, setRelOpen] = useState(false);
   const [azulPackOpen, setAzulPackOpen] = useState(false);
+  const [ppOpen, setPpOpen] = useState(false);
 
   const visibleSections = navSections
     .map(section => ({
@@ -250,6 +252,15 @@ export default function Layout() {
             Azul Pack
           </button>
 
+          {/* Botão PP (quadro de clientes que usam PP) */}
+          <button
+            onClick={() => setPpOpen(true)}
+            className="group relative flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white ring-1 ring-amber-500/30"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            PP
+          </button>
+
           {/* Botão chamativo de Prospecção */}
           <NavLink
             to="/prospeccao"
@@ -391,6 +402,11 @@ export default function Layout() {
       {/* Azul Pack — solicitação de material */}
       {currentUser && !isRepExterno && !isRestrito && (
         <AzulPackDialog open={azulPackOpen} onOpenChange={setAzulPackOpen} />
+      )}
+
+      {/* PP — quadro de clientes que usam PP */}
+      {currentUser && !isRepExterno && !isRestrito && (
+        <PPDialog open={ppOpen} onOpenChange={setPpOpen} />
       )}
 
     </div>
