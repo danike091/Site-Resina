@@ -501,12 +501,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const mesBR  = brasiliaDate.getMonth() + 1;
       const anoBR  = brasiliaDate.getFullYear();
 
-      // ── Preview do mês corrente (a partir do dia 28) ───────────────────────
-      // Regenera o relatório do mês corrente enquanto o mês ainda está aberto,
-      // para que o preview acompanhe as vendas registradas nos dias 28 a 31
-      // (antes o preview ficava congelado no dia 28 e ignorava esses dias).
-      if (diaBR >= 28) {
-        console.log(`[Relatório D28+] Atualizando preview de ${mesBR}/${anoBR}...`);
+      // ── Preview do mês corrente (nos últimos dias do mês) ───────────────────
+      // Gera a prévia do relatório do mês corrente bem no final do mês, calculando
+      // o último dia de forma dinâmica (meses têm 28, 30 ou 31 dias). Assim todos
+      // os pedidos registrados nos dias 29, 30 e 31 entram no relatório pessoal.
+      // Inicia 3 dias antes do último dia para garantir a regeneração mesmo que
+      // o app não seja aberto exatamente no último dia.
+      const ultimoDiaDoMes = new Date(anoBR, mesBR, 0).getDate(); // ex.: fev→28, abr→30, jan→31
+      const inicioPreview = Math.max(1, ultimoDiaDoMes - 2);
+      if (diaBR >= inicioPreview) {
+        console.log(`[Relatório Final do Mês] Atualizando preview de ${mesBR}/${anoBR} (dia ${diaBR}, último dia ${ultimoDiaDoMes})...`);
         await gerarRelatorio(mesBR, anoBR);
         // Atualiza também os relatórios individuais do mês corrente (preview)
         await enviarRelatoriosIndividuais(mesBR, anoBR);
