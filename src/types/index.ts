@@ -283,6 +283,8 @@ export interface Relatorio {
   metas: RelatorioMetas;
   metasPorVendedor?: RelatorioMetaVendedor[];
   gastosVendedores?: RelatorioGastoVendedor[];
+  anexoUrl?: string;
+  anexoNome?: string;
 }
 
 export interface Ferias {

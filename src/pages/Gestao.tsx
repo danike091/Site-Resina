@@ -3149,13 +3149,15 @@ function labelStatusLeadPerfil(s: LeadStatus): string {
 
 // ─── Página principal ─────────────────────────────────────────────────────────
 export default function Gestao() {
-  const { currentUser, data, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio, forcarResetMes } = useApp();
+  const { currentUser, data, getTotalVendidoReais, getTotalVendidoKg, gerarRelatorio, setAnexoRelatorio, forcarResetMes } = useApp();
   const [relatorioAberto, setRelatorioAberto] = useState<Relatorio | null>(null);
   const [financeiroDesbloqueado, setFinanceiroDesbloqueado] = useState(false);
   const [relatoriosGeraisDesbloqueado, setRelatoriosGeraisDesbloqueado] = useState(false);
   const [relatoriosPessoaisDesbloqueado, setRelatoriosPessoaisDesbloqueado] = useState(false);
   const [relatoriosView, setRelatoriosView] = useState<'menu' | 'gerais' | 'pessoais'>('menu');
   const [regenerandoRel, setRegenerandoRel] = useState<string | null>(null);
+  const [anexandoRelId, setAnexandoRelId] = useState<string | null>(null);
+  const [anexoVisualizacao, setAnexoVisualizacao] = useState<{ url: string; nome: string } | null>(null);
   const [mesesPublicados, setMesesPublicados] = useState<MesPublicado[]>([]);
   const [mesFinanceiroAberto, setMesFinanceiroAberto] = useState<MesPublicado | null>(null);
   const [financeiroAbaModo, setFinanceiroAbaModo] = useState<'historico' | 'atual'>('historico');
@@ -3386,6 +3388,48 @@ export default function Gestao() {
     if (a.ano !== b.ano) return b.ano - a.ano;
     return b.mes - a.mes;
   });
+
+  // ── Anexar/abrir/remover arquivo de um relatório mensal ─────────────────────
+  const enviarAnexoRelatorioStorage = async (rel: Relatorio, file: File): Promise<{ url: string; nome: string }> => {
+    const ext = file.name.split('.').pop();
+    const nomeArquivo = `${rel.ano}-${String(rel.mes).padStart(2, '0')}/${Date.now()}.${ext}`;
+    const { error: upErr } = await supabase.storage
+      .from('relatorios-anexos')
+      .upload(nomeArquivo, file, { upsert: false });
+    if (upErr) throw upErr;
+    const { data: urlData } = supabase.storage.from('relatorios-anexos').getPublicUrl(nomeArquivo);
+    return { url: urlData.publicUrl, nome: file.name };
+  };
+
+  const handleAnexarRelatorio = async (rel: Relatorio, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAnexandoRelId(rel.id);
+    try {
+      const { url, nome } = await enviarAnexoRelatorioStorage(rel, file);
+      const ok = await setAnexoRelatorio(rel.id, url, nome);
+      if (ok) toast.success('Arquivo anexado ao relatório!');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao anexar arquivo no relatório';
+      toast.error(msg);
+    } finally {
+      setAnexandoRelId(null);
+      e.target.value = '';
+    }
+  };
+
+  const removerAnexoRelatorio = async (rel: Relatorio) => {
+    setAnexandoRelId(rel.id);
+    try {
+      const ok = await setAnexoRelatorio(rel.id, null, null);
+      if (ok) toast.success('Anexo removido do relatório.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro ao remover anexo do relatório';
+      toast.error(msg);
+    } finally {
+      setAnexandoRelId(null);
+    }
+  };
 
   return (
     <div className="p-6 space-y-6">
@@ -3664,6 +3708,57 @@ export default function Gestao() {
                                 <p className="text-sm font-bold text-foreground">{formatCurrency(rel.faturamentoTotal)}</p>
                                 <p className="text-xs text-muted-foreground">{formatKg(rel.kgTotal)}</p>
                               </div>
+                              {rel.anexoUrl ? (
+                                <>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-8 px-2 gap-1.5 text-primary"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setAnexoVisualizacao({ url: rel.anexoUrl!, nome: rel.anexoNome || 'Anexo' });
+                                    }}
+                                    title="Abrir o arquivo anexado sem sair do site"
+                                  >
+                                    <Paperclip className="w-3.5 h-3.5" />
+                                    <span className="hidden md:inline">Abrir anexo</span>
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-8 px-2 gap-1.5 text-muted-foreground"
+                                    disabled={anexandoRelId === rel.id}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      removerAnexoRelatorio(rel);
+                                    }}
+                                    title="Remover anexo deste relatório"
+                                  >
+                                    {anexandoRelId === rel.id
+                                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      : <Trash2 className="w-3.5 h-3.5" />}
+                                  </Button>
+                                </>
+                              ) : (
+                                <label
+                                  title="Anexar um arquivo a este relatório (PDF, planilha, imagem...)"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="cursor-pointer"
+                                >
+                                  <input
+                                    type="file"
+                                    className="hidden"
+                                    accept=".pdf,.doc,.docx,.xlsx,.xls,.csv,image/*"
+                                    onChange={(e) => handleAnexarRelatorio(rel, e)}
+                                  />
+                                  <span className="inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors">
+                                    {anexandoRelId === rel.id
+                                      ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      : <Upload className="w-3.5 h-3.5" />}
+                                    <span className="hidden md:inline">Anexar</span>
+                                  </span>
+                                </label>
+                              )}
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -4077,6 +4172,55 @@ export default function Gestao() {
               {deletingGasto ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
               Excluir
             </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal - Visualizar anexo do relatório mensal (sem sair do site) */}
+      <Dialog open={!!anexoVisualizacao} onOpenChange={open => { if (!open) setAnexoVisualizacao(null); }}>
+        <DialogContent className="max-w-2xl w-full">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Paperclip className="w-5 h-5 text-primary" />
+              {anexoVisualizacao?.nome || 'Anexo do relatório'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="mt-2 flex flex-col items-center gap-4">
+            {anexoVisualizacao && (() => {
+              const u = anexoVisualizacao.url.toLowerCase();
+              const isPdf = u.includes('.pdf') || u.includes('application/pdf');
+              const isImg = u.match(/\.(jpe?g|png|webp|gif|bmp|svg)(\?|$)/) || u.includes('image/');
+              return isPdf ? (
+                <iframe
+                  src={anexoVisualizacao.url}
+                  className="w-full rounded border"
+                  style={{ height: '70vh' }}
+                  title="Anexo do relatório"
+                />
+              ) : isImg ? (
+                <img
+                  src={anexoVisualizacao.url}
+                  alt="Anexo do relatório"
+                  className="max-w-full max-h-[70vh] rounded object-contain border"
+                />
+              ) : (
+                <div className="text-center py-10 px-4">
+                  <FileText className="w-12 h-12 text-muted-foreground/40 mx-auto mb-3" />
+                  <p className="text-sm text-muted-foreground mb-4">
+                    Este tipo de arquivo não pode ser exibido aqui.
+                  </p>
+                </div>
+              );
+            })()}
+            <a
+              href={anexoVisualizacao?.url ?? '#'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline"
+            >
+              <ExternalLink className="w-4 h-4" />
+              Abrir em nova aba
+            </a>
           </div>
         </DialogContent>
       </Dialog>

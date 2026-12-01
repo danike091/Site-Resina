@@ -268,6 +268,8 @@ function dbRelatorioToApp(row: Record<string, unknown>): Relatorio {
     metas: (row.metas as Relatorio['metas']) || METAS_VAZIAS,
     metasPorVendedor: (row.metas_por_vendedor as Relatorio['metasPorVendedor']) || undefined,
     gastosVendedores: (row.gastos_vendedores as Relatorio['gastosVendedores']) || undefined,
+    anexoUrl: (row.anexo_url as string) || undefined,
+    anexoNome: (row.anexo_nome as string) || undefined,
   };
 }
 
@@ -305,6 +307,7 @@ interface AppContextType {
   updateVisita: (id: string, visita: Partial<Visita>) => Promise<void>;
   deleteVisita: (id: string) => Promise<void>;
   gerarRelatorio: (mes: number, ano: number) => Promise<void>;
+  setAnexoRelatorio: (relId: string, anexoUrl: string | null, anexoNome: string | null) => Promise<boolean>;
   forcarResetMes: (mes: number, ano: number) => Promise<void>;
   saveFerias: (userId: string, periodos: { inicio: string; fim: string }[]) => Promise<void>;
   registrarNegociacao: (entry: Omit<NegociacaoHist, 'id'>) => Promise<void>;
@@ -1310,6 +1313,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toast.success('Relatório gerado com sucesso!');
   };
 
+  // ─── Anexar/remover arquivo de um relatório mensal ──────────────────────────
+  const setAnexoRelatorio = async (relId: string, anexoUrl: string | null, anexoNome: string | null): Promise<boolean> => {
+    const { error } = await supabase
+      .from('relatorios')
+      .update({ anexo_url: anexoUrl, anexo_nome: anexoNome })
+      .eq('id', relId);
+    if (error) {
+      toast.error('Erro ao salvar anexo do relatório');
+      return false;
+    }
+    setData(d => ({
+      ...d,
+      relatorios: d.relatorios.map(r =>
+        r.id === relId
+          ? { ...r, anexoUrl: anexoUrl ?? undefined, anexoNome: anexoNome ?? undefined }
+          : r
+      ),
+    }));
+    return true;
+  };
+
   // ─── Forçar reset de um mês específico (apaga log e re-executa) ─────────────
   const forcarResetMes = async (mes: number, ano: number) => {
     const agora = new Date();
@@ -1498,6 +1522,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       getTotalVendidoReais, getTotalVendidoKg,
       addVisita, updateVisita, deleteVisita,
       gerarRelatorio,
+      setAnexoRelatorio,
       forcarResetMes,
       saveFerias,
       registrarNegociacao,
