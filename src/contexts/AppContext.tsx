@@ -1295,7 +1295,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     const gastosVendedores = Object.values(gastosMap).sort((a, b) => b.totalGastos - a.totalGastos);
 
-    const { data: row, error } = await supabase.from('relatorios').upsert({
+    // Tenta primeiro o upsert completo. Se alguma coluna opcional ainda não
+    // existir no banco (ex.: gastos_vendedores), refaz sem essas colunas para
+    // que o relatório seja gerado mesmo em schema parcialmente migrado.
+    const payloadCompleto = {
       mes, ano,
       gerado_em: new Date().toISOString(),
       faturamento_total: faturamentoTotal, kg_total: kgTotal,
@@ -1303,12 +1306,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pipeline, conversao, metas,
       metas_por_vendedor: metasPorVendedor.length > 0 ? metasPorVendedor : null,
       gastos_vendedores: gastosVendedores.length > 0 ? gastosVendedores : null,
-    }, { onConflict: 'mes,ano' }).select().single();
+    };
+    let upsertRes = await supabase.from('relatorios')
+      .upsert(payloadCompleto, { onConflict: 'mes,ano' }).select().single();
 
-    if (error) { toast.error('Erro ao gerar relatório'); return; }
+    if (upsertRes.error) {
+      const payloadReduzido = {
+        mes, ano,
+        gerado_em: new Date().toISOString(),
+        faturamento_total: faturamentoTotal, kg_total: kgTotal,
+        vendedores, top_clientes: topClientes,
+        pipeline, conversao, metas,
+        metas_por_vendedor: metasPorVendedor.length > 0 ? metasPorVendedor : null,
+      };
+      upsertRes = await supabase.from('relatorios')
+        .upsert(payloadReduzido, { onConflict: 'mes,ano' }).select().single();
+    }
+
+    if (upsertRes.error) { console.error('Erro ao gerar relatório:', upsertRes.error); toast.error('Erro ao gerar relatório'); return; }
     setData(d => {
       const sem = d.relatorios.filter(r => !(r.mes === mes && r.ano === ano));
-      return { ...d, relatorios: [dbRelatorioToApp(row as Record<string, unknown>), ...sem] };
+      return { ...d, relatorios: [dbRelatorioToApp(upsertRes.data as Record<string, unknown>), ...sem] };
     });
     toast.success('Relatório gerado com sucesso!');
   };
