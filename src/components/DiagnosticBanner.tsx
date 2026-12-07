@@ -1,16 +1,29 @@
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
-import { AlertTriangle, RefreshCw, X, CheckCircle2, Loader2 } from 'lucide-react';
+import { AlertTriangle, RefreshCw, X, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 
-// Painel de diagnóstico temporário: mostra o status do carregamento dos dados
-// do banco para que possamos identificar por que "nada carrega". Pode ser
-// fechado pelo usuário. Remove quando o problema estiver resolvido.
+// Painel de diagnóstico: sempre visível enquanto diagnosticamos o problema de
+// "nada carrega". Mostra status da conexão, contagens por tabela e presença das
+// variáveis de ambiente no navegador. Remove quando estabilizar.
+function statusVazio(v: unknown): boolean {
+  return v === undefined || v === null || v === '';
+}
+
 export function DiagnosticBanner() {
   const { data, loading, loadError, reload } = useApp();
   const [open, setOpen] = useState(true);
-  const [showDetails, setShowDetails] = useState(false);
+  const [expanded, setExpanded] = useState(true);
 
-  if (!open) return null;
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="fixed bottom-3 right-3 z-[9999] rounded-full bg-primary text-primary-foreground px-3 py-2 text-xs font-medium shadow-lg"
+      >
+        Diagnóstico
+      </button>
+    );
+  }
 
   const counts = {
     leads: data.leads.length,
@@ -25,46 +38,62 @@ export function DiagnosticBanner() {
   };
   const totalGeral = Object.values(counts).reduce((a, b) => a + b, 0);
   const temErro = !!loadError;
-  const tudoVazio = !loading && !temErro && totalGeral === 0;
 
-  // Só exibe quando há algo relevante a mostrar (erro, carregando, ou tudo vazio)
-  if (!temErro && !loading && !tudoVazio) return null;
+  const supaUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const supaKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+  const urlOk = !statusVazio(supaUrl) && /^https?:\/\//.test(String(supaUrl));
+  const keyOk = !statusVazio(supaKey) && String(supaKey).length > 20;
 
-  const cor = temErro ? 'bg-red-600' : loading ? 'bg-amber-500' : 'bg-amber-500';
+  const cor = temErro ? 'bg-red-600' : loading ? 'bg-amber-500' : totalGeral === 0 ? 'bg-orange-500' : 'bg-emerald-600';
 
   return (
-    <div className="fixed bottom-3 right-3 z-[9999] w-[340px] max-w-[calc(100vw-1.5rem)] rounded-xl shadow-2xl shadow-black/30 overflow-hidden border border-border">
+    <div className="fixed bottom-3 right-3 z-[9999] w-[360px] max-w-[calc(100vw-1.5rem)] rounded-xl shadow-2xl shadow-black/40 overflow-hidden border border-border">
       <div className={`${cor} text-white px-3 py-2 flex items-center gap-2`}>
-        {temErro ? <AlertTriangle className="w-4 h-4 shrink-0" /> : loading ? <Loader2 className="w-4 h-4 shrink-0 animate-spin" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
+        {temErro ? <XCircle className="w-4 h-4 shrink-0" /> : loading ? <Loader2 className="w-4 h-4 shrink-0 animate-spin" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
         <span className="text-xs font-semibold flex-1">
-          {temErro ? 'Erro ao carregar dados' : loading ? 'Carregando dados…' : 'Nenhum dado encontrado'}
+          {temErro ? 'Erro ao carregar dados' : loading ? 'Carregando dados…' : totalGeral === 0 ? 'Banco retornou vazio' : 'Dados carregados'}
         </span>
-        <button onClick={() => setShowDetails(s => !s)} className="text-white/90 hover:text-white text-[11px] underline">
-          {showDetails ? 'ocultar' : 'detalhes'}
+        <button onClick={() => setExpanded(e => !e)} className="text-white/90 hover:text-white text-[11px] underline">
+          {expanded ? 'ocultar' : 'detalhes'}
         </button>
         <button onClick={() => setOpen(false)} className="text-white/90 hover:text-white">
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {showDetails && (
-        <div className="bg-card text-card-foreground p-3 text-[11px] space-y-2 max-h-[260px] overflow-auto">
-          {temErro ? (
+      {expanded && (
+        <div className="bg-card text-card-foreground p-3 text-[11px] space-y-2.5 max-h-[320px] overflow-auto">
+          {/* Erro */}
+          {temErro && (
             <div>
-              <p className="font-semibold text-red-600 mb-1">Mensagem de erro:</p>
-              <p className="text-muted-foreground break-words">{loadError}</p>
+              <p className="font-semibold text-red-600 mb-1">Mensagem de erro do banco:</p>
+              <p className="text-muted-foreground break-words bg-muted/40 rounded p-1.5">{loadError}</p>
             </div>
-          ) : loading ? (
-            <p className="text-muted-foreground">Conectando ao banco de dados…</p>
-          ) : (
-            <p className="text-muted-foreground">
-              A conexão funcionou, mas todas as tabelas voltaram vazias. Isso pode indicar que o banco está vazio ou que o acesso de leitura está bloqueado.
-            </p>
           )}
 
+          {/* Variáveis de ambiente no navegador */}
+          <div>
+            <p className="font-semibold mb-1">Variáveis de ambiente (navegador):</p>
+            <div className="space-y-0.5 text-muted-foreground">
+              <span className="flex justify-between">
+                <span>VITE_SUPABASE_URL</span>
+                <span className={urlOk ? 'text-emerald-600 font-medium' : 'text-red-600 font-medium'}>
+                  {urlOk ? '✓ presente' : '✗ ausente'}
+                </span>
+              </span>
+              <span className="flex justify-between">
+                <span>VITE_SUPABASE_ANON_KEY</span>
+                <span className={keyOk ? 'text-emerald-600 font-medium' : 'text-red-600 font-medium'}>
+                  {keyOk ? '✓ presente' : '✗ ausente'}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          {/* Contagens */}
           <div>
             <p className="font-semibold mb-1 flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" /> Registros carregados:
+              <CheckCircle2 className="w-3 h-3" /> Registros carregados (total: {totalGeral}):
             </p>
             <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
               {Object.entries(counts).map(([k, v]) => (
