@@ -279,6 +279,8 @@ interface AppContextType {
   data: AppData;
   currentUser: User | null;
   loading: boolean;
+  loadError: string | null;
+  reload: () => Promise<void>;
   metaQualificadosSemana: number;
   updateMetaQualificadosSemana: (valor: number) => Promise<void>;
   login: (username: string, password: string) => boolean;
@@ -322,6 +324,7 @@ const AppContext = createContext<AppContextType | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(emptyAppData());
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [metaQualificadosSemana, setMetaQualificadosSemana] = useState(25);
 
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -335,6 +338,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ── Carrega todos os dados do banco ──────────────────────────────────────
   const loadAll = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist] = await Promise.all([
         supabase.from('leads').select('*').order('criado_em', { ascending: false }),
@@ -363,7 +367,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (negHist.error)    erros.push(`negociacoes_hist: ${negHist.error.message}`);
       if (erros.length > 0) {
         console.error('Erros ao carregar tabelas:', erros);
+        setLoadError(erros.join(' | '));
         toast.error('Erro ao carregar dados: ' + erros[0]);
+      } else {
+        setLoadError(null);
       }
 
       // Carrega configurações
@@ -407,6 +414,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      setLoadError(msg);
       toast.error('Erro ao carregar dados do servidor');
     } finally {
       setLoading(false);
@@ -1529,6 +1538,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider value={{
       data, currentUser, loading,
+      loadError, reload: loadAll,
       metaQualificadosSemana, updateMetaQualificadosSemana,
       login, logout,
       addLead, updateLead, deleteLead,
