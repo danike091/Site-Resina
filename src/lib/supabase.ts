@@ -1,28 +1,22 @@
 import { createClient } from '@supabase/supabase-js';
+import { SUPABASE_URL_FALLBACK, SUPABASE_ANON_KEY_FALLBACK } from '@/lib/env.runtime';
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
-
-// Diagnóstico exposto no console para identificar problemas de configuração.
-// Se a URL ou a chave estiverem vazias/malformadas, todas as chamadas falham
-// com "TypeError: Load failed" no navegador.
-if (typeof window !== 'undefined') {
-  // eslint-disable-next-line no-console
-  console.info('[supabase] url presente?', !!supabaseUrl, '| chave presente?', !!supabaseAnonKey);
-  if (!supabaseUrl) {
-    // eslint-disable-next-line no-console
-    console.error('[supabase] VITE_SUPABASE_URL está VAZIA — as variáveis de ambiente não chegaram ao navegador. Verifique o arquivo .env e o painel de variáveis de ambiente.');
-  }
-  if (!supabaseAnonKey) {
-    // eslint-disable-next-line no-console
-    console.error('[supabase] VITE_SUPABASE_ANON_KEY está VAZIA — as variáveis de ambiente não chegaram ao navegador.');
-  }
-}
+// Prioriza as variáveis injetadas pelo Vite (import.meta.env). Se elas não
+// chegarem ao navegador (servidor de preview carregado antes do .env, por
+// exemplo), usa o fallback gerado em build a partir do .env. Apenas valores
+// PUBLICOS (anon key) — nunca a service role.
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || SUPABASE_URL_FALLBACK;
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() || SUPABASE_ANON_KEY_FALLBACK;
 
 export const supabaseUrlConfigured = !!supabaseUrl && /^https?:\/\//.test(supabaseUrl);
 export const supabaseKeyConfigured = !!supabaseAnonKey && supabaseAnonKey.length > 20;
 
+if (typeof window !== 'undefined') {
+  // eslint-disable-next-line no-console
+  console.info('[supabase] url configurada?', supabaseUrlConfigured, '| chave configurada?', supabaseKeyConfigured);
+}
+
 export const supabase = createClient(
-  supabaseUrl && /^https?:\/\//.test(supabaseUrl) ? supabaseUrl : 'https://invalid.placeholder.supabase.co',
+  supabaseUrlConfigured ? supabaseUrl : 'https://invalid.placeholder.supabase.co',
   supabaseAnonKey || 'placeholder-anon-key'
 );
