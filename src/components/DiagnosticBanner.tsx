@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '@/contexts/AppContext';
+import { supabaseUrlConfigured, supabaseKeyConfigured } from '@/lib/supabase';
 import { AlertTriangle, RefreshCw, X, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 
 // Painel de diagnóstico: sempre visível enquanto diagnosticamos o problema de
@@ -41,8 +42,8 @@ export function DiagnosticBanner() {
 
   const supaUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const supaKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-  const urlOk = !statusVazio(supaUrl) && /^https?:\/\//.test(String(supaUrl));
-  const keyOk = !statusVazio(supaKey) && String(supaKey).length > 20;
+  const urlOk = supabaseUrlConfigured;
+  const keyOk = supabaseKeyConfigured;
 
   const cor = temErro ? 'bg-red-600' : loading ? 'bg-amber-500' : totalGeral === 0 ? 'bg-orange-500' : 'bg-emerald-600';
 
@@ -78,16 +79,32 @@ export function DiagnosticBanner() {
               <span className="flex justify-between">
                 <span>VITE_SUPABASE_URL</span>
                 <span className={urlOk ? 'text-emerald-600 font-medium' : 'text-red-600 font-medium'}>
-                  {urlOk ? '✓ presente' : '✗ ausente'}
+                  {urlOk ? '✓ presente' : '✗ ausente/vazia'}
                 </span>
               </span>
               <span className="flex justify-between">
                 <span>VITE_SUPABASE_ANON_KEY</span>
                 <span className={keyOk ? 'text-emerald-600 font-medium' : 'text-red-600 font-medium'}>
-                  {keyOk ? '✓ presente' : '✗ ausente'}
+                  {keyOk ? '✓ presente' : '✗ ausente/vazia'}
                 </span>
               </span>
             </div>
+            {!urlOk && !keyOk && (
+              <p className="mt-1.5 text-red-600 leading-snug">
+                As chaves do banco não chegaram ao navegador. Por isso todas as
+                tabelas falham com “Load failed”. Clique no ícone de chave na
+                barra de URL do Preview e confirme os valores de
+                VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+              </p>
+            )}
+            {urlOk && keyOk && temErro && (
+              <p className="mt-1.5 text-amber-600 leading-snug">
+                As chaves estão presentes, mas a conexão ainda falha. Pode ser um
+                bloqueio de rede/proxy no navegador, ou o projeto do banco
+                pausado. Tente recarregar; se persistir, verifique o acesso ao
+                endereço do banco.
+              </p>
+            )}
           </div>
 
           {/* Contagens */}
