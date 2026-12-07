@@ -3,12 +3,18 @@ import { useApp } from '@/contexts/AppContext';
 import { supabaseUrlConfigured, supabaseKeyConfigured } from '@/lib/supabase';
 import { AlertTriangle, RefreshCw, X, CheckCircle2, Loader2, XCircle } from 'lucide-react';
 
+// Lista de tabelas consultadas no carregamento, para mostrar status OK/erro de cada uma.
+const TABELAS = [
+  'leads', 'clientes', 'vendas', 'visitas', 'metas',
+  'meta_escritorio', 'relatorios', 'configuracoes', 'ferias', 'negociacoes_hist',
+];
+
 // Painel de diagnóstico: sempre visível enquanto diagnosticamos o problema de
 // "nada carrega". Mostra status da conexão, contagens por tabela e presença das
 // variáveis de ambiente no navegador. Remove quando estabilizar.
 
 export function DiagnosticBanner() {
-  const { data, loading, loadError, reload } = useApp();
+  const { data, loading, loadError, tableErrors, reload } = useApp();
   const [open, setOpen] = useState(true);
   const [expanded, setExpanded] = useState(true);
 
@@ -105,14 +111,26 @@ export function DiagnosticBanner() {
           {/* Contagens */}
           <div>
             <p className="font-semibold mb-1 flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3" /> Registros carregados (total: {totalGeral}):
+              <CheckCircle2 className="w-3 h-3" /> Status por tabela:
             </p>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
-              {Object.entries(counts).map(([k, v]) => (
-                <span key={k} className="flex justify-between">
-                  <span>{k}:</span> <span className="font-medium text-foreground tabular-nums">{v}</span>
-                </span>
-              ))}
+            <div className="space-y-1 text-muted-foreground">
+              {TABELAS.map(t => {
+                const erro = tableErrors[t];
+                const cnt = (counts as Record<string, number>)[t] ?? 0;
+                return erro ? (
+                  <div key={t} className="rounded bg-red-500/10 p-1.5">
+                    <span className="flex justify-between font-medium text-red-600">
+                      <span>✗ {t}</span>
+                    </span>
+                    <span className="block text-[10px] text-red-500/90 break-words mt-0.5">{erro}</span>
+                  </div>
+                ) : (
+                  <span key={t} className="flex justify-between">
+                    <span>✓ {t}</span>
+                    <span className="font-medium text-foreground tabular-nums">{cnt} registro(s)</span>
+                  </span>
+                );
+              })}
             </div>
           </div>
 

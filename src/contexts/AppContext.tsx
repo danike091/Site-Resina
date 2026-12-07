@@ -280,6 +280,7 @@ interface AppContextType {
   currentUser: User | null;
   loading: boolean;
   loadError: string | null;
+  tableErrors: Record<string, string>;
   reload: () => Promise<void>;
   metaQualificadosSemana: number;
   updateMetaQualificadosSemana: (valor: number) => Promise<void>;
@@ -325,6 +326,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(emptyAppData());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [tableErrors, setTableErrors] = useState<Record<string, string>>({});
   const [metaQualificadosSemana, setMetaQualificadosSemana] = useState(25);
 
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -339,28 +341,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadAll = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
+    setTableErrors({});
     try {
-      // Busca todas as tabelas. Em caso de falha de rede (ex.: "Load failed"
-      // no Safari — banco acordando ou instabilidade), tenta novamente até 3x
-      // com pequeno intervalo antes de desistir.
+      // Busca todas as tabelas. Cada chamada resolve (com .error em caso de
+      // falha por tabela), então o app carrega o que conseguir e só falha
+      // totalmente se a rede cair por completo.
       const buscarTudo = async () => {
-        const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist] = await Promise.all([
-          supabase.from('leads').select('*').order('criado_em', { ascending: false }),
-          supabase.from('clientes').select('*').order('data_criacao', { ascending: false }),
-          supabase.from('vendas').select('*').order('criado_em', { ascending: false }),
-          supabase.from('visitas').select('*').order('data_visita', { ascending: true }),
-          supabase.from('metas').select('*'),
-          supabase.from('meta_escritorio').select('*'),
-          supabase.from('relatorios').select('*').order('ano', { ascending: false }),
-          supabase.from('configuracoes').select('*'),
-          supabase.from('ferias').select('*').order('data_inicio', { ascending: true }),
-          supabase.from('negociacoes_hist').select('*').order('data', { ascending: true }),
-        ]);
-        // Se TODAS falharam com erro de rede, joga para tentar de novo.
-        const todasFalharam = [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist]
-          .every(r => r.error && /Load failed|Failed to fetch|NetworkError|fetch/i.test(r.error.message));
+        const r = {
+          leads:        await supabase.from('leads').select('*').order('criado_em', { ascending: false }),
+          clientes:     await supabase.from('clientes').select('*').order('data_criacao', { ascending: false }),
+          vendas:       await supabase.from('vendas').select('*').order('criado_em', { ascending: false }),
+          visitas:      await supabase.from('visitas').select('*').order('data_visita', { ascending: true }),
+          metas:        await supabase.from('metas').select('*'),
+          metaEsc:      await supabase.from('meta_escritorio').select('*'),
+          relatorios:   await supabase.from('relatorios').select('*').order('ano', { ascending: false }),
+          configs:      await supabase.from('configuracoes').select('*'),
+          feriasRes:    await supabase.from('ferias').select('*').order('data_inicio', { ascending: true }),
+          negHist:      await supabase.from('negociacoes_hist').select('*').order('data', { ascending: true }),
+        };
+        const todasFalharam = Object.values(r)
+          .every(x => x.error && /Load failed|Failed to fetch|NetworkError|fetch|Network request failed/i.test(x.error.message));
         if (todasFalharam) throw new Error('NETWORK');
-        return { leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist };
+        return r;
       };
 
       let resultado;
@@ -375,24 +377,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!resultado) throw ultimoErro;
       const { leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist } = resultado;
 
-      // Log de erros por tabela para diagnóstico
-      const erros: string[] = [];
-      if (leads.error)      erros.push(`leads: ${leads.error.message}`);
-      if (clientes.error)   erros.push(`clientes: ${clientes.error.message}`);
-      if (vendas.error)     erros.push(`vendas: ${vendas.error.message}`);
-      if (visitas.error)    erros.push(`visitas: ${visitas.error.message}`);
-      if (metas.error)      erros.push(`metas: ${metas.error.message}`);
-      if (metaEsc.error)    erros.push(`meta_escritorio: ${metaEsc.error.message}`);
-      if (relatorios.error) erros.push(`relatorios: ${relatorios.error.message}`);
-      if (configs.error)    erros.push(`configuracoes: ${configs.error.message}`);
-      if (feriasRes.error)  erros.push(`ferias: ${feriasRes.error.message}`);
-      if (negHist.error)    erros.push(`negociacoes_hist: ${negHist.error.message}`);
-      if (erros.length > 0) {
-        console.error('Erros ao carregar tabelas:', erros);
-        setLoadError(erros.join(' | '));
-        toast.error('Erro ao carregar dados: ' + erros[0]);
+      // Mapa de erros por tabela (para o painel de diagnóstico)
+      const errs: Record<string, string> = {};
+      const map: Record<string, { error: { message: string } | null; data: unknown[] | null }> = {
+        leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist,
+      };
+      const nomes: Record<keyof typeof map, string> = {
+        leads: 'leads', clientes: 'clientes', vendas: 'vendas', visitas: 'visitas',
+        metas: 'metas', metaEsc: 'meta_escritorio', relatorios: 'relatorios', configs: 'configuracoes',
+        feriasRes: 'ferias', negHist: 'negociacoes_hist',
+      };
+      for (const k of Object.keys(map) as (keyof typeof map)[]) {
+        if (map[k].error) errs[nomes[k]] = map[k].error!.message;
+      }
+
+      if (Object.keys(errs).length > 0) {
+        console.error('Erros ao carregar tabelas:', errs);
+        setTableErrors(errs);
+        setLoadError(Object.entries(errs).map(([t, m]) => `${t}: ${m}`).join(' | '));
+        // Só dispara toast de rede se TODAS as tabelas falharam por rede.
+        const todasRede = Object.values(errs).every(m =>
+          /Load failed|Failed to fetch|NetworkError|Network request failed/i.test(m));
+        if (todasRede) {
+          toast.error('Sem conexão com o banco de dados (falha de rede).');
+        } else {
+          // Algumas tabelas falharam (ex.: tabela inexistente). Não assusta o
+          // usuário com toast — o painel de diagnóstico mostra o detalhe.
+          console.warn('Tabelas com erro (parcial):', errs);
+        }
       } else {
         setLoadError(null);
+        setTableErrors({});
       }
 
       // Carrega configurações
@@ -1563,7 +1578,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider value={{
       data, currentUser, loading,
-      loadError, reload: loadAll,
+      loadError, tableErrors, reload: loadAll,
       metaQualificadosSemana, updateMetaQualificadosSemana,
       login, logout,
       addLead, updateLead, deleteLead,
