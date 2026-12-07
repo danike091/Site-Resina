@@ -6,9 +6,6 @@ import { AlertTriangle, RefreshCw, X, CheckCircle2, Loader2, XCircle } from 'luc
 // Painel de diagnóstico: sempre visível enquanto diagnosticamos o problema de
 // "nada carrega". Mostra status da conexão, contagens por tabela e presença das
 // variáveis de ambiente no navegador. Remove quando estabilizar.
-function statusVazio(v: unknown): boolean {
-  return v === undefined || v === null || v === '';
-}
 
 export function DiagnosticBanner() {
   const { data, loading, loadError, reload } = useApp();
@@ -40,10 +37,9 @@ export function DiagnosticBanner() {
   const totalGeral = Object.values(counts).reduce((a, b) => a + b, 0);
   const temErro = !!loadError;
 
-  const supaUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-  const supaKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
   const urlOk = supabaseUrlConfigured;
   const keyOk = supabaseKeyConfigured;
+  const erroRede = temErro && /falha de rede|Load failed|Failed to fetch|NetworkError/i.test(loadError || '');
 
   const cor = temErro ? 'bg-red-600' : loading ? 'bg-amber-500' : totalGeral === 0 ? 'bg-orange-500' : 'bg-emerald-600';
 
@@ -52,7 +48,7 @@ export function DiagnosticBanner() {
       <div className={`${cor} text-white px-3 py-2 flex items-center gap-2`}>
         {temErro ? <XCircle className="w-4 h-4 shrink-0" /> : loading ? <Loader2 className="w-4 h-4 shrink-0 animate-spin" /> : <AlertTriangle className="w-4 h-4 shrink-0" />}
         <span className="text-xs font-semibold flex-1">
-          {temErro ? 'Erro ao carregar dados' : loading ? 'Carregando dados…' : totalGeral === 0 ? 'Banco retornou vazio' : 'Dados carregados'}
+          {temErro ? (erroRede ? 'Sem conexão com o banco' : 'Erro ao carregar dados') : loading ? 'Carregando dados…' : totalGeral === 0 ? 'Banco retornou vazio' : 'Dados carregados'}
         </span>
         <button onClick={() => setExpanded(e => !e)} className="text-white/90 hover:text-white text-[11px] underline">
           {expanded ? 'ocultar' : 'detalhes'}
@@ -99,10 +95,9 @@ export function DiagnosticBanner() {
             )}
             {urlOk && keyOk && temErro && (
               <p className="mt-1.5 text-amber-600 leading-snug">
-                As chaves estão presentes, mas a conexão ainda falha. Pode ser um
-                bloqueio de rede/proxy no navegador, ou o projeto do banco
-                pausado. Tente recarregar; se persistir, verifique o acesso ao
-                endereço do banco.
+                {erroRede
+                  ? 'As chaves estão presentes, mas a sua conexão não consegue alcançar o banco. Pode ser o Wi-Fi/VPN do iPad bloqueando o endereço, ou o banco reiniciando. Toque em “Recarregar dados” — se persistir, teste em outra internet (ex.: dados móveis).'
+                  : 'As chaves estão presentes, mas a conexão ainda falha. Tente recarregar; se persistir, pode ser bloqueio de rede ou o banco pausado.'}
               </p>
             )}
           </div>

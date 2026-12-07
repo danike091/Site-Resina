@@ -340,18 +340,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setLoadError(null);
     try {
-      const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist] = await Promise.all([
-        supabase.from('leads').select('*').order('criado_em', { ascending: false }),
-        supabase.from('clientes').select('*').order('data_criacao', { ascending: false }),
-        supabase.from('vendas').select('*').order('criado_em', { ascending: false }),
-        supabase.from('visitas').select('*').order('data_visita', { ascending: true }),
-        supabase.from('metas').select('*'),
-        supabase.from('meta_escritorio').select('*'),
-        supabase.from('relatorios').select('*').order('ano', { ascending: false }),
-        supabase.from('configuracoes').select('*'),
-        supabase.from('ferias').select('*').order('data_inicio', { ascending: true }),
-        supabase.from('negociacoes_hist').select('*').order('data', { ascending: true }),
-      ]);
+      // Busca todas as tabelas. Em caso de falha de rede (ex.: "Load failed"
+      // no Safari — banco acordando ou instabilidade), tenta novamente até 3x
+      // com pequeno intervalo antes de desistir.
+      const buscarTudo = async () => {
+        const [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist] = await Promise.all([
+          supabase.from('leads').select('*').order('criado_em', { ascending: false }),
+          supabase.from('clientes').select('*').order('data_criacao', { ascending: false }),
+          supabase.from('vendas').select('*').order('criado_em', { ascending: false }),
+          supabase.from('visitas').select('*').order('data_visita', { ascending: true }),
+          supabase.from('metas').select('*'),
+          supabase.from('meta_escritorio').select('*'),
+          supabase.from('relatorios').select('*').order('ano', { ascending: false }),
+          supabase.from('configuracoes').select('*'),
+          supabase.from('ferias').select('*').order('data_inicio', { ascending: true }),
+          supabase.from('negociacoes_hist').select('*').order('data', { ascending: true }),
+        ]);
+        // Se TODAS falharam com erro de rede, joga para tentar de novo.
+        const todasFalharam = [leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist]
+          .every(r => r.error && /Load failed|Failed to fetch|NetworkError|fetch/i.test(r.error.message));
+        if (todasFalharam) throw new Error('NETWORK');
+        return { leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist };
+      };
+
+      let resultado;
+      let ultimoErro: unknown;
+      for (let tentativa = 0; tentativa < 3; tentativa++) {
+        try { resultado = await buscarTudo(); break; }
+        catch (e) {
+          ultimoErro = e;
+          if (tentativa < 2) await new Promise(r => setTimeout(r, 1200 * (tentativa + 1)));
+        }
+      }
+      if (!resultado) throw ultimoErro;
+      const { leads, clientes, vendas, visitas, metas, metaEsc, relatorios, configs, feriasRes, negHist } = resultado;
 
       // Log de erros por tabela para diagnóstico
       const erros: string[] = [];
@@ -415,7 +437,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
       const msg = err instanceof Error ? err.message : String(err);
-      setLoadError(msg);
+      const amigavel = /NETWORK|Load failed|Failed to fetch|NetworkError/i.test(msg)
+        ? 'Não foi possível conectar ao banco de dados (falha de rede). Verifique sua internet e tente novamente — o servidor do banco pode estar reiniciando.'
+        : msg;
+      setLoadError(amigavel);
       toast.error('Erro ao carregar dados do servidor');
     } finally {
       setLoading(false);
